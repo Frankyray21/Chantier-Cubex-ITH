@@ -66,7 +66,11 @@ export class Chantier {
     this.total += 1;
     const { buildProcedural } = await import('./p3d/viewer/assembly.js');
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
+    const { animerMat, DUREE } = await import('./p3d/anim/cubex-mat.js');
     const m = buildProcedural(plans, 'F04');
+    // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (boucle de 22,5 s).
+    const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
+    const anim = mat14 ? animerMat(mat14) : null;
     const cubex = new THREE.Group(), con = new THREE.Group();
     cubex.name = 'Cubex_MRI_5200'; con.name = 'Cubex_console';
     for (const p of [...m.root.children]) (['6', '7'].includes(p.userData.partRef) ? con : cubex).add(p);
@@ -76,6 +80,24 @@ export class Chantier {
       this.scene.add(g);
     }
     this.consoleGLB = con;
+    if (anim) {
+      // Les pièces du mât ne doivent pas être fusionnées avec le décor fixe (fusionneDecor).
+      mat14.traverse(o => { if (o.isMesh) o.userData.anime = true; });
+      const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
+      let t = 0;
+      const pose = (dt) => {
+        t = (t + dt) % DUREE; anim.poser(t);
+        // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
+        if (this.suitChariot && ch) {
+          mat14.getWorldQuaternion(q);
+          d.copy(ch.p.position).sub(ch.base).applyQuaternion(q);
+          this.suitChariot.position.copy(d);
+        }
+      };
+      pose(0);
+      this.anim.push(pose);
+      this.animCubex = { anim, DUREE, temps: () => t };
+    }
     this.charges += 1; this.onProgres?.(this.charges, this.total, 'Cubex MRI 5200');
     return cubex;
   }
@@ -91,8 +113,12 @@ export class Chantier {
       Spirale: [0.1, 0.7], SpiraleNoire: [0, 0.8], Plastique: [0, 0.6], Bleu: [0, 0.55], Jaune: [0.2, 0.55], Boitier: [0.5, 0.5] };
     const lumineux = { Lentille: 3, VoyantVert: 2, Ambre: 1.5, Ecran: 0.8 };
     const groupe = new THREE.Group(); groupe.name = 'Cubex_Details'; this.scene.add(groupe);
+    const suiveurs = new Set(['Cubex_Tete_Rouge_v2', 'Cubex_Lampe_DEL', 'Cubex_Boyaux_Mat_Haut5']);
+    this.suitChariot = new THREE.Group(); this.suitChariot.name = 'Cubex_Suit_Chariot'; this.scene.add(this.suitChariot);
     await Promise.all(noms.map(async n => {
-      const o = (await this.charge(n + '.glb')).scene; o.name = n; groupe.add(o);
+      const o = (await this.charge(n + '.glb')).scene; o.name = n;
+      (suiveurs.has(n) ? this.suitChariot : groupe).add(o);
+      if (suiveurs.has(n)) o.traverse(m => { if (m.isMesh) m.userData.anime = true; });
       o.traverse(m => {
         if (!m.isMesh) return;
         for (const mat of [].concat(m.material)) {
@@ -115,7 +141,7 @@ export class Chantier {
     // lumière DEL du mât, dirigée vers le collet
     const sp = new THREE.SpotLight(0xfff4e0, 6, 9, 0.6, 0.5, 1.5);
     sp.position.copy(U(661, -74.5, 262.8)); sp.target.position.copy(U(690, -40, 0));
-    this.scene.add(sp, sp.target);
+    this.suitChariot.add(sp); this.scene.add(sp.target);
     this.detailsUnreal = groupe;
     return groupe;
   }
@@ -267,7 +293,7 @@ export class Chantier {
     const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
     const groupes = new Map();
     this.scene.traverse(m => {
-      if (!m.isMesh || m.userData.lod || m.isSkinnedMesh || m.isInstancedMesh || proteges.has(m) || Array.isArray(m.material) || !m.geometry.index || !visible(m)) return;
+      if (!m.isMesh || m.userData.lod || m.userData.anime || m.isSkinnedMesh || m.isInstancedMesh || proteges.has(m) || Array.isArray(m.material) || !m.geometry.index || !visible(m)) return;
       const g = m.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
       const cle = [m.material.uuid, sig, m.castShadow, m.receiveShadow, occ.has(m)].join('|');
       if (!groupes.has(cle)) groupes.set(cle, []); groupes.get(cle).push(m);
