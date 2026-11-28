@@ -6,6 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { materiauSol } from './sol.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -77,6 +78,57 @@ export class Chantier {
     this.consoleGLB = con;
     this.charges += 1; this.onProgres?.(this.charges, this.total, 'Cubex MRI 5200');
     return cubex;
+  }
+
+  // Détails ajoutés dans Unreal (dossier Cubex_Details) : maillages générés en coordonnées monde,
+  // posés à l'origine. La tête, la lampe et les boyaux du haut suivent la tête au repos (la Cubex
+  // animée d'Unreal part 27,7 cm plus bas ; ici la tête est à sa position du modèle pieces-3d).
+  async detailsCubex() {
+    const noms = ['Cubex_Panier_v3', 'Cubex_Capot', 'Cubex_Tete_Rouge_v2', 'Cubex_Distributeur', 'Cubex_Boulonnerie',
+      'Cubex_Lampe_DEL', 'Cubex_Boyaux_Mat_Haut5', 'Cubex_Boyaux_Mat_Bas2'];
+    const reglage = { Boulon: [0.9, 0.4], Chrome: [1, 0.15], Inox: [0.9, 0.35], Embout: [0.9, 0.35], Chaine: [0.9, 0.45],
+      Rouge: [0.3, 0.55], Tole: [0.4, 0.5], Deploye: [0.6, 0.6], Grille: [0.6, 0.6], Noir: [0.2, 0.7], Caoutchouc: [0, 0.85],
+      Spirale: [0.1, 0.7], SpiraleNoire: [0, 0.8], Plastique: [0, 0.6], Bleu: [0, 0.55], Jaune: [0.2, 0.55], Boitier: [0.5, 0.5] };
+    const lumineux = { Lentille: 3, VoyantVert: 2, Ambre: 1.5, Ecran: 0.8 };
+    const groupe = new THREE.Group(); groupe.name = 'Cubex_Details'; this.scene.add(groupe);
+    await Promise.all(noms.map(async n => {
+      const o = (await this.charge(n + '.glb')).scene; o.name = n; groupe.add(o);
+      o.traverse(m => {
+        if (!m.isMesh) return;
+        for (const mat of [].concat(m.material)) {
+          const r = reglage[mat.name]; if (r) { mat.metalness = r[0]; mat.roughness = r[1]; }
+          const e = lumineux[mat.name]; if (e) { mat.emissive = mat.color.clone(); mat.emissiveIntensity = e; }
+        }
+      });
+    }));
+    // décalques (dans Unreal : DecalSize = demi-taille, y = hauteur, z = largeur avec roulis 90)
+    const tl = new THREE.TextureLoader();
+    const decal = (img, X, Y, Z, demiH, demiL, rotY) => {
+      const t = tl.load('decals/' + img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(demiL * 2 / 100, demiH * 2 / 100),
+        new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.position.copy(U(X, Y, Z)); m.rotation.y = rotY; m.receiveShadow = true; groupe.add(m); return m;
+    };
+    decal('T_Decal_Panneau_Roger.png', 177.2, -71, 140, 43, 29, -Math.PI / 2);
+    decal('T_Decal_Leviers.png', 175.1, -40, 186, 2.8, 66, -Math.PI / 2);
+    decal('T_Decal_MRI.png', 400, -131.2, 124, 24, 52, Math.PI);
+    // lumière DEL du mât, dirigée vers le collet
+    const sp = new THREE.SpotLight(0xfff4e0, 6, 9, 0.6, 0.5, 1.5);
+    sp.position.copy(U(661, -74.5, 262.8)); sp.target.position.copy(U(690, -40, 0));
+    this.scene.add(sp, sp.target);
+    this.detailsUnreal = groupe;
+    return groupe;
+  }
+
+  // Sol du chantier généré pour Unreal (Sol_Chantier, Sol_Collets, Sol_Eclats) : il recouvre la cuvette
+  // de la galerie, à z ≈ 0 comme la base de tous les objets posés.
+  async solGenere() {
+    const mats = { sol: materiauSol(0), eclats: materiauSol(1), trou: materiauSol(2) };
+    for (const n of ['Sol_Chantier', 'Sol_Collets', 'Sol_Eclats']) {
+      const o = (await this.charge(n + '.glb')).scene; o.name = n;
+      o.traverse(m => { if (m.isMesh) { m.material = mats[m.material.name] || mats.sol; m.castShadow = n === 'Sol_Eclats'; m.receiveShadow = true; } });
+      this.scene.add(o);
+    }
   }
 
   // sort un nœud de son lot en gardant sa place monde, dans un pivot posé au bas-centre de sa boîte
@@ -151,7 +203,9 @@ export class Chantier {
 
     const taches = [];
     // ---------- machines ----------
-    taches.push(this.cubexDetaillee(422, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
+    taches.push(this.detailsCubex());
+    taches.push(this.solGenere());
+    taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
     taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); this.solide(o, 0.05); }));
     taches.push(this.pose('surcompresseur.glb', 1660, -171, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur', { cible: false }); this.solide(o, 0.05); }));
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
