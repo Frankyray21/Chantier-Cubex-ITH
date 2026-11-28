@@ -1,0 +1,402 @@
+{
+  "version": 1,
+  "date": "2026-11-27",
+  "scene": "/Game/Cubex/L_ChantierCubex (Chantier Cubex)",
+  "sources": [
+    "C:/IA/banc/cubex3d/ith_textes.txt (PRO-OP-ITH-001 à 008, 012, 014, 016, 017, standard DD)",
+    "C:/IA/banc/cubex3d/rest.txt (copie identique de la fin de ith_textes.txt, 006 à 017 + standard)",
+    "Procedures_Foreuses_Site/pdf/cadenassage-cubex.pdf (fiche de cadenassage foreuse CUBEX, mise à jour juillet 2023)"
+  ],
+  "repere": {
+    "unites": "cm",
+    "axe_long": "X ; front de taille vers X ≈ -29, entrée de la galerie vers X = 3709",
+    "positions_connues": {
+      "Cubex_MRI_5200": "X 113 → 708",
+      "Compresseur_R55": "X 1455 → 1857 (premier matériel côté entrée)",
+      "Barricade_ruban / Barricade_piquet_1 / Barricade_piquet_2": "X = 2157 (300 cm du R-55)",
+      "Foreur": "derrière la console, ≈ 260 cm du mât",
+      "Aide_foreur": "près du chariot à marteau"
+    },
+    "a_verifier": "Les libellés d'acteurs autres que Cubex_MRI_5200, Compresseur_R55, Barricade_* et Galerie* sont ceux des maillages (SM_…) ou des sous-pièces des GLB air-eau-électricité (SM_AEE_P0x_…). Les ensembles SM_AEE_P01_Air, P02_Eau, P03_Electricite et P04_Balisage sont importés en un seul maillage : pour cacher ou déplacer une sous-pièce (un whip check, un crochet, un bidon), il faut la réimporter séparée ou en composant distinct."
+  },
+  "echelle_gravite": {
+    "1": "écart d'organisation, blessure légère possible",
+    "2": "blessure sérieuse possible",
+    "3": "blessure grave ou mortelle possible (énergie, pièce en mouvement, chute, 600 V)"
+  },
+  "dangers": [
+    {
+      "id": "D01",
+      "titre": "Barricade à moins de 3 m du matériel",
+      "description": "Le ruban DANGER de l'entrée est posé à 1 m du compresseur R-55 au lieu de 3 m minimum. Variante : un bidon ou le coffre à outils est déposé dans la bande de 3 m entre le ruban et le R-55.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "2 + STANDARD DE POSITIONNEMENT DES ÉQUIPEMENTS",
+        "texte": "Elles doivent être installées à un minimum de 3 mètres (10 pieds) des premières pièces d'équipement ou du matériel. […] Seules les personnes autorisées sont permises dans la zone de travail."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-005 point 2, PRO-OP-ITH-006 point 7, PRO-OP-ITH-007 point 9 : « au moins 3 mètres (10 pieds) entre la barricade à l'entrée du chantier et les premières pièces de matériel (toolbox, huile etc.) »"
+      ],
+      "objets_scene": [
+        { "objet": "Barricade_ruban, Barricade_piquet_1, Barricade_piquet_2", "modification": "déplacer de -200 cm en X (X 2157 → 1957) : il reste 100 cm entre le ruban et le bord du R-55 (X 1857)." },
+        { "objet": "Variante : SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L (ou coffre à outils)", "modification": "garder la barricade à X 2157 et poser un bidon à X ≈ 2050, entre le R-55 et le ruban." }
+      ],
+      "gravite": 2,
+      "question_causerie": "D'où vient la règle des 3 m entre le ruban et le premier matériel, et qu'est-ce qu'elle protège ?",
+      "reponse_attendue": "PRO-OP-ITH-004 point 2 et le standard de positionnement : 3 m (10 pi) minimum entre la barricade à l'entrée et les premières pièces d'équipement ou de matériel (toolbox, huile…). L'historique de la procédure indique que cette distance a été ajoutée en décembre 2023 à la suite de l'événement d'Amaruk. Seules les personnes autorisées entrent dans la zone."
+    },
+    {
+      "id": "D02",
+      "titre": "Câble 600 V au sol dans l'eau",
+      "description": "Une section du câble minier 600 V a été décrochée du mur : elle traîne au sol dans une flaque, près du surcompresseur, sans bidon ni trépied.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "6, 11 et 12",
+        "texte": "Accrocher le câble électrique au mur au niveau de la poitrine (4 à 5 pieds du banc) pour éliminer tout contact avec des roches branlantes ou des véhicules motorisés. […] S'il n'est pas physiquement possible de suspendre le câble […] il doit être étendu de façon à éliminer tout contact possible avec de l'eau ou des équipements. Ils peuvent être soulevés du banc avec des bidons ou des trépieds en bois et marqués (peinturés ou identifiés avec une banderole)."
+      },
+      "objets_scene": [
+        { "objet": "SM_AEE_P03_01_CABLE_MINIER_600_V (segment entre deux SM_AEE_P03_02_CROCHET_AU_MUR)", "modification": "abaisser un segment de 3 à 4 m du niveau des crochets (≈ 120–150 cm) au sol (Z = 0)." },
+        { "objet": "Flaque d'eau (plan avec matériau eau, à ajouter)", "modification": "placer sous le segment abaissé." },
+        { "objet": "SM_AEE_P04_01_TREPIED_DE_BALISAGE, SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L", "modification": "les retirer de ce tronçon." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Où doit passer le câble 600 V dans ce chantier, et quoi faire si on ne peut pas l'accrocher ?",
+      "reponse_attendue": "Accroché au mur à hauteur de poitrine, 4 à 5 pi du banc, avec inspection visuelle du câble en l'accrochant (004 point 6). Si c'est impossible, étendu sans contact avec l'eau ou les équipements, soulevé sur bidons ou trépieds en bois marqués, peinturés ou avec banderole (004 point 12)."
+    },
+    {
+      "id": "D03",
+      "titre": "Câble sous tension manipulé à mains nues",
+      "description": "L'aide-foreur déplace le câble 600 V alimenté avec les mains ; les crochets de plastique jaunes restent accrochés plus loin.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "5",
+        "texte": "Si l'extension doit être manipulée alors qu'elle est sous tension, il faut utiliser le crochet de plastique."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-003 (encadré) : « IL EST OBLIGATOIRE D'UTILISER LE CROCHET DE PLASTIQUE POUR DÉPLACER LE CÂBLE 600 VOLTS LORSQU'IL EST ALIMENTÉ. JAMAIS TOUCHER AVEC LES MAINS. »"
+      ],
+      "objets_scene": [
+        { "objet": "Aide_foreur", "modification": "pose « mains sur le câble », placé contre SM_AEE_P03_01_CABLE_MINIER_600_V." },
+        { "objet": "SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1 et _2", "modification": "laisser à leur place (bien visibles), à plus de 3 m de l'aide-foreur." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Le câble est alimenté et il faut le tasser : comment on s'y prend ?",
+      "reponse_attendue": "Avec le crochet de plastique, jamais avec les mains (003, 004 point 5). Rappel : le E-STOP coupe le 600 V sur l'ensemble des extensions (004 point 6)."
+    },
+    {
+      "id": "D04",
+      "titre": "Whip check manquant sur l'air basse pression",
+      "description": "Au joint du boyau d'air 2 po basse pression entre la ligne de la mine et le surcompresseur, il n'y a pas de dispositif de retenue.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "8",
+        "texte": "Les dispositifs de retenues (whip check) sont installés et inspectés à chaque joint (s'il y en a un). Il faut vérifier l'état du câble métallique et le bon fonctionnement des mécanismes de serrage."
+      },
+      "objets_scene": [
+        { "objet": "SM_AEE_P01_08_WHIP_CHECK_2_po_1 (dans SM_AEE_P01_Air)", "modification": "cacher (exige que la sous-pièce soit séparée du maillage combiné)." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Qu'est-ce qu'on vérifie sur un whip check avant de pressuriser la ligne ?",
+      "reponse_attendue": "Qu'il y en a un à chaque joint, l'état du câble métallique et le bon fonctionnement des mécanismes de serrage (004 point 8)."
+    },
+    {
+      "id": "D05",
+      "titre": "Whip check manquant sur l'air haute pression",
+      "description": "Le boyau 2 po haute pression est raccordé à la foreuse sans dispositif de retenue à la connexion.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "9",
+        "texte": "Le boyau à haute pression renforci (2\") est relié au surcompresseur inspecté, soufflé. Relier ensuite du surcompresseur à la foreuse en installant les dispositifs de retenues à chacune des connections."
+      },
+      "objets_scene": [
+        { "objet": "SM_AEE_P01_08_WHIP_CHECK_2_po_2 (dans SM_AEE_P01_Air)", "modification": "cacher (sous-pièce à séparer)." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Les stem nuts empêchent d'inverser basse et haute pression : est-ce que ça remplace les whip checks ?",
+      "reponse_attendue": "Non. Les stem nuts évitent l'interchange BP/HP (note du point 9), mais 004 point 9 exige quand même un dispositif de retenue à chacune des connexions, et les raccords doivent être inspectés minutieusement (collets bien serrés, filets en bon état, boyaux sans anomalie)."
+    },
+    {
+      "id": "D06",
+      "titre": "Boyau non tressé 800 °F sur le surcompresseur",
+      "description": "À la sortie du surcompresseur, le boyau tressé haute température a été remplacé par un boyau de caoutchouc ordinaire.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "4 (mise en garde sur les inspections)",
+        "texte": "Dans le cas des CUBEX et des surcompresseurs, une attention particulière doit être portée sur les boyaux tressés haute-température (800 degrés F) des compresseurs. Pour des raisons de sécurité, seul le type de boyau tel que présenté ci-dessous doit être utilisé."
+      },
+      "objets_scene": [
+        { "objet": "SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1", "modification": "remplacer le matériau tressé inox par un caoutchouc noir uni (même matériau que les boyaux BP)." }
+      ],
+      "gravite": 3,
+      "question_causerie": "À quoi reconnaît-on le bon boyau à la sortie du surcompresseur, et pourquoi la procédure insiste-t-elle dessus ?",
+      "reponse_attendue": "C'est un boyau tressé haute température (800 °F) ; seul ce type est permis, pour des raisons de sécurité (mise en garde de 004, aussi dans 005, 006, 007). La procédure ne détaille pas la cause : laisser le groupe dire ce qu'il en sait, sans inventer."
+    },
+    {
+      "id": "D07",
+      "titre": "Leviers pas au neutre, boyau accroché",
+      "description": "Avant la mise sous tension, un levier de la console est en position engagée et un boyau est posé en travers des leviers.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "4",
+        "texte": "S'assurer que les leviers de commandes hydrauliques soient au neutre, qu'ils soient libre d'accrochage avec des boyaux, des fils électriques etc. avant de mettre la foreuse sous tension."
+      },
+      "objets_scene": [
+        { "objet": "Console de commande (leviers)", "modification": "pivoter un levier de 20 à 30° hors neutre." },
+        { "objet": "SM_AEE_P02_01_BOYAU_D_EAU_1_po (ou un boyau hydraulique)", "modification": "faire passer une boucle par-dessus les leviers." }
+      ],
+      "gravite": 2,
+      "question_causerie": "Qu'est-ce qu'on regarde sur la console juste avant de remettre la foreuse sous tension ?",
+      "reponse_attendue": "Que les leviers sont au neutre et qu'aucun boyau ou fil ne peut les accrocher (004 point 4)."
+    },
+    {
+      "id": "D08",
+      "titre": "Console à moins de 1,5 m du mât",
+      "description": "La console de commande a été rapprochée à environ 1 m du mât : le foreur qui l'opère se retrouve dans la zone de 1,5 m.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "15",
+        "texte": "La console de la foreuse doit être positionnée de façon à offrir une protection aux employés de toute pièce en mouvement ou de toute projection de roches […]. UNE DISTANCE MINIMUM DE 1,5 MÈTRE ENTRE LE MÂT ET LA CONSOLE DOIT OBLIGATOIREMENT ÊTRE RESPECTÉE."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-001 (encadré) : « LA CONSOLE DOIT TOUJOURS ÊTRE À PLUS DE 1,5 MÈTRE DU MÂT »",
+        "PRO-OP-ITH-014 point 3 (encadré) : même distance de 1,5 m"
+      ],
+      "objets_scene": [
+        { "objet": "Console de commande (à confirmer : acteur console distinct ou SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1)", "modification": "rapprocher vers le mât pour une distance horizontale console–mât ≈ 100 cm (au lieu de ≥ 150 cm)." },
+        { "objet": "Foreur", "modification": "suivre la console (reste derrière elle)." }
+      ],
+      "gravite": 3,
+      "question_causerie": "La console est à 1 m du mât : qu'est-ce qui peut atteindre le foreur à cet endroit ?",
+      "reponse_attendue": "La console sert d'écran contre les pièces en mouvement et les projections de roches au collet du trou pilote ; elle doit être à 1,5 m minimum du mât (004 point 15, 001, 014)."
+    },
+    {
+      "id": "D09",
+      "titre": "Travailleur entre la console et le mât",
+      "description": "Pendant que la tête tourne, l'aide-foreur passe entre la console et le mât.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "15",
+        "texte": "QUAND UNE PIÈCE EST EN MOUVEMENT, AUCUN TRAVAILLEUR NE PEUT SE PLACER ENTRE LA CONSOLE ET LE MÂT, NI À MOINS DE 1,5 MÈTRE DU MÂT DE TOUS LES CÔTÉS."
+      },
+      "objets_scene": [
+        { "objet": "Aide_foreur", "modification": "déplacer du chariot vers l'espace console–mât (au milieu du segment)." },
+        { "objet": "Cubex_MRI_5200 (tête / gear box)", "modification": "lancer l'animation de rotation (ou indice visuel : poussière d'eau, son) pour montrer la pièce en mouvement." }
+      ],
+      "gravite": 3,
+      "question_causerie": "L'aide doit aller chercher un outil de l'autre côté : par où passe-t-il pendant que ça tourne ?",
+      "reponse_attendue": "Jamais entre la console et le mât, ni à moins de 1,5 m du mât, tant qu'une pièce est en mouvement (004 point 15, repris dans 014)."
+    },
+    {
+      "id": "D10",
+      "titre": "Aide-foreur à moins de 1,5 m du mât",
+      "description": "Côté chariot, l'aide-foreur attend à environ 80 cm du mât pendant le forage.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "15",
+        "texte": "[…] NI À MOINS DE 1,5 MÈTRE DU MÂT DE TOUS LES CÔTÉS."
+      },
+      "objets_scene": [
+        { "objet": "Aide_foreur", "modification": "rapprocher à ≈ 80 cm du mât, du côté opposé à la console." },
+        { "objet": "Cubex_MRI_5200 (tête)", "modification": "rotation active." }
+      ],
+      "gravite": 3,
+      "question_causerie": "La règle du 1,5 m vaut-elle seulement côté console ?",
+      "reponse_attendue": "Non : « de tous les côtés » du mât quand une pièce est en mouvement (004 point 15)."
+    },
+    {
+      "id": "D11",
+      "titre": "Manœuvre aux contrôles pendant le changement de bit",
+      "description": "Le foreur a la main sur un levier pendant que l'aide-foreur tient la bit sous le marteau, entre les jaws.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-001",
+        "point": "Encadré du début (règles générales)",
+        "texte": "IL EST INTERDIT DE FAIRE DES MANŒUVRES AVEC LES CONTRÔLES EN MÊME TEMPS QUE L'OPÉRATEUR MANIPULE LA BIT OU LES RODS. NE JAMAIS S'EXPOSER LES MAINS DANS LA LIGNE DE TIR DES BITS OU DES RODS."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-001 étape 6 : « Mettre la foreuse en arrêt » avant d'installer le driver sub et la bit"
+      ],
+      "objets_scene": [
+        { "objet": "Foreur", "modification": "pose main sur un levier de la console." },
+        { "objet": "Aide_foreur + SM_Bit_6po", "modification": "aide-foreur sous la tête, la bit dans les mains, alignée sous le marteau." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Pendant un changement de bit, qui touche aux contrôles et quand ?",
+      "reponse_attendue": "Personne ne manœuvre les contrôles pendant que quelqu'un manipule la bit ou les tiges ; la foreuse est mise en arrêt avant d'installer le driver sub et la bit (001 encadré et étape 6). Mains jamais dans la ligne de tir des bits ou des tiges."
+    },
+    {
+      "id": "D12",
+      "titre": "Mains sous les tables, slip plate ouverte",
+      "description": "L'aide-foreur nettoie le collet à la main sous les tables alors que le marteau n'est pas remonté au-dessus des tables et que la slip plate est ouverte.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-014",
+        "point": "3 c à k (encadré)",
+        "texte": "IL EST INTERDIT À QUI QUE CE SOIT DE POSITIONNER TOUTE PARTIE DE SON CORPS SOUS LES TABLES SI LE MARTEAU N'EST PAS MONTÉ AU-DELÀ DES TABLES ET QUE LA SLIP PLATE N'EST PAS FERMÉE."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-014 points 3 g à k : monter le marteau au-delà des tables, fermer la slip plate ou les jaws, appuyer la bit, fermer l'interrupteur de la foreuse, puis nettoyer"
+      ],
+      "objets_scene": [
+        { "objet": "Aide_foreur", "modification": "pose accroupie, main au collet sous les tables." },
+        { "objet": "SM_Marteau_6po (sur la tête)", "modification": "descendre sous le niveau des tables." },
+        { "objet": "Cubex_MRI_5200 (slip plate / jaws)", "modification": "ouverts." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Il faut nettoyer le collet avec les mains : quelles sont les conditions avant de passer la main sous les tables ?",
+      "reponse_attendue": "Marteau monté au-delà des tables, slip plate ou jaws fermées, bit appuyée sur la slip plate, interrupteur de la foreuse fermé, puis nettoyage (014 points 3 g à k)."
+    },
+    {
+      "id": "D13",
+      "titre": "Marteau 6 po porté à la main",
+      "description": "L'aide-foreur transporte le marteau 6 po dans ses bras ; le chariot à marteau est vide à côté.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-016",
+        "point": "Encadré avant le point 1",
+        "texte": "LES MARTEAUX DE 6\" DOIVENT TOUJOURS ÊTRE TRANSPORTÉS À L'AIDE DU CHARIOT CONÇU À CET EFFET."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-016 mise en contexte : marteau 6\" = 211 lb (Sandvik, Epiroc) ; risques de TMS et de blessures par chute du marteau",
+        "PRO-OP-ITH-004 point 23 : chariot de transport ou cloche et chaîne de V-30 ; transport manuel à deux seulement en dernier recours (voir incohérences)"
+      ],
+      "objets_scene": [
+        { "objet": "Aide_foreur + SM_Marteau_6po", "modification": "attacher le marteau aux bras de l'aide-foreur (pose de port à bras), entre le rack et le mât." },
+        { "objet": "SM_Chariot_Marteau", "modification": "vide, laissé à sa place." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Le chariot est à 3 m : pourquoi ne pas porter le marteau, juste pour cette fois ?",
+      "reponse_attendue": "Un marteau 6\" pèse 211 lb ; 016 exige le chariot en tout temps (risques de TMS et de chute du marteau). 004 point 23 ne tolère le port manuel qu'en dernier recours et à deux travailleurs."
+    },
+    {
+      "id": "D14",
+      "titre": "Marteau sur le chariot sans chaîne",
+      "description": "Le marteau 6 po est déplacé sur le chariot sans que la chaîne de retenue soit attachée.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-016",
+        "point": "34 (et 6)",
+        "texte": "Attacher le marteau à l'aide de la chaîne de retenue et sortir le chariot."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-004 point 23 : s'assurer que le chariot est stable avant de déposer le marteau dessus"
+      ],
+      "objets_scene": [
+        { "objet": "SM_Chariot_Chaine", "modification": "détacher : la laisser pendre ou la poser au sol à côté du chariot." },
+        { "objet": "SM_Chariot_Marteau + SM_Marteau_6po", "modification": "chariot en déplacement (avancé de 100 cm vers le mât)." }
+      ],
+      "gravite": 2,
+      "question_causerie": "À quel moment exact la chaîne du chariot s'enlève-t-elle et se remet-elle ?",
+      "reponse_attendue": "On l'enlève seulement une fois le marteau vissé dans le saver sub (016 points 5–6) ; on la remet avant de sortir le chariot (016 point 34). Le chariot doit être stable avant d'y déposer le marteau (004 point 23)."
+    },
+    {
+      "id": "D15",
+      "titre": "Marteau manipulé sans driver sub",
+      "description": "Le marteau 6 po repose sur le chariot sans driver sub ; le driver sub traîne au sol.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-016",
+        "point": "Encadré avant le point 1",
+        "texte": "LE DRIVER SUB DOIT ÊTRE INSTALLÉ SUR LES MARTEAUX EN TOUT TEMPS LORS DE LA MANIPULATION."
+      },
+      "objets_scene": [
+        { "objet": "SM_DriverSub_6po", "modification": "retirer du bout du marteau et poser au sol à 50 cm du chariot." }
+      ],
+      "gravite": 2,
+      "question_causerie": "Qu'est-ce qui doit toujours être en place sur un marteau qu'on manipule ?",
+      "reponse_attendue": "Le driver sub, en tout temps pendant la manipulation (016, encadré). La procédure ne donne pas la raison : en discuter avec le groupe."
+    },
+    {
+      "id": "D16",
+      "titre": "Trou descendant sans cône rouge",
+      "description": "Un trou foré en descendant n'est ni identifié ni couvert d'un cône rouge au collet.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-004",
+        "point": "21",
+        "texte": "Les trous forés en descendant doivent être identifiés et un cône rouge doit être installé au collet ou selon les directives du client."
+      },
+      "objets_scene": [
+        { "objet": "SM_Cone_Collet (sur le trou descendant)", "modification": "cacher ; laisser le collet ouvert visible." }
+      ],
+      "gravite": 2,
+      "question_causerie": "Que doit-on faire sur un trou descendant terminé avant de passer au suivant ?",
+      "reponse_attendue": "L'identifier et installer un cône rouge au collet, ou suivre les directives du client (004 point 21)."
+    },
+    {
+      "id": "D17",
+      "titre": "Casing qui dépasse dans le passage",
+      "description": "Un casing rouge dépasse d'environ 30 cm du plancher, en plein dans le trajet entre la console et le chariot.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-014",
+        "point": "Note finale (après le point 3 p)",
+        "texte": "Les tubages peuvent devenir des embûches pour les travailleurs s'ils sont laissés trop longs hors du plancher du chantier. […] Il faut que le trajet effectué par les travailleurs soit exempt de ces tubages qui dépassent."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-007 point 24 : accès entre contrôles, mât et support à tiges libres en tout temps (« pas de boyaux, pas de casing qui dépasse, pas de roche ») — règle écrite pour l'alésage ascendant V-30",
+        "PRO-OP-ITH-004 point 13 : boyaux installés « tout en gardant un accès libre dans le chantier »"
+      ],
+      "objets_scene": [
+        { "objet": "SM_Casing_Rouge (un des casings)", "modification": "remonter de +30 cm en Z et déplacer sur le trajet console ↔ chariot." }
+      ],
+      "gravite": 2,
+      "question_causerie": "Le casing était à la bonne hauteur hier ; pourquoi dépasse-t-il aujourd'hui, et qui le surveille ?",
+      "reponse_attendue": "La longueur de dépassement peut changer pendant le forage à cause de l'accumulation de boue ; le trajet des travailleurs doit rester exempt de tubages qui dépassent (014, note finale)."
+    },
+    {
+      "id": "D18",
+      "titre": "Extincteur absent à l'entrée",
+      "description": "Le support d'extincteur à l'entrée du chantier est vide ; la trousse de premiers soins est encore là.",
+      "regle": {
+        "procedure": "STANDARD D'INSTALLATION SITES DE FORAGE (MRI)",
+        "point": "schéma, mention « 1 extincteur à l'entrée du site »",
+        "texte": "1 extincteur à l'entrée du site ; Trousse 1er soins."
+      },
+      "note_source": "Ce standard vise les sites de forage diamant (STM, DR) ; aucune procédure ITH fournie ne parle d'extincteur. À valider par François avant de l'utiliser comme règle Cubex.",
+      "objets_scene": [
+        { "objet": "SM_Extincteur_5lb", "modification": "cacher." }
+      ],
+      "gravite": 2,
+      "question_causerie": "Si un feu part au surcompresseur, où est l'extincteur le plus proche dans ce chantier ?",
+      "reponse_attendue": "Il doit y en avoir un à l'entrée du site, avec la trousse de premiers soins (standard d'installation MRI). Vérifier sa présence fait partie de l'inspection quotidienne du lieu de travail (004 point 1)."
+    },
+    {
+      "id": "D19",
+      "titre": "Couvercle de monterie retiré, sans harnais attaché",
+      "description": "Le couvercle de la monterie est tassé à côté ; l'aide-foreur travaille au bord du trou, harnais sur le dos mais pas relié au bloc rétractable.",
+      "regle": {
+        "procedure": "PRO-OP-ITH-005",
+        "point": "Installation de la V-30, point 16",
+        "texte": "Si le couvert doit être enlevé ou remis, les employés travaillant près de la monterie doivent être attachés en tout temps au moyen d'une longe restrictive ajustable qui empêche l'accès au trou ou avec un harnais et un bloc rétractable."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-008 (IMPORTANT) : harnais obligatoire et travailleur attaché à un ancrage ou une ligne de vie pendant la manipulation du couvercle et quand il est retiré"
+      ],
+      "note_source": "Règle tirée de 005 et 008 (alésage V-30), pas de 004 ; le chantier a un couvercle de monterie, donc la règle s'applique quand on y travaille.",
+      "objets_scene": [
+        { "objet": "SM_Couvercle_Monterie", "modification": "déplacer de 150 cm sur le côté (trou découvert)." },
+        { "objet": "Aide_foreur + SM_Harnais", "modification": "aide-foreur au bord du trou, harnais porté." },
+        { "objet": "SM_Bloc_Retractable", "modification": "laisser au point d'ancrage, câble non relié au harnais." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Le couvercle doit être enlevé deux minutes : qu'est-ce qui doit être en place avant d'y toucher ?",
+      "reponse_attendue": "Être attaché en tout temps : longe restrictive qui empêche l'accès au trou, ou harnais et bloc rétractable, avec un équipement approuvé par le client (005, installation V-30 point 16 ; 008)."
+    },
+    {
+      "id": "D20",
+      "titre": "Travaux sur le mât sans cadenas personnel",
+      "description": "Le foreur travaille au gear box avec une clé ; la foreuse est arrêtée au E-STOP, mais la pince multilock du disjoncteur n'a pas de cadenas personnel et l'aide-foreur a passé le ruban jaune sans poser le sien.",
+      "regle": {
+        "procedure": "Fiche de cadenassage foreuse CUBEX (juillet 2023)",
+        "point": "Section 1 (travaux sur le système hydraulique = cadenassage simple) ; cadenassage simple, étapes 1 à 4 ; encadré de la section 2",
+        "texte": "Appuyer sur le bouton d'arrêt sur la console ; Appuyer sur l'arrêt d'urgence ; Fermer et cadenasser le disjoncteur à l'aide d'une pince de verrouillage et du cadenas personnel ; Faire essai de démarrage sur la console et sur le panneau de la CUBEX. AUCUN TRAVAILLEUR NE PEUT PASSER AU-DELÀ DU RUBAN JAUNE PENDANT LES TRAVAUX DE CADENASSAGE S'IL N'APPOSE PAS SON CADENAS SUR LA PINCE DE VERROUILLAGE."
+      },
+      "regles_complementaires": [
+        "PRO-OP-ITH-002 étapes 2 et 3 (saver sub) : appliquer la procédure de cadenassage avant d'installer les clés"
+      ],
+      "objets_scene": [
+        { "objet": "SM_Pince_Multilock (sur le disjoncteur 600 V de la Cubex)", "modification": "en place, mais retirer SM_Cadenas_Rouge / SM_Cadenas_Bleu (aucun cadenas personnel)." },
+        { "objet": "SM_Etiquette_Cadenassage", "modification": "cacher." },
+        { "objet": "Foreur", "modification": "pose de travail au gear box, clé en main." },
+        { "objet": "Aide_foreur", "modification": "à l'intérieur de la zone, près du mât." }
+      ],
+      "gravite": 3,
+      "question_causerie": "Le E-STOP est enfoncé : est-ce suffisant pour travailler sur le système hydraulique ?",
+      "reponse_attendue": "Non. Cadenassage simple : arrêt à la console, arrêt d'urgence, disjoncteur fermé et cadenassé avec pince de verrouillage et cadenas personnel, puis essai de démarrage sur la console et sur le panneau de la CUBEX. Chaque travailleur qui passe le ruban jaune pose son cadenas sur la pince (fiche de cadenassage CUBEX)."
+    }
+  ]
+}

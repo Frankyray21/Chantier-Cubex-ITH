@@ -1,0 +1,532 @@
+// scene.js : chantier Cubex ITH (même disposition que le niveau Unreal /Game/Cubex/L_ChantierCubex).
+// Repère : positions données en cm Unreal (X le long de la galerie, Y largeur, Z haut) ; three.js : x = X/100, y = Z/100, z = Y/100.
+// Ce repère garde les GLB tels quels (Unreal lit le glTF avec X = x, Y = z, Z = y). Lacet Unreal → rotation.y three = -lacet.
+import * as THREE from '../vendor/three.module.min.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+
+export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
+const RAD = Math.PI / 180;
+const M = 'modeles/';
+
+export class Chantier {
+  // opts.mobile : qualité téléphone (2 projecteurs avec ombre au lieu de 3, distance de rendu, travailleur allégé)
+  constructor(renderer, opts = {}) {
+    this.renderer = renderer; this.mobile = !!opts.mobile;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x050506);
+    this.scene.fog = new THREE.Fog(0x050506, 26, 48);   // obscurité au loin (noir, pas un voile)
+    this.acteurs = {};          // id → { objet, nom, pick: [Object3D] }
+    this.solides = [];          // boîtes de collision du joueur (Box3 monde)
+    this.pickables = [];        // objets testés au clic
+    this.occultants = [];       // objets qui bloquent le clic (galerie, grosses machines)
+    this.etatInitial = new Map();
+    this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);   // GLB compressés (EXT_meshopt_compression)
+    this.cache = new Map();
+    this.analyses = new Map();  // nom → glTF analysé une seule fois ; chaque pose en reçoit un clone (géométries, matériaux et textures partagés)
+    this.charges = 0; this.total = 0; this.onProgres = null;
+    this.anim = [];             // fonctions appelées à chaque image (dt)
+  }
+
+  // seul = analyse indépendante (travailleurs : squelette propre à chaque copie) ; sinon clone d'une analyse partagée
+  async charge(nom, seul = false) {
+    if (!seul) {
+      if (!this.analyses.has(nom)) this.analyses.set(nom, this.charge(nom, true));
+      const g = await this.analyses.get(nom);
+      return { scene: g.scene.clone(), animations: g.animations };
+    }
+    if (!this.cache.has(nom)) {
+      this.total++;
+      this.cache.set(nom, fetch(M + nom).then(r => { if (!r.ok) throw new Error(nom + ' : ' + r.status); return r.arrayBuffer(); })
+        .then(buf => { this.charges++; this.onProgres?.(this.charges, this.total, nom); return buf; }));
+    }
+    const buf = await this.cache.get(nom);
+    const g = await this.loader.parseAsync(buf, '');
+    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
+  // place un GLB entier : pivot à la position Unreal, lacet en degrés
+  async pose(nom, X, Y, Z = 0, lacet = 0, opts = {}) {
+    const g = await this.charge(nom);
+    const o = g.scene; o.position.copy(U(X, Y, Z)); o.rotation.y = -lacet * RAD;
+    if (opts.roulis) o.rotation.x = -opts.roulis * RAD;
+    if (opts.ech) o.scale.set(...opts.ech);
+    this.scene.add(o); o.userData.fichier = nom;
+    return o;
+  }
+
+  // sort un nœud de son lot en gardant sa place monde, dans un pivot posé au bas-centre de sa boîte
+  extrait(noeud) {
+    this.scene.updateMatrixWorld(true);
+    this.scene.attach(noeud);
+    const b = new THREE.Box3().setFromObject(noeud), c = b.getCenter(new THREE.Vector3()); c.y = b.min.y;
+    const p = new THREE.Group(); p.name = 'pivot_' + noeud.name; p.position.copy(c); this.scene.add(p); p.attach(noeud);
+    return p;
+  }
+  // déplace un pivot pour que son bas-centre arrive à (X, Y, Z) Unreal, lacet en degrés
+  place(p, X, Y, Z = 0, lacet = 0) { p.position.copy(U(X, Y, Z)); p.rotation.y = -lacet * RAD; return p; }
+
+  acteur(id, objet, nom, opts = {}) {
+    const a = { id, objet, nom, pick: opts.pick || [objet], cible: opts.cible ?? true };
+    this.acteurs[id] = a;
+    if (a.cible) for (const p of a.pick) { p.traverse(o => { if (o.isMesh) o.userData.acteur = id; }); this.pickables.push(p); }
+    return a;
+  }
+
+  // mémorise l'état de départ (position, rotation, échelle, visibilité) de tous les acteurs
+  memorise() {
+    for (const a of Object.values(this.acteurs)) {
+      a.objet.traverse(o => this.etatInitial.set(o, { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), v: o.visible, m: o.material }));
+    }
+  }
+  restaure() {
+    for (const [o, e] of this.etatInitial) { o.position.copy(e.p); o.quaternion.copy(e.q); o.scale.copy(e.s); o.visible = e.v; if (o.isMesh) o.material = e.m; }
+    for (const f of this.nettoyages || []) f();
+    this.nettoyages = [];
+  }
+
+  async construit() {
+    const S = this.scene;
+    // ---------- éclairage de mine : projecteurs DEL durs, lampes chaudes faibles, ambiant très bas ----------
+    S.add(new THREE.HemisphereLight(0x8890a0, 0x201a14, 0.18));
+    // reflets faibles pour les métaux (sans environnement, une pièce métallique sort noire)
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.16;
+    // lampe de la barricade (côté arrivée)
+    const lb = new THREE.PointLight(0xfff0dc, 260, 9, 2); lb.position.copy(U(2380, 0, 330)); S.add(lb);
+    const matBoite = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.6, metalness: 0.4 }), matVerre = new THREE.MeshBasicMaterial({ color: 0xffffff }), matAmpoule = new THREE.MeshBasicMaterial({ color: 0xffe2b8 });
+    const projecteurs = [[271, 120], [1840, 120], [3409, 120], [1050, -150]];
+    projecteurs.forEach(([X, Y], i) => {
+      const s = new THREE.SpotLight(0xeef2ff, i === 3 ? 650 : 1400, 26, 58 * RAD, 0.55, 2);
+      s.position.copy(U(X, Y, 400)); s.target.position.copy(U(X - 150, Y * 0.5, 0));
+      if (i === 3) s.target.position.copy(U(640, -20, 60));
+      // téléphone : 2 projecteurs sur 4 portent ombre (zone foreuse, zone R-55 / entrée) ; bureau : 3. Cartes 1024, calculées une fois par partie (main.js)
+      s.castShadow = this.mobile ? (i === 1 || i === 3) : (i < 2 || i === 3); s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03;
+      S.add(s, s.target);
+      // boîtier du projecteur (pas de faisceau visible)
+      const boite = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), matBoite);
+      boite.position.copy(s.position).add(new THREE.Vector3(0, 0.12, 0)); S.add(boite);
+      const verre = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), matVerre);
+      verre.position.copy(s.position); verre.rotation.x = -Math.PI / 2; S.add(verre);
+    });
+    [[150, 0], [900, 0], [3559, 0], [2400, 0]].forEach(([X, Y]) => {
+      const p = new THREE.PointLight(0xffd6aa, 45, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
+      const ampoule = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), matAmpoule);
+      ampoule.position.copy(p.position); S.add(ampoule);
+    });
+    // lampe du casque du visiteur (attachée à la caméra par main.js)
+    this.lampeCasque = new THREE.SpotLight(0xfff4e6, 9, 14, 24 * RAD, 0.6, 2);
+
+    // ---------- galerie : 2 copies (la 2e en miroir) = 37 m ----------
+    const gal = (await this.charge('galerie.glb')).scene; S.add(gal);
+    const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
+    for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.62); } });
+    // grillage : version détaillée (galerie_hd.glb) par tranches près du visiteur, version allégée ailleurs
+    const hd = (await this.charge('galerie_hd.glb')).scene, hd2 = hd.clone(); hd2.position.x = 36.5; hd2.scale.x = -1;
+    this.lodTranches([gal, gal2], [hd, hd2], /^Treillis_/);
+
+    const taches = [];
+    // ---------- machines ----------
+    taches.push(this.pose('cubex_console.glb', 422, -40, 0).then(o => { this.consoleGLB = o; }));
+    taches.push(this.pose('cubex.glb', 422, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
+    taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); this.solide(o, 0.05); }));
+    taches.push(this.pose('surcompresseur.glb', 1660, -171, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur', { cible: false }); this.solide(o, 0.05); }));
+    // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
+    taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
+    taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
+    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => this.lotElec = o));
+    taches.push(this.pose('SM_AEE_P04_Balisage.glb', 2700, -200, 0).then(o => this.lotBalisage = o));
+    taches.push(this.charge('Lot_Securite_Complet.glb').then(g => { this.lotSecu = g.scene; S.add(g.scene); }));
+    // ---------- décor ----------
+    for (let i = 0; i < 6; i++) taches.push(this.pose('gaine.glb', -20 + 600 * i, -160, 390));
+    for (let i = 0; i < 6; i++) taches.push(this.pose('gaine.glb', 3620 - 600 * i, -160, 390, 180));
+    taches.push(this.pose('roche_a.glb', -22, 130, 0, 90));
+    taches.push(this.pose('roche_b.glb', 2650, 262, 0));
+    taches.push(this.pose('SM_Chevalet_Bois.glb', 840, 190, 0));
+    taches.push(this.pose('SM_Boite_Cles.glb', 840, 190, 90.5));
+    taches.push(this.pose('SM_Chiffon.glb', 815, 191, 57));
+    taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
+    taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1462, -232, 0));
+    // ---------- train de forage ----------
+    for (let i = 0; i < 14; i++) taches.push(this.pose('SM_Tige_5pi_Noire.glb', 900 + i * 10.5, 232, 0, 0, { roulis: -7 }));
+    for (let i = 0; i < 6; i++) taches.push(this.pose('SM_Tige_5_1_2po_5pi_Noire.glb', 1385 + i * 15.6, 228, 0, 0, { roulis: -8 }));
+    taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
+    taches.push(this.pose('SM_Chariot_Chaine.glb', 1150, 105, 0, 90).then(o => this.chaine = o));
+    taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 13.5, 90).then(o => this.marteau = o));
+    taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 135.5, 90).then(o => this.driverSub = o));
+    taches.push(this.pose('SM_Bit_6po.glb', 1060, 160, 0).then(o => this.bit6 = o));
+    taches.push(this.pose('SM_Bit_10po.glb', 1030, 175, 0));
+    taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
+    taches.push(this.pose('SM_Marteau_4po.glb', 1250, 205, 8, 0, { roulis: 90 }));
+    await Promise.all(taches);
+    // gaines : version détaillée près du visiteur (plis du conduit), allégée ailleurs
+    const gaines = this.scene.children.filter(o => o.userData.fichier === 'gaine.glb'), gHD = (await this.charge('gaine_hd.glb')).scene;
+    const gainesHD = gaines.map(g => { const h = gHD.clone(); h.position.copy(g.position); h.rotation.copy(g.rotation); h.scale.copy(g.scale); return h; });
+    this.lodTranches(gaines, gainesHD, /./, { rayon: 5, occultant: false });
+    this.organiseLots();
+    this.construitAjouts();
+    this.organiseTravailleurs();
+    this.organiseTrainForage();
+    this.fusionneDecor();
+    if (this.mobile) {   // téléphone : petites pièces invisibles du visage retirées (dents, film lacrymal)
+      for (const t of [this.foreur, this.aide]) t.traverse(m => { if (m.isMesh && /Teeth|LacrimalFluid/.test(m.material?.name || '')) m.visible = false; });
+      this.prepareDistance();
+    }
+    this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
+  }
+
+  // ---------- fusion du décor statique par matériau (moins d'appels de dessin) ----------
+  // Ne touche jamais aux acteurs du jeu (déplacés, cachés ou cliqués par les erreurs D01–D20), sauf les grosses machines fixes.
+  fusionneDecor() {
+    const fixes = new Set(['cubex', 'r55', 'surcompresseur']);
+    const proteges = new Set();
+    for (const a of Object.values(this.acteurs)) {
+      if (fixes.has(a.id)) continue;
+      a.objet.traverse(o => proteges.add(o)); for (const p of a.pick) p.traverse(o => proteges.add(o));
+    }
+    for (const t of this.trous) proteges.add(t);
+    const occ = new Set(this.occultants);
+    this.scene.updateMatrixWorld(true);
+    const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
+    const groupes = new Map();
+    this.scene.traverse(m => {
+      if (!m.isMesh || m.userData.lod || m.isSkinnedMesh || m.isInstancedMesh || proteges.has(m) || Array.isArray(m.material) || !m.geometry.index || !visible(m)) return;
+      const g = m.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
+      const cle = [m.material.uuid, sig, m.castShadow, m.receiveShadow, occ.has(m)].join('|');
+      if (!groupes.has(cle)) groupes.set(cle, []); groupes.get(cle).push(m);
+    });
+    const enFlottants = (m, inv) => this.enMonde(m, inv);
+    let avant = 0, apres = 0;
+    // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
+    //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle) et les acteurs imbriqués.
+    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau].filter(Boolean));
+    const racines = new Set();
+    for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
+    const vus = new Set();
+    for (const R of racines) {
+      const loc = new Map(), inv = R.matrixWorld.clone().invert();
+      const visite = o => {
+        if (o !== R && (racines.has(o) || aPart.has(o))) return;     // acteur imbriqué ou pièce manipulée : on ne descend pas
+        if (o.isMesh && !o.isSkinnedMesh && !vus.has(o) && !Array.isArray(o.material) && o.geometry.index && o.visible && o !== R) {
+          const g = o.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
+          const cle = [o.material.uuid, sig, o.castShadow, o.receiveShadow, o.userData.acteur].join('|');
+          if (!loc.has(cle)) loc.set(cle, []); loc.get(cle).push(o);
+        }
+        if (o.visible) for (const c of o.children) visite(c);
+      };
+      visite(R);
+      for (const liste of loc.values()) {
+        if (liste.length < 2) continue;
+        const geo = mergeGeometries(liste.map(m => enFlottants(m, inv)));
+        if (!geo) continue;
+        const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || '');
+        r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.userData.acteur = liste[0].userData.acteur;
+        R.add(r);
+        for (const m of liste) { vus.add(m); m.removeFromParent(); }
+        avant += liste.length; apres++;
+      }
+    }
+    for (const liste of groupes.values()) {
+      if (liste.length < 2) continue;
+      const geo = mergeGeometries(liste.map(m => enFlottants(m)));
+      if (!geo) continue;
+      const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || liste.length);
+      r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.matrixAutoUpdate = false;
+      this.scene.add(r);
+      const estOcc = occ.has(liste[0]);
+      for (const m of liste) { m.removeFromParent(); if (estOcc) { const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1); } }
+      if (estOcc) this.occultants.push(r);
+      avant += liste.length; apres++;
+    }
+    this.statFusion = { maillages: avant, fusions: apres };
+  }
+
+  // géométrie d'un maillage en Float32 (les GLB quantifiés ont des Int16 normalisés), dans le repère monde (ou celui de inv)
+  enMonde(m, inv) {
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(m.geometry.attributes)) {
+      const n = a.count, t = a.itemSize, out = new Float32Array(n * t);
+      for (let i = 0; i < n; i++) for (let c = 0; c < t; c++) out[i * t + c] = a.getComponent(i, c);
+      g.setAttribute(k, new THREE.BufferAttribute(out, t));
+    }
+    const idx = Uint32Array.from(m.geometry.index.array);
+    const mat = inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld, miroir = mat.determinant() < 0;
+    if (miroir) for (let i = 0; i < idx.length; i += 3) { const x = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = x; }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.applyMatrix4(mat);
+    if (miroir && g.attributes.tangent) { const tg = g.attributes.tangent; for (let i = 0; i < tg.count; i++) tg.setW(i, -tg.getW(i)); }
+    return g;
+  }
+
+  // niveau de détail par tranches de « pas » m le long de la galerie : version détaillée (hd) à moins de « rayon » m du visiteur,
+  // version allégée (ld) ailleurs. Les maillages ld retenus par « filtre » sont fusionnés par matériau puis découpés en tranches.
+  lodTranches(ld, hd, filtre, { pas = 6, rayon = 2.5, occultant = true } = {}) {
+    this.scene.updateMatrixWorld(true); for (const h of hd) h.updateMatrixWorld(true);
+    const estT = m => m.isMesh && filtre.test(m.material?.name || '');
+    const parMat = new Map(), e = (m) => { const k = m.material.name; if (!parMat.has(k)) parMat.set(k, { ld: [], hd: [] }); return parMat.get(k); };
+    for (const r of ld) r.traverse(m => { if (estT(m)) { const x = e(m); x.ld.push(m); x.mat = m.material; x.recoit = m.receiveShadow; x.porte = m.castShadow; } });
+    for (const r of hd) r.traverse(m => { if (estT(m)) e(m).hd.push(m); });
+    const tranches = new Map(), tranche = k => { if (!tranches.has(k)) tranches.set(k, { x0: k * pas, x1: (k + 1) * pas, ld: [], hd: [] }); return tranches.get(k); };
+    const decoupe = (geo, mat, recoit, porte, cote) => {
+      const P = geo.attributes.position, I = geo.index.array, parK = new Map();
+      for (let t = 0; t < I.length; t += 3) {
+        const k = Math.floor((P.getX(I[t]) + P.getX(I[t + 1]) + P.getX(I[t + 2])) / 3 / pas);
+        if (!parK.has(k)) parK.set(k, []); const l = parK.get(k); l.push(I[t], I[t + 1], I[t + 2]);
+      }
+      for (const [k, l] of parK) {
+        const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(geo.attributes)) g.setAttribute(n, a);   // sommets partagés
+        g.setIndex(new THREE.BufferAttribute(Uint32Array.from(l), 1));
+        const b = new THREE.Box3(), v = new THREE.Vector3(); for (const i of l) b.expandByPoint(v.fromBufferAttribute(P, i));
+        g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
+        const m = new THREE.Mesh(g, mat); m.receiveShadow = recoit; m.castShadow = porte; m.userData.lod = true; m.matrixAutoUpdate = false;
+        m.visible = cote === 'ld'; this.scene.add(m); if (occultant) this.occultants.push(m); tranche(k)[cote].push(m);
+      }
+    };
+    for (const x of parMat.values()) {
+      if (!x.ld.length) continue;
+      decoupe(mergeGeometries(x.ld.map(m => this.enMonde(m))), x.mat, x.recoit, x.porte, 'ld');
+      if (x.hd.length) decoupe(mergeGeometries(x.hd.map(m => this.enMonde(m))), x.mat, x.recoit, x.porte, 'hd');
+      for (const m of x.ld) { m.removeFromParent(); const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1); }
+    }
+    const liste = [...tranches.values()]; (this.tranchesLOD ||= []).push(...liste);
+    this.anim.push(() => {
+      const c = this.camera; if (!c) return; const X = c.position.x;
+      for (const t of liste) { const pres = X > t.x0 - rayon && X < t.x1 + rayon; for (const m of t.hd) m.visible = pres; for (const m of t.ld) m.visible = !pres || !t.hd.length; }
+    });
+  }
+
+  assombrit(m, f) { for (const x of [].concat(m)) if (x.color) x.color.multiplyScalar(f); }
+
+  solide(o, marge = 0) { const b = new THREE.Box3().setFromObject(o).expandByScalar(marge); this.solides.push(b); return b; }
+
+  noeud(lot, nom) { let r = null; lot.traverse(o => { if (!r && o.name === nom) r = o; }); if (!r) console.warn('nœud absent', nom); return r; }
+
+  organiseLots() {
+    const air = this.lotAir, eau = this.lotEau, el = this.lotElec, bal = this.lotBalisage, sec = this.lotSecu;
+    const n = (lot, nom) => this.noeud(lot, nom);
+    // air
+    this.acteur('whip_bp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_1'), 'Whip check — air basse pression');
+    this.acteur('whip_hp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_2'), 'Whip check — air haute pression');
+    this.acteur('boyau_tresse', n(air, 'SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1'), 'Boyau tressé inox 800 °F (sortie du surcompresseur)');
+    const bp = ['SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_1', 'SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_2', 'SM_AEE_P01_07_EMBOUT_MALE_1', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_2', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_3', 'SM_AEE_P01_06_ECROU_A_OREILLES_2'].map(x => n(air, x));
+    this.acteur('joint_bp', bp[0], 'Joint du boyau d\'air basse pression', { pick: bp });
+    const hp = ['SM_AEE_P01_02_BOYAU_D_AIR_HAUTE_PRESSION_2_po_1', 'SM_AEE_P01_07_EMBOUT_MALE_3', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_6', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_7', 'SM_AEE_P01_06_ECROU_A_OREILLES_4'].map(x => n(air, x));
+    this.acteur('joint_hp', hp[0], 'Joint du boyau d\'air haute pression', { pick: hp });
+    this.acteur('boyau_eau', n(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_1'), 'Boyau d\'eau 1 po', { cible: false });
+    // électricité
+    this.acteur('armoire', n(el, 'SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1'), 'Armoire 600 V de la console', { cible: false });
+    const cab = n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
+    this.acteur('cable_600v', cab, 'Câble minier 600 V');
+    this.acteur('crochets_plastique', n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), 'Crochets de plastique jaunes',
+      { pick: [n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2')] });
+    this.acteur('arret_urgence', n(el, 'SM_AEE_P03_09_ARRET_D_URGENCE_1'), 'Arrêt d\'urgence', { cible: false });
+    // balisage (entrée, hors zone)
+    this.acteur('bidon_balisage', n(bal, 'SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L_1'), 'Bidon de plastique 20 L', { cible: false });
+
+    // ---------- lot sécurité : chaque pièce reprend sa place du niveau Unreal ----------
+    const s = nom => this.extrait(n(sec, nom));
+    // barricade : ruban DANGER + carte + fils + 3 affiches, tournés de 90° en travers de la galerie à X = 2157, affiches vers l'arrivée (+X)
+    const bar = new THREE.Group(); bar.name = 'Barricade'; this.scene.add(bar);
+    const pivotLot = U(0, -160, 0);
+    for (const nom of ['SM_SEC_P02_Ruban_Danger_1', 'SM_SEC_P02_Carte_Barricade_1', 'SM_SEC_P02_Fil_Attache_1', 'SM_SEC_P02_Fil_Attache_2', 'SM_SEC_Affiche_Acces_Interdit_1', 'SM_SEC_Affiche_Forage_En_Cours_1', 'SM_SEC_Affiche_Forage_Distance_1']) {
+      const o = n(sec, nom); this.scene.updateMatrixWorld(true); bar.attach(o); o.position.sub(pivotLot);
+    }
+    bar.scale.set(1.21, 1, 1); bar.position.copy(U(2157, 0, 0)); bar.rotation.y = 90 * RAD;
+    for (const Y of [-245, 245]) {   // piquets orange
+      const pq = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0xc2521a, roughness: 0.7 }));
+      pq.position.set(Y / 100 / 1.21, 0.7, 0); bar.add(pq); pq.castShadow = true;
+    }
+    this.barricade = bar;
+    this.acteur('barricade', bar, 'Barricade (ruban DANGER et affiches)');
+
+    // trous de forage, casings, cône, couvercles : devant la foreuse (front de taille), comme sur les photos de chantier
+    this.trous = [];
+    const trou = (X, Y, r = 0.085) => {
+      const t = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      t.rotation.x = -Math.PI / 2; t.position.copy(U(X, Y, 1.2)); this.scene.add(t); this.trous.push(t); return t;
+    };
+    this.trouCone = trou(690, 120);
+    this.acteur('cone', this.place(s('SM_SEC_P04_Cone_Collet_1'), 690, 120, 0), 'Cône rouge au collet du trou descendant');
+    this.acteur('trou_descendant', this.trouCone, 'Collet du trou descendant', { cible: true });
+    const cas = ['SM_SEC_Casing_Rouge_1', 'SM_SEC_Casing_Rouge_2', 'SM_SEC_Casing_Rouge_3'].map(s);
+    [[700, 222], [645, 205], [765, 232]].forEach(([X, Y], i) => { this.place(cas[i], X, Y, -13); trou(X, Y, 0.07); });
+    this.acteur('casing', cas[0], 'Casing rouge');
+    this.place(s('SM_SEC_P06_Couvercle_Trou_1'), 755, 105, 0);
+    // trou de monterie (noir) sous son couvercle, au front de taille, côté droit
+    this.trouMonterie = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    this.trouMonterie.rotation.x = -Math.PI / 2; this.trouMonterie.position.copy(U(55, -190, 0.8)); this.scene.add(this.trouMonterie);
+    this.acteur('trou_monterie', this.trouMonterie, 'Trou de monterie');
+    this.couvercleMonterie = this.place(s('SM_SEC_P07_Couvercle_Monterie_1'), 55, -190, 0);
+    this.acteur('couvercle_monterie', this.couvercleMonterie, 'Couvercle de monterie');
+    // harnais + longe au mur droit, bloc rétractable au-dessus de la monterie (point d'ancrage)
+    const harn = s('SM_SEC_P09_Harnais_1'), longe = s('SM_SEC_P09_Longe_1'), bloc = s('SM_SEC_P09_Bloc_Retractable_1');
+    this.place(harn, 150, -258, 95); this.place(longe, 185, -258, 0); this.place(bloc, 55, -262, 175);
+    this.harnais = harn;
+    this.acteur('harnais', harn, 'Harnais', { pick: [harn, longe] });
+    this.acteur('bloc', bloc, 'Bloc rétractable (point d\'ancrage)');
+    // cadenassage : boîte au mur droit à X = 1530
+    const cad = new THREE.Group(); cad.name = 'Cadenassage'; this.scene.add(cad);
+    const ref = U(-275, -140, 0);
+    this.cadenas = []; this.etiquettes = [];
+    for (const nom of ['SM_SEC_P08_Boite_Cadenassage_1', 'SM_SEC_P08_Pince_Multilock_1', 'SM_SEC_P08_Cadenas_Rouge_1', 'SM_SEC_P08_Etiquette_Cadenassage_1', 'SM_SEC_P08_Cadenas_Rouge_2', 'SM_SEC_P08_Etiquette_Cadenassage_2', 'SM_SEC_P08_Cadenas_Rouge_3', 'SM_SEC_P08_Etiquette_Cadenassage_3', 'SM_SEC_P08_Cadenas_Bleu_1', 'SM_SEC_P08_Etiquette_Cadenassage_4']) {
+      const o = n(sec, nom); this.scene.updateMatrixWorld(true); cad.attach(o); o.position.sub(ref);
+      if (/Cadenas_/.test(nom)) this.cadenas.push(o); if (/Etiquette/.test(nom)) this.etiquettes.push(o);
+    }
+    cad.position.copy(U(1530, -262, 25)); cad.rotation.y = Math.PI;
+    this.acteur('cadenassage', cad, 'Point de cadenassage (pince multilock du disjoncteur 600 V)');
+    // extincteur et trousse : à l'entrée du chantier, contre le mur gauche, avant le ruban
+    this.extincteur = this.place(s('SM_SEC_Extincteur_5lb_1'), 2230, 245, 0, 180);
+    this.acteur('extincteur', this.extincteur, 'Extincteur 5 lb');
+    this.place(s('SM_SEC_Trousse_Premiers_Soins_1'), 2265, 240, 0, 180);
+  }
+
+  construitAjouts() {
+    const S = this.scene;
+    // console de commande à distance de la Cubex (séparée du GLB de la foreuse pour pouvoir la déplacer)
+    const acier = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.5, metalness: 0.7 });
+    const con = this.extrait(this.consoleGLB); con.name = 'Console';
+    this.console = con;
+    this.acteur('console', con, 'Console de commande');
+    // levier poussé hors du neutre (D07) : poignée ajoutée, inclinée, cachée au départ
+    const b = new THREE.Box3().setFromObject(con), haut = b.max.y;
+    const lv = new THREE.Group(); lv.position.set(0, haut - con.position.y - 0.01, 0); con.add(lv);
+    const poignee = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 8), acier); poignee.position.y = 0.1; lv.add(poignee);
+    const bout = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb01d12, roughness: 0.4 })); bout.position.y = 0.2; lv.add(bout);
+    lv.rotation.z = 0.5; lv.visible = false; this.levierHorsNeutre = lv;
+    // repère du mât (axe de forage) : tige qui tourne pendant le forage
+    this.mat = U(625, -38, 0);
+    const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 16), new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.5, metalness: 0.7 }));
+    const bande = new THREE.Mesh(new THREE.BoxGeometry(0.01, 1.4, 0.02), new THREE.MeshStandardMaterial({ color: 0xd6b31a })); bande.position.x = 0.045; tige.add(bande);
+    tige.position.copy(this.mat).add(new THREE.Vector3(0, 0.7, 0)); S.add(tige); this.tigeRotation = tige; tige.visible = false;
+    this.acteur('tige_rotation', tige, 'Tige en rotation au mât', { cible: false });
+    this.anim.push(dt => { if (tige.visible) tige.rotation.y += dt * 9; });
+    // flaque (D02) : eau sombre et brillante
+    const fl = new THREE.Mesh(new THREE.CircleGeometry(0.75, 40), new THREE.MeshPhysicalMaterial({ color: 0x2b2a26, roughness: 0.08, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.7, envMapIntensity: 4 }));
+    fl.rotation.x = -Math.PI / 2; fl.scale.set(1.8, 0.75, 1); fl.position.copy(U(1130, -195, 1.5)); fl.visible = false; S.add(fl);
+    this.flaque = fl; this.acteur('flaque', fl, 'Flaque d\'eau');
+    // tronçon du câble 600 V décroché, au sol dans la flaque (D02), caché au départ
+    const chemin = new THREE.CatmullRomCurve3([[923, -258, 205], [950, -245, 60], [1000, -215, 3], [1130, -190, 3], [1205, -222, 40], [1230, -258, 205]].map(p => U(...p)));
+    const cs = new THREE.Mesh(new THREE.TubeGeometry(chemin, 80, 0.024, 10), new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.6 }));
+    cs.castShadow = true; cs.visible = false; S.add(cs); this.cableSol = cs;
+    this.acteur('cable_sol', cs, 'Câble minier 600 V (au sol)');
+    // boucle de boyau sur les leviers (D07)
+    const boucle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 8, 40), new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }));
+    boucle.rotation.x = 1.2; boucle.position.set(0, haut - con.position.y - 0.05, 0); boucle.visible = false; con.add(boucle); this.boucleBoyau = boucle;
+    // marteau au collet sous les tables (D12)
+    this.marteauTete = null;
+  }
+
+  placeObj(o, X, Y, Z, lacet) { o.position.copy(U(X, Y, Z)); o.rotation.y = -lacet * RAD; }
+
+  organiseTrainForage() {
+    this.acteur('chariot', this.chariot, 'Chariot à marteau');
+    this.acteur('chaine', this.chaine, 'Chaîne du chariot');
+    this.acteur('marteau6', this.marteau, 'Marteau 6 po');
+    this.acteur('driver_sub', this.driverSub, 'Driver sub 6 po');
+    this.acteur('bit6', this.bit6, 'Bit 6 po');
+    // marteau descendu au collet sous les tables (D12) : copie cachée du marteau 6 po
+    const mt = this.marteau.clone(); mt.position.set(this.mat.x, -0.55, this.mat.z); mt.rotation.set(0, 0, 0); mt.visible = false;
+    this.scene.add(mt); this.marteauTete = mt; this.acteur('marteau_tete', mt, 'Marteau 6 po au collet');
+    // bidon d'huile entre le R-55 et le ruban (variante de D01), caché au départ
+    const bid = this.scene.children.find(o => o.userData.fichier === 'SM_Bidon_Huile_20L.glb' && o.position.distanceTo(U(1462, -232)) < 0.01);
+    const b2 = bid.clone(); b2.position.copy(U(2050, -60, 0)); b2.visible = false; this.scene.add(b2);
+    this.bidonEntree = b2; this.acteur('bidon_entree', b2, 'Bidon d\'huile 20 L');
+  }
+
+  // Version publique : silhouettes de travailleurs faites de formes simples (aucun personnage MetaHuman, licence Unreal seulement).
+  silhouette(nom) {
+    const o = new THREE.Group(); o.name = nom; this.scene.add(o);
+    const m = (c, r = 0.75, met = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: met });
+    const orange = m(0xd8601a, 0.8), bande = m(0xd8e030, 0.5), sombre = m(0x2b2d30, 0.9), botte = m(0x1d3a24, 0.7), peau = m(0xb98a6a, 0.7), casque = m(0xe8c020, 0.45), gant = m(0x1c2c5a, 0.8);
+    const capsule = (r, h, mat) => { const g = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 4, 10), mat); g.castShadow = true; return g; };
+    const corps = new THREE.Group(); o.add(corps); o.userData.corps = corps;
+    // jambes (pivot aux hanches)
+    const jambes = [];
+    for (const s of [-1, 1]) {
+      const j = new THREE.Group(); j.position.set(0.1 * s, 0.9, 0); corps.add(j);
+      const cuisse = capsule(0.075, 0.38, orange); cuisse.position.y = -0.24; j.add(cuisse);
+      const tibia = capsule(0.065, 0.34, orange); tibia.position.y = -0.62; j.add(tibia);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.26), botte); b.position.set(0, -0.84, 0.04); b.castShadow = true; j.add(b);
+      jambes.push(j);
+    }
+    // tronc (pivot au bassin) : couvre-tout haute visibilité, bandes réfléchissantes, ceinture
+    const tronc = new THREE.Group(); tronc.position.y = 0.92; corps.add(tronc);
+    const torse = capsule(0.17, 0.42, orange); torse.position.y = 0.32; torse.scale.set(1, 1, 0.72); tronc.add(torse);
+    for (const y of [0.28, 0.46]) { const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.176, 0.176, 0.045, 16), bande); bd.position.y = y; bd.scale.set(1, 1, 0.73); tronc.add(bd); }
+    const ceinture = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 16), sombre); ceinture.position.y = 0.08; ceinture.scale.set(1, 1, 0.74); tronc.add(ceinture);
+    const tete = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), peau); tete.position.y = 0.78; tete.castShadow = true; tronc.add(tete);
+    const cq = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), casque); cq.position.y = 0.8; tronc.add(cq);
+    const visiere = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 20, 1, false, -0.9, 1.8), casque); visiere.position.set(0, 0.8, 0); tronc.add(visiere);
+    const lampe = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.05, 10), m(0x202020, 0.4)); lampe.rotation.x = Math.PI / 2; lampe.position.set(0, 0.86, 0.12); tronc.add(lampe);
+    // bras (pivot aux épaules)
+    const bras = [];
+    for (const s of [-1, 1]) {
+      const b = new THREE.Group(); b.position.set(0.22 * s, 0.6, 0); tronc.add(b);
+      const haut = capsule(0.055, 0.26, orange); haut.position.y = -0.17; b.add(haut);
+      const avant = capsule(0.05, 0.24, orange); avant.position.y = -0.46; b.add(avant);
+      const main = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), gant); main.position.y = -0.63; b.add(main);
+      bras.push(b);
+    }
+    Object.assign(o.userData, { tronc, bras, jambes });
+    return o;
+  }
+
+  organiseTravailleurs() {
+    this.foreur = this.silhouette('Foreur'); this.aide = this.silhouette('Aide_foreur');
+    this.acteur('foreur', this.foreur, 'Foreur');
+    this.acteur('aide_foreur', this.aide, 'Aide-foreur');
+    this.posture(this.foreur, 'debout'); this.posture(this.aide, 'debout');
+    this.placeTravailleur(this.foreur, 385, 215, this.mat);
+    this.placeTravailleur(this.aide, 1215, 0, U(1150, 105));
+  }
+
+  // place un travailleur au sol (X, Y) et le tourne vers un point (Vector3)
+  placeTravailleur(o, X, Y, vers, Z = 0) {
+    o.position.copy(U(X, Y, Z));
+    if (vers) { const d = vers.clone().sub(o.position); o.rotation.set(0, Math.atan2(d.x, d.z), 0); }
+  }
+
+  // postures figées tirées des animations du T1 web : debout, accroupi, mains (penché, bras tendus), porte
+  // postures des silhouettes : debout, accroupi, mains (penché, bras tendus), porte (bras devant)
+  posture(o, nom) {
+    const { tronc, bras, jambes, corps } = o.userData;
+    o.userData.posture = nom;
+    corps.position.y = 0; tronc.rotation.set(0, 0, 0); tronc.position.y = 0.92;
+    for (const b of bras) b.rotation.set(0, 0, 0);
+    for (const j of jambes) j.rotation.set(0, 0, 0);
+    if (nom === 'mains') { tronc.rotation.x = 0.5; for (const b of bras) b.rotation.x = -1.2; }
+    else if (nom === 'porte') { tronc.rotation.x = 0.12; for (const b of bras) b.rotation.x = -0.9; }
+    else if (nom === 'accroupi') {
+      corps.position.y = -0.42; tronc.rotation.x = 0.35; for (const b of bras) b.rotation.x = -0.9;
+      for (const j of jambes) j.rotation.x = -1.2;
+    }
+    o.updateMatrixWorld(true);
+  }
+
+  maj(dt) { for (const f of this.anim) f(dt); }
+
+  // ---------- distance de rendu (téléphone) : petites pièces lointaines non dessinées ----------
+  // Passage sur la couche 1 (la caméra ne voit que la couche 0) : la visibilité du jeu (.visible) n'est pas touchée.
+  // Seuils : rayon < 0,3 m → 14 m (= portée du clic), rayon < 0,8 m → 20 m. Le brouillard noircit déjà au-delà de 26 m.
+  prepareDistance(seuils = [[0.3, 14], [0.8, 20]]) {
+    this.scene.updateMatrixWorld(true);
+    this.distListe = [];
+    this.scene.traverse(m => {
+      if (!m.isMesh || m.isSkinnedMesh || m.userData.lod) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const r = m.geometry.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis();
+      const s = seuils.find(([rmax]) => r < rmax); if (s) this.distListe.push({ m, d2: s[1] * s[1] });
+    });
+    const c = new THREE.Vector3(); let t = 0;
+    this.anim.push(dt => {
+      if ((t += dt) < 0.2 || !this.camera) return; t = 0;
+      const cam = this.camera.position;
+      for (const e of this.distListe) { c.copy(e.m.geometry.boundingSphere.center).applyMatrix4(e.m.matrixWorld); e.m.layers.set(c.distanceToSquared(cam) > e.d2 ? 1 : 0); }
+    });
+  }
+  // avant le calcul des cartes d'ombre : tout sur la couche 0 (les ombres des pièces lointaines restent)
+  reveleTout() { for (const e of this.distListe || []) e.m.layers.set(0); }
+}

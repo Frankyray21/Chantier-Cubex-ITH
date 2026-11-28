@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "date": "2026-11-27",
+  "procedure": "PRO-OP-ITH-004 Forage long-trou ITH-CUBEX (révision mars 2025)",
+  "mode": "ordonner",
+  "perimetre": "Mise en place du chantier, du point 1 au point 18 de PRO-OP-ITH-004. Les points 19 à 25 concernent le forage lui-même ; ils restent hors de cette séquence (le cône rouge du point 21 est traité comme erreur D16).",
+  "regles_de_jeu": {
+    "ordre": "Le champ « ordre » est l'ordre de la procédure.",
+    "permutables": "Les étapes d'un même « groupe_permutable » peuvent être échangées sans pénalité (la procédure ne justifie pas un ordre strict entre elles).",
+    "conditionnelles": "Une étape « conditionnelle » ne s'applique que dans le cas indiqué ; le jeu peut la montrer grisée ou la retirer de la partie."
+  },
+  "etapes": [
+    {
+      "id": "E01", "ordre": 1,
+      "texte_court": "Inspecter le lieu de travail et les équipements de forage",
+      "point": "PRO-OP-ITH-004 point 1",
+      "objets_scene": ["Galerie", "Cubex_MRI_5200", "Compresseur_R55", "SM_Surcompresseur", "SM_Extincteur_5lb", "SM_Trousse_Premiers_Soins"]
+    },
+    {
+      "id": "E02", "ordre": 2,
+      "texte_court": "Installer barricade et affiches à l'entrée, à 3 m minimum du premier matériel",
+      "point": "PRO-OP-ITH-004 point 2 + Standard de positionnement",
+      "objets_scene": ["Barricade_ruban", "Barricade_piquet_1", "Barricade_piquet_2", "SM_Affiche_Forage_En_Cours", "SM_Carte_Barricade"]
+    },
+    {
+      "id": "E03", "ordre": 3,
+      "texte_court": "Trou ascendant pour V-30 : vérifier la hauteur plancher–toit (12 à 14 pi)",
+      "point": "PRO-OP-ITH-004 point 2 (ajout entre les points 2 et 3, octobre 2025)",
+      "conditionnelle": "seulement pour un trou ascendant qui sera alésé à la V-30",
+      "objets_scene": ["Galerie (toit)", "Cubex_MRI_5200 (slip plate)"]
+    },
+    {
+      "id": "E04", "ordre": 4,
+      "texte_court": "Décharger, inspecter et brancher le câble électrique à la distribution",
+      "point": "PRO-OP-ITH-004 point 3",
+      "objets_scene": ["SM_AEE_P03_01_CABLE_MINIER_600_V", "SM_AEE_P03_08_BOITE_DE_DEFAUT_A_LA_TERRE_1"]
+    },
+    {
+      "id": "E05", "ordre": 5,
+      "texte_court": "Leviers au neutre et libres de boyaux ou de fils avant la mise sous tension",
+      "point": "PRO-OP-ITH-004 point 4",
+      "objets_scene": ["Console de commande (leviers)"]
+    },
+    {
+      "id": "E06", "ordre": 6,
+      "texte_court": "Inspecter les boyaux tressés haute température (800 °F) du surcompresseur",
+      "point": "PRO-OP-ITH-004 point 4 (mise en garde)",
+      "objets_scene": ["SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1", "SM_Surcompresseur"]
+    },
+    {
+      "id": "E07", "ordre": 7,
+      "texte_court": "Déplacer la foreuse sans abîmer le câble (crochet de plastique si sous tension)",
+      "point": "PRO-OP-ITH-004 point 5",
+      "objets_scene": ["Cubex_MRI_5200", "SM_AEE_P03_01_CABLE_MINIER_600_V", "SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1"]
+    },
+    {
+      "id": "E08", "ordre": 8,
+      "texte_court": "Au point de forage, mettre la foreuse hors tension avec le E-STOP",
+      "point": "PRO-OP-ITH-004 point 6",
+      "objets_scene": ["SM_AEE_P03_09_ARRET_D_URGENCE_1"]
+    },
+    {
+      "id": "E09", "ordre": 9,
+      "texte_court": "Accrocher le câble au mur à 4–5 pi du banc et l'inspecter",
+      "point": "PRO-OP-ITH-004 point 6",
+      "objets_scene": ["SM_AEE_P03_02_CROCHET_AU_MUR_1", "SM_AEE_P03_02_CROCHET_AU_MUR_2", "SM_AEE_P03_02_CROCHET_AU_MUR_3", "SM_AEE_P03_01_CABLE_MINIER_600_V"]
+    },
+    {
+      "id": "E10", "ordre": 10,
+      "texte_court": "Raccorder l'air basse pression 2 po de la mine au surcompresseur",
+      "point": "PRO-OP-ITH-004 point 7",
+      "objets_scene": ["SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_1", "SM_Surcompresseur"]
+    },
+    {
+      "id": "E11", "ordre": 11,
+      "texte_court": "Installer et inspecter un whip check à chaque joint",
+      "point": "PRO-OP-ITH-004 point 8",
+      "objets_scene": ["SM_AEE_P01_08_WHIP_CHECK_2_po_1"]
+    },
+    {
+      "id": "E12", "ordre": 12,
+      "texte_court": "Boyau haute pression 2 po : inspecter, souffler, relier surcompresseur → foreuse avec whip checks",
+      "point": "PRO-OP-ITH-004 point 9",
+      "objets_scene": ["SM_AEE_P01_02_BOYAU_D_AIR_HAUTE_PRESSION_2_po_1", "SM_AEE_P01_08_WHIP_CHECK_2_po_2", "Cubex_MRI_5200"]
+    },
+    {
+      "id": "E13", "ordre": 13,
+      "texte_court": "Boyau d'eau 1 po : inspecter, purger, relier au surcompresseur et à la foreuse",
+      "point": "PRO-OP-ITH-004 point 10",
+      "objets_scene": ["SM_AEE_P02_01_BOYAU_D_EAU_1_po_1", "SM_AEE_P02_01_BOYAU_D_EAU_1_po_2"]
+    },
+    {
+      "id": "E14", "ordre": 14,
+      "texte_court": "Suspendre le câble ; sinon le surélever sur bidons ou trépieds marqués, loin de l'eau",
+      "point": "PRO-OP-ITH-004 points 11 et 12",
+      "groupe_permutable": "A",
+      "objets_scene": ["SM_AEE_P03_01_CABLE_MINIER_600_V", "SM_AEE_P04_01_TREPIED_DE_BALISAGE_1", "SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L_1", "SM_AEE_P04_03_BANDEROLE_DANGER_1"]
+    },
+    {
+      "id": "E15", "ordre": 15,
+      "texte_court": "Placer les boyaux loin des roches branlantes et de l'équipement, accès libre",
+      "point": "PRO-OP-ITH-004 point 13",
+      "groupe_permutable": "A",
+      "objets_scene": ["SM_AEE_P01_Air", "SM_AEE_P02_Eau"]
+    },
+    {
+      "id": "E16", "ordre": 16,
+      "texte_court": "Pressuriser les lignes d'eau et d'air avec soin et chercher les fuites",
+      "point": "PRO-OP-ITH-004 point 14",
+      "objets_scene": ["SM_AEE_P01_Air", "SM_AEE_P02_Eau", "Compresseur_R55"]
+    },
+    {
+      "id": "E17", "ordre": 17,
+      "texte_court": "Placer la console en protection, à 1,5 m minimum du mât",
+      "point": "PRO-OP-ITH-004 point 15",
+      "objets_scene": ["Console de commande", "Foreur"]
+    },
+    {
+      "id": "E18", "ordre": 18,
+      "texte_court": "Positionner la foreuse sur la cible (laser magnétique, inclinomètre) ; attention au couvercle de monterie",
+      "point": "PRO-OP-ITH-004 point 16",
+      "objets_scene": ["Cubex_MRI_5200", "SM_Couvercle_Monterie"]
+    },
+    {
+      "id": "E19", "ordre": 19,
+      "texte_court": "En tournant le mât, surveiller les boyaux hydrauliques qui pourraient se coincer",
+      "point": "PRO-OP-ITH-004 point 17",
+      "objets_scene": ["Cubex_MRI_5200 (mât, boyaux hydrauliques)"]
+    },
+    {
+      "id": "E20", "ordre": 20,
+      "texte_court": "Casing au collet si requis : appliquer PRO-OP-ITH-014",
+      "point": "PRO-OP-ITH-004 point 18",
+      "conditionnelle": "seulement si un tubage de collet doit être installé",
+      "objets_scene": ["SM_Casing_Rouge"]
+    }
+  ]
+}

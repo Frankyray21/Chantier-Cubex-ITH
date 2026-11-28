@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Chantier Cubex ITH</title>
+<style>
+  :root { --fond: #121416; --panneau: #1c1f22; --bord: #3a3f45; --texte: #f2f2f0; --doux: #c4c7cb; --jaune: #f2c230; --rouge: #e0503a; --vert: #49b36b; --orange: #e98a2c;
+    --halo: 0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050506; color: var(--texte); font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  #scene { position: fixed; inset: 0; touch-action: none; }
+  #scene canvas { display: block; touch-action: none; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 11px 18px; background: var(--jaune); color: #111; font-weight: 650; }
+  button.sec { background: #2c3136; color: var(--texte); border: 1px solid var(--bord); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .panneau { background: var(--panneau); border: 1px solid var(--bord); border-radius: 14px; box-shadow: 0 10px 40px #000a; }
+  /* chargement et accueil */
+  #chargement, #accueil { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; z-index: 20; }
+  #chargement { background: #050506; }
+  #barre { width: min(420px, 80vw); height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+  #barre i { display: block; height: 100%; width: 0; background: var(--jaune); transition: width .25s; }
+  #accueil .panneau { width: min(560px, 100%); padding: 24px; }
+  #accueil h1 { margin: 0 0 4px; font-size: 26px; }
+  #accueil p { color: var(--doux); margin: 0 0 18px; }
+  .choix { display: grid; gap: 10px; }
+  .choix button { text-align: left; padding: 14px 16px; }
+  .choix button small { display: block; font-weight: 400; opacity: .8; }
+  .note { font-size: 13px; color: var(--doux); margin-top: 14px !important; }
+  /* texte posé sur la scène : contour noir, toujours lisible */
+  .halo { text-shadow: var(--halo); }
+  #hud, #hud-visite { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; z-index: 10; pointer-events: none; flex-wrap: wrap; }
+  #hud > *, #hud-visite > * { pointer-events: auto; }
+  .pastille { background: var(--panneau); border: 1px solid var(--bord); border-radius: 10px; padding: 7px 12px; display: flex; gap: 8px; align-items: center; }
+  #points { display: flex; gap: 5px; }
+  #points i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--jaune); display: block; }
+  #points i.ok { background: var(--jaune); }
+  .espace { flex: 1; }
+  #hud button, #hud-visite button { padding: 8px 14px; }
+  /* bandeau d'invite près de l'objet */
+  #bandeau { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; }
+  #bandeau .corps { position: absolute; left: 14px; top: -54px; white-space: nowrap; background: #111315; border: 2px solid var(--jaune); border-left-width: 6px; border-radius: 8px; padding: 6px 12px 7px; }
+  #bandeau b { display: block; font-size: 15px; }
+  #bandeau span { font-size: 12.5px; color: var(--jaune); }
+  #bandeau::before { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px #000; animation: pouls 1.2s infinite; }
+  #bandeau.entre .corps { animation: entre .28s ease-out; }
+  @keyframes entre { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+  @keyframes pouls { 50% { transform: scale(1.45); } }
+  /* message bref */
+  #toast { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw, 560px); text-align: center; }
+  #toast.anim { animation: monte .3s ease-out; }
+  @keyframes monte { from { opacity: 0; transform: translate(-50%, 10px); } }
+  /* fiche d'erreur et bilan */
+  #fiche, #bilan, #ordonner { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
+  #fiche .panneau, #bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 0 0 16px; }
+  .fiche-tete { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 18px; border-radius: 14px 14px 0 0; font-weight: 650; }
+  .fiche-tete.g3 { background: #7d1f14; } .fiche-tete.g2 { background: #7a4610; } .fiche-tete.g1 { background: #4c4f17; }
+  .fiche-tete .grav { font-weight: 500; }
+  #fiche h2, #bilan h2 { margin: 14px 18px 6px; font-size: 21px; }
+  .desc { margin: 0 18px 10px; color: var(--doux); }
+  section { margin: 12px 18px 0; padding: 12px 14px; border-radius: 10px; background: #24282c; }
+  section h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); }
+  .ref { margin: 0 0 6px; font-weight: 650; }
+  blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--jaune); }
+  .compl { font-size: 13px; color: var(--doux); margin: 8px 0 0; }
+  .q { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+  .rep { margin: 10px 0 0; padding: 10px 12px; background: #1b2a1f; border-radius: 8px; border: 1px solid #2f5a3a; }
+  .pied { display: flex; gap: 10px; justify-content: flex-end; margin: 14px 18px 0; flex-wrap: wrap; }
+  #bilan-contenu { padding: 0 18px; }
+  #bilan-contenu h2 { margin: 18px 0 10px; }
+  #bilan-contenu h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
+  .score { background: #24282c; border-radius: 10px; padding: 12px 14px; }
+  .score b { font-size: 26px; } .score span { color: var(--doux); font-size: 13.5px; }
+  #bilan ul { margin: 0; padding-left: 18px; } #bilan li { margin: 4px 0; }
+  .lien { background: none; color: var(--texte); padding: 0; text-decoration: underline; font-weight: 500; text-align: left; }
+  .g { font-size: 12px; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+  .g.g3 { background: #7d1f14; } .g.g2 { background: #7a4610; } .g.g1 { background: #4c4f17; }
+  .aide { color: var(--doux); font-size: 13px; }
+  /* ordonner */
+  #ordonner .panneau { width: min(720px, 100%); height: calc(100dvh - 32px); display: flex; flex-direction: column; padding: 16px; }
+  #ordonner h2 { margin: 0 0 2px; font-size: 21px; }
+  #ordonner .sous { color: var(--doux); margin: 0 0 10px; font-size: 13.5px; }
+  .defile { flex: 1; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
+  #cartes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; touch-action: none; user-select: none; }
+  .carte { display: flex; align-items: center; gap: 10px; background: #262a2e; border: 1px solid var(--bord); border-radius: 10px; padding: 9px 10px; cursor: grab; }
+  .carte .rang { min-width: 28px; height: 28px; border-radius: 50%; background: #3a3f45; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .carte .txt { flex: 1; } .carte em { display: block; font-size: 12px; color: var(--orange); font-style: normal; } .carte small { display: block; color: var(--doux); font-size: 12px; }
+  .carte .poignee { width: 18px; height: 14px; background: repeating-linear-gradient(#8a9097 0 2px, transparent 2px 6px); opacity: .8; }
+  .carte.tenue { opacity: .25; }
+  .carte.fantome { position: fixed; z-index: 30; pointer-events: none; box-shadow: 0 10px 30px #000c; border-color: var(--jaune); }
+  .carte.juste { border-color: var(--vert); background: #1d2b21; } .carte.juste .rang { background: var(--vert); color: #06140a; }
+  .carte.faux { border-color: var(--rouge); background: #2e1c19; } .carte.faux .rang { background: var(--rouge); }
+  #ord-resultat { min-height: 22px; margin: 10px 0 0; }
+  /* manette tactile */
+  #manette { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%; background: #111315cc; border: 2px solid #ffffff55; z-index: 11; touch-action: none; }
+  #manette i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px #000; }
+  #reticule { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #000; z-index: 8; pointer-events: none; }
+  @media (pointer: coarse) { #toast { bottom: calc(170px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 600px) { #accueil h1 { font-size: 22px; } .pastille { padding: 6px 9px; font-size: 13.5px; } #hud button { padding: 7px 10px; } }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="reticule"></div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 2 · 2026-11-28</div>
+
+<div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
+
+<div id="accueil" hidden>
+  <div class="panneau">
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v2</small></h1>
+    <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
+    <div class="choix">
+      <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
+      <button id="btn-ordonner" class="sec">Ordonner les étapes<small>Remettez les 20 étapes de mise en place dans l'ordre de la procédure.</small></button>
+      <button id="btn-visite" class="sec">Visiter librement<small>Le chantier conforme, sans erreur.</small></button>
+    </div>
+    <p class="note">Ordinateur : glissez avec la souris pour regarder, molette ou flèches pour avancer. Téléphone : glissez pour regarder, manette en bas à gauche pour marcher. Touchez un objet pour le choisir.</p>
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div class="pastille"><span>Erreurs</span><b id="compte">0 / 5</b><span id="points"></span></div>
+  <div class="pastille"><span>Clics sans erreur</span><b id="rates">0</b></div>
+  <div class="espace"></div>
+  <button id="btn-terminer" class="sec">Terminer</button>
+  <button class="sec btn-accueil">Menu</button>
+</div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button class="sec btn-accueil">Menu</button></div>
+
+<div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
+<div id="toast" hidden></div>
+<div id="manette" hidden><i></i></div>
+
+<div id="fiche" hidden><div class="panneau"><div id="fiche-contenu"></div><div class="pied"><button id="btn-fiche-ok">Continuer</button></div></div></div>
+
+<div id="bilan" hidden><div class="panneau"><div id="bilan-contenu"></div><div class="pied"><button class="sec btn-accueil">Menu</button><button id="btn-rejouer">Nouvelle partie</button></div></div></div>
+
+<div id="ordonner" hidden>
+  <div class="panneau">
+    <h2>Ordonner les étapes de mise en place</h2>
+    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre. Deux étapes d'un même groupe peuvent s'échanger. Les étapes conditionnelles sont indiquées en orange.</p>
+    <div class="defile"><ol id="cartes"></ol></div>
+    <p id="ord-resultat"></p>
+    <div class="pied" style="margin:10px 0 0"><button class="sec btn-accueil">Menu</button><button class="sec" id="btn-melanger">Mélanger</button><button id="btn-verifier">Vérifier</button></div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

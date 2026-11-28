@@ -1,0 +1,85 @@
+// controles.js : visite à la 1re personne. Souris : glisser pour regarder, molette pour avancer ; flèches du clavier aussi.
+// Tactile : un doigt glisse pour regarder, manette virtuelle en bas à gauche pour marcher. Un clic ou une tape sans glisser = choisir.
+import * as THREE from '../vendor/three.module.min.js';
+
+export class Controles {
+  constructor(camera, dom, ch) {
+    this.cam = camera; this.dom = dom; this.ch = ch;
+    this.lacet = Math.PI / 2; this.tangage = -0.08;   // regarde vers -x (vers le front de taille)
+    this.oeil = 1.65; this.vitesse = 2.2;
+    this.touches = new Set(); this.actif = true;
+    this.onChoix = null; this.onSurvol = null;
+    this.mv = new THREE.Vector2();                // manette virtuelle (-1..1)
+    this.bornes = { xmin: -0.05, xmax: 36.7, zmin: -2.35, zmax: 2.35 };
+    const ptrs = new Map(); let depart = null, glisse = 0;
+    dom.addEventListener('pointerdown', e => {
+      if (!this.actif) return;
+      dom.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      depart = { x: e.clientX, y: e.clientY, t: performance.now() }; glisse = 0;
+    });
+    dom.addEventListener('pointermove', e => {
+      const p = ptrs.get(e.pointerId);
+      if (!p) { if (e.pointerType === 'mouse') this.onSurvol?.(e.clientX, e.clientY); return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      glisse += Math.abs(dx) + Math.abs(dy);
+      const k = e.pointerType === 'touch' ? 0.0055 : 0.0038;
+      this.lacet -= dx * k; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - dy * k));
+    });
+    const fin = e => {
+      if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+      if (depart && glisse < 8 && performance.now() - depart.t < 600) this.onChoix?.(e.clientX, e.clientY);
+      depart = null;
+    };
+    dom.addEventListener('pointerup', fin); dom.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+    dom.addEventListener('wheel', e => { if (!this.actif) return; e.preventDefault(); this.avance(-Math.sign(e.deltaY) * 0.45, 0); }, { passive: false });
+    addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; this.touches.add(e.code); });
+    addEventListener('keyup', e => this.touches.delete(e.code));
+    addEventListener('blur', () => this.touches.clear());
+    this.manette();
+  }
+
+  manette() {
+    const zone = document.getElementById('manette'), bouton = zone?.querySelector('i');
+    if (!zone) return;
+    let id = null; const r = 46;
+    const maj = e => {
+      const b = zone.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      let x = e.clientX - cx, y = e.clientY - cy; const l = Math.hypot(x, y); if (l > r) { x *= r / l; y *= r / l; }
+      bouton.style.transform = `translate(${x}px,${y}px)`; this.mv.set(x / r, -y / r);
+    };
+    zone.addEventListener('pointerdown', e => { e.stopPropagation(); id = e.pointerId; zone.setPointerCapture(id); maj(e); });
+    zone.addEventListener('pointermove', e => { if (e.pointerId === id) maj(e); });
+    const lache = e => { if (e.pointerId !== id) return; id = null; this.mv.set(0, 0); bouton.style.transform = ''; };
+    zone.addEventListener('pointerup', lache); zone.addEventListener('pointercancel', lache);
+  }
+
+  place(x, z, lacet, tangage = -0.08) { this.cam.position.set(x, this.oeil, z); this.lacet = lacet; this.tangage = tangage; }
+
+  avance(av, cote) {
+    const p = this.cam.position, f = new THREE.Vector3(-Math.sin(this.lacet), 0, -Math.cos(this.lacet)), d = new THREE.Vector3(-f.z, 0, f.x);
+    const n = p.clone().addScaledVector(f, av).addScaledVector(d, cote);
+    const B = this.bornes; n.x = Math.min(B.xmax, Math.max(B.xmin, n.x)); n.z = Math.min(B.zmax, Math.max(B.zmin, n.z));
+    // glisse le long des machines : on refuse séparément chaque axe qui entre dans une boîte
+    const dedans = (x, z) => this.ch.solides.some(b => x > b.min.x - 0.2 && x < b.max.x + 0.2 && z > b.min.z - 0.2 && z < b.max.z + 0.2 && b.max.y > 0.6);
+    if (!dedans(n.x, p.z)) p.x = n.x;
+    if (!dedans(p.x, n.z)) p.z = n.z;
+  }
+
+  maj(dt) {
+    const T = this.touches;
+    if (this.actif) {
+      let av = 0, co = 0, tour = 0;
+      if (T.has('KeyW') || T.has('KeyZ') || T.has('ArrowUp')) av += 1;
+      if (T.has('KeyS') || T.has('ArrowDown')) av -= 1;
+      if (T.has('KeyA') || T.has('KeyQ')) co -= 1;
+      if (T.has('KeyD')) co += 1;
+      if (T.has('ArrowLeft')) tour += 1;
+      if (T.has('ArrowRight')) tour -= 1;
+      av += this.mv.y; co += this.mv.x;
+      this.lacet += tour * dt * 1.6;
+      if (av || co) this.avance(av * this.vitesse * dt, co * this.vitesse * dt);
+    }
+    this.cam.position.y = this.oeil;
+    this.cam.rotation.set(this.tangage, this.lacet, 0, 'YXZ');
+  }
+}
