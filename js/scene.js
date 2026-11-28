@@ -58,6 +58,27 @@ export class Chantier {
     return o;
   }
 
+  // Cubex MRI 5200 construite ici même par le code procédural de pieces-3d (assemblage F04) :
+  // même géométrie et mêmes textures (décalques, plaques) que la page pieces-3d, sans simplification.
+  // La console (pièces 6 et 7) est rangée à part pour pouvoir la déplacer, comme l'ancien cubex_console.glb.
+  async cubexDetaillee(X, Y, Z = 0) {
+    this.total += 1;
+    const { buildProcedural } = await import('./p3d/viewer/assembly.js');
+    const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
+    const m = buildProcedural(plans, 'F04');
+    const cubex = new THREE.Group(), con = new THREE.Group();
+    cubex.name = 'Cubex_MRI_5200'; con.name = 'Cubex_console';
+    for (const p of [...m.root.children]) (['6', '7'].includes(p.userData.partRef) ? con : cubex).add(p);
+    for (const g of [cubex, con]) {
+      g.position.copy(U(X, Y, Z));
+      g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.scene.add(g);
+    }
+    this.consoleGLB = con;
+    this.charges += 1; this.onProgres?.(this.charges, this.total, 'Cubex MRI 5200');
+    return cubex;
+  }
+
   // sort un nœud de son lot en gardant sa place monde, dans un pivot posé au bas-centre de sa boîte
   extrait(noeud) {
     this.scene.updateMatrixWorld(true);
@@ -130,8 +151,7 @@ export class Chantier {
 
     const taches = [];
     // ---------- machines ----------
-    taches.push(this.pose('cubex_console.glb', 422, -40, 0).then(o => { this.consoleGLB = o; }));
-    taches.push(this.pose('cubex.glb', 422, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
+    taches.push(this.cubexDetaillee(422, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
     taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); this.solide(o, 0.05); }));
     taches.push(this.pose('surcompresseur.glb', 1660, -171, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur', { cible: false }); this.solide(o, 0.05); }));
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
