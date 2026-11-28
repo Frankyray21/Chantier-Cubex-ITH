@@ -74,9 +74,17 @@ export class Chantier {
     const cubex = new THREE.Group(), con = new THREE.Group();
     cubex.name = 'Cubex_MRI_5200'; con.name = 'Cubex_console';
     for (const p of [...m.root.children]) (['6', '7'].includes(p.userData.partRef) ? con : cubex).add(p);
+    const vus = new Set();
     for (const g of [cubex, con]) {
       g.position.copy(U(X, Y, Z));
-      g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.traverse(o => {
+        if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true;
+        for (const mat of [].concat(o.material)) {
+          if (!mat.color || vus.has(mat)) continue; vus.add(mat);
+          mat.color.multiplyScalar(0.5);                                 // peinture ternie, poussière sombre
+          if (mat.metalness < 0.5) mat.roughness = Math.min(1, Math.max(mat.roughness, 0.62));
+        }
+      });
       this.scene.add(g);
     }
     this.consoleGLB = con;
@@ -195,11 +203,11 @@ export class Chantier {
     const pm = new THREE.PMREMGenerator(this.renderer);
     S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.16;
     // lampe de la barricade (côté arrivée)
-    const lb = new THREE.PointLight(0xfff0dc, 260, 9, 2); lb.position.copy(U(2380, 0, 330)); S.add(lb);
+    const lb = new THREE.PointLight(0xfff0dc, 40, 9, 2); lb.position.copy(U(2380, 0, 330)); S.add(lb);
     const matBoite = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.6, metalness: 0.4 }), matVerre = new THREE.MeshBasicMaterial({ color: 0xffffff }), matAmpoule = new THREE.MeshBasicMaterial({ color: 0xffe2b8 });
     const projecteurs = [[271, 120], [1840, 120], [3409, 120], [1050, -150]];
     projecteurs.forEach(([X, Y], i) => {
-      const s = new THREE.SpotLight(0xeef2ff, i === 3 ? 650 : 1400, 26, 58 * RAD, 0.55, 2);
+      const s = new THREE.SpotLight(0xeef2ff, i === 3 ? 45 : 90, 26, 58 * RAD, 0.55, 2);
       s.position.copy(U(X, Y, 400)); s.target.position.copy(U(X - 150, Y * 0.5, 0));
       if (i === 3) s.target.position.copy(U(640, -20, 60));
       // téléphone : 2 projecteurs sur 4 portent ombre (zone foreuse, zone R-55 / entrée) ; bureau : 3. Cartes 1024, calculées une fois par partie (main.js)
@@ -212,7 +220,7 @@ export class Chantier {
       verre.position.copy(s.position); verre.rotation.x = -Math.PI / 2; S.add(verre);
     });
     [[150, 0], [900, 0], [3559, 0], [2400, 0]].forEach(([X, Y]) => {
-      const p = new THREE.PointLight(0xffd6aa, 45, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
+      const p = new THREE.PointLight(0xffd6aa, 10, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
       const ampoule = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), matAmpoule);
       ampoule.position.copy(p.position); S.add(ampoule);
     });
@@ -222,7 +230,7 @@ export class Chantier {
     // ---------- galerie : 2 copies (la 2e en miroir) = 37 m ----------
     const gal = (await this.charge('galerie.glb')).scene; S.add(gal);
     const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
-    for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.62); } });
+    for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.8); } });
     // grillage : version détaillée (galerie_hd.glb) par tranches près du visiteur, version allégée ailleurs
     const hd = (await this.charge('galerie_hd.glb')).scene, hd2 = hd.clone(); hd2.position.x = 36.5; hd2.scale.x = -1;
     this.lodTranches([gal, gal2], [hd, hd2], /^Treillis_/);

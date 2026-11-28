@@ -14,7 +14,7 @@ vec2 cel(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); float d=8.0; float id=0.0;
 `;
 
 // k : facteur d'albédo (les valeurs d'Unreal sont pour un éclairage beaucoup plus fort)
-export function materiauSol(mode = 0, k = 0.4) {
+export function materiauSol(mode = 0, k = 2.6) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.25 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
