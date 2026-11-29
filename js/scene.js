@@ -270,6 +270,7 @@ export class Chantier {
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
     taches.push(this.pose('SM_Marteau_4po.glb', 1250, 205, 8, 0, { roulis: 90 }));
     await Promise.all(taches);
+    await this.boyauxSimules();
     // gaines : version détaillée près du visiteur (plis du conduit), allégée ailleurs
     const gaines = this.scene.children.filter(o => o.userData.fichier === 'gaine.glb'), gHD = (await this.charge('gaine_hd.glb')).scene;
     const gainesHD = gaines.map(g => { const h = gHD.clone(); h.position.copy(g.position); h.rotation.copy(g.rotation); h.scale.copy(g.scale); return h; });
@@ -612,6 +613,89 @@ export class Chantier {
       for (const j of jambes) j.rotation.x = -1.2;
     }
     o.updateMatrixWorld(true);
+  }
+
+  // ---------- boyaux du mât simulés (js/boyaux.js) ----------
+  // Les 8 boyaux hydrauliques de la tête (2 faisceaux sous spirale) et le boyau d'air 2 po vont de la tête de rotation
+  // (bout A, suit le chariot) à leur raccord fixe (machine, pied du mât). Ils remplacent le caoutchouc et les spirales
+  // de Cubex_Boyaux_Mat_Haut5 (qui suivait le chariot d'un bloc) et les tronçons de Bas2 qui les prolongeaient.
+  // Les embouts restent ceux des GLB. Longueur constante : quand la tête descend, la boucle pend ; quand elle monte, elle se tend.
+  async boyauxSimules() {
+    const { Boyau, Faisceau, SystemeBoyaux, RenduBoyau, RenduSpirale } = await import('./boyaux.js');
+    const { boyaux: routes } = await fetch('donnees/boyaux_mat.json').then(r => r.json());
+    const haut = this.scene.getObjectByName('Cubex_Boyaux_Mat_Haut5'), bas = this.scene.getObjectByName('Cubex_Boyaux_Mat_Bas2');
+    const mats = {};
+    haut?.traverse(m => { if (m.isMesh) { mats[m.material.name] = m.material; if (m.material.name !== 'Embout') m.visible = false; } });
+    if (bas) this.retireTroncons(bas);
+    const caou = mats.Caoutchouc || new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+    const sc = this.suitChariot, p0 = sc.position.clone();
+    sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
+    const sys = new SystemeBoyaux({ iterations: this.mobile ? 8 : 12 });
+    const groupes = {};
+    for (const r of routes) {
+      const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: null, n: r.groupe === 'air' ? 0 : 120,
+        raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe }));
+      (groupes[r.groupe] ||= []).push(b);
+    }
+    // faisceaux : sous la spirale, là où les 4 boyaux de la pose sont serrés (à moins de 6,5 cm de leur centre) et au-dessus de 1,89 m
+    for (const g of ['A', 'B']) {
+      const B0 = groupes[g]; if (!B0) continue;
+      const b = B0[0], tout = new Faisceau(B0, 0, b.n - 1), serres = []; let emax = 0;
+      for (let k = 0; k < b.n; k++) {
+        const c = [0, 1, 2].map(j => B0.reduce((s, q, iq) => s + q.repos[tout.idx[iq][k] * 3 + j], 0) / B0.length);
+        const ecart = Math.max(...B0.map((q, iq) => { const o = tout.idx[iq][k] * 3; return Math.hypot(q.repos[o] - c[0], q.repos[o + 1] - c[1], q.repos[o + 2] - c[2]); }));
+        if (ecart < 0.065 && c[1] >= 1.89 && k * b.h >= 0.25) { serres.push(k); emax = Math.max(emax, ecart); }
+      }
+      if (serres.length < 4) continue;
+      const f = new Faisceau(B0, serres[0], serres.at(-1), emax + 0.005); f.groupe = g; sys.faisceaux.push(f);
+    }
+    sys.stabilise(2.5);
+    sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
+    sys.stabilise(2);
+    const grp = new THREE.Group(); grp.name = 'Cubex_Boyaux_Simules'; this.scene.add(grp);
+    const opt = this.mobile ? { sub: 1, radial: 8 } : { sub: 2, radial: 12 };
+    const rendus = sys.boyaux.map(b => new RenduBoyau(b, caou, opt));
+    for (const f of sys.faisceaux) rendus.push(new RenduSpirale(f, mats[f.groupe === 'A' ? 'Spirale' : 'SpiraleNoire'] || caou, { rayon: 0.042 }));
+    for (const r of rendus) { r.maj(); grp.add(r.mesh); }
+    // boyau d'air : douille sertie et écrou au raccord du pied du mât (le raccord de la tête est dans Haut5)
+    const air = groupes.air?.[0];
+    if (air) {
+      const acier = mats.Embout || new THREE.MeshStandardMaterial({ color: 0x77736c, metalness: 0.9, roughness: 0.4 });
+      const n = air.n, p = air.position(n - 1, new THREE.Vector3()), q = air.position(n - 3, new THREE.Vector3());
+      const dir = p.clone().sub(q).normalize(), rac = new THREE.Group();
+      const douille = new THREE.Mesh(new THREE.CylinderGeometry(air.r * 1.12, air.r * 1.12, 0.075, 24), acier); douille.position.y = -0.035;
+      const ecrou = new THREE.Mesh(new THREE.CylinderGeometry(air.r * 1.25, air.r * 1.25, 0.03, 6), acier); ecrou.position.y = 0.012;
+      rac.add(douille, ecrou); rac.position.copy(p); rac.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      rac.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      grp.add(rac);
+    }
+    this.boyaux = { sys, rendus };
+    // simulation continue : elle suit la tête, puis s'arrête quand tout est immobile (fin de l'animation + 6 s)
+    let calme = 0;
+    this.anim.push(dt => {
+      const fini = this.animCubex && this.animCubex.temps() >= this.animCubex.DUREE;
+      calme = fini ? calme + dt : 0;
+      if (calme > 6) return;
+      sc.updateMatrixWorld(true);
+      sys.avance(dt);
+      for (const r of rendus) r.maj();
+    });
+  }
+
+  // Retire de Cubex_Boyaux_Mat_Bas2 les tronçons repris par la simulation (caoutchouc dont le haut est entre 1,55 et 1,75 m)
+  retireTroncons(bas) {
+    bas.traverse(m => {
+      if (!m.isMesh || m.material.name !== 'Caoutchouc') return;
+      m.updateWorldMatrix(true, false);
+      const g = m.geometry, pa = g.attributes.position, idx = g.index.array, n = pa.count, par = new Int32Array(n).map((_, i) => i);
+      const f = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+      for (let t = 0; t < idx.length; t += 3) { const a = f(idx[t]); par[f(idx[t + 1])] = a; par[f(idx[t + 2])] = a; }
+      const haut = new Map(), v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) { const r = f(i); v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); haut.set(r, Math.max(haut.get(r) ?? -1e9, v.y)); }
+      const garde = [];
+      for (let t = 0; t < idx.length; t += 3) { const h = haut.get(f(idx[t])); if (!(h > 1.55 && h < 1.75)) garde.push(idx[t], idx[t + 1], idx[t + 2]); }
+      const ng = g.clone(); ng.setIndex(garde); m.geometry = ng;
+    });
   }
 
   maj(dt) { for (const f of this.anim) f(dt); }
