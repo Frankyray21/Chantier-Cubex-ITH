@@ -8,6 +8,7 @@ import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { materiauSol } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
+import { construitGalerie } from './galerie.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -258,14 +259,13 @@ export class Chantier {
     // lampe du casque du visiteur (attachée à la caméra par main.js)
     this.lampeCasque = new THREE.SpotLight(0xfff4e6, 9, 14, 24 * RAD, 0.6, 2);
 
-    // ---------- galerie : 2 copies (la 2e en miroir) = 37 m ----------
-    const gal = (await this.charge('galerie.glb')).scene; S.add(gal);
-    this.retireParoiJonction(gal);
+    // ---------- sol de galerie : 2 copies de galerie.glb (la 2e en miroir) = 37 m ; seul le sol est gardé ----------
+    // Le roc, le treillis et les boulons sont générés (js/galerie.js) une fois les objets posés.
+    const gal = (await this.charge('galerie.glb')).scene;
+    for (const n of ['Galerie_Roc', 'Galerie_Grillage', 'Galerie_Soutenement']) gal.getObjectByName(n)?.removeFromParent();
+    S.add(gal);
     const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
     for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.8); } });
-    // grillage : version détaillée (galerie_hd.glb) par tranches près du visiteur, version allégée ailleurs
-    const hd = (await this.charge('galerie_hd.glb')).scene, hd2 = hd.clone(); hd2.position.x = 36.5; hd2.scale.x = -1;
-    this.lodTranches([gal, gal2], [hd, hd2], /^Treillis_/);
 
     const taches = [];
     // ---------- machines ----------
@@ -302,6 +302,7 @@ export class Chantier {
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
     taches.push(this.pose('SM_Marteau_4po.glb', 1250, 205, 8, 0, { roulis: 90 }));
     await Promise.all(taches);
+    this.galerieGeneree();
     await this.boyauxSimules();
     // gaines : version détaillée près du visiteur (plis du conduit), allégée ailleurs
     const gaines = this.scene.children.filter(o => o.userData.fichier === 'gaine.glb'), gHD = (await this.charge('gaine_hd.glb')).scene;
@@ -315,6 +316,24 @@ export class Chantier {
     this.fusionneDecor();
     if (this.mobile) this.prepareDistance();
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
+  }
+
+  // ---------- roc, treillis et boulons de la galerie (js/galerie.js) ----------
+  // Les objets accrochés aux parois (harnais, boîte de cadenassage, arrêt d'urgence, câble 600 V…) servent d'ancres :
+  // la paroi y reste plate et le treillis plaqué, pour qu'ils restent appuyés dessus.
+  galerieGeneree() {
+    this.scene.updateMatrixWorld(true);
+    const ancres = [];
+    this.scene.traverse(o => {
+      if (!o.isMesh || o.isSkinnedMesh) return;
+      const b = new THREE.Box3().setFromObject(o);
+      if (b.isEmpty() || b.max.z - b.min.z > 1 || b.max.y < 0.3) return;
+      if (b.min.z < -2.3 || b.max.z > 2.3) ancres.push(b);
+    });
+    const g = construitGalerie({ pas: this.mobile ? 0.09 : 0.07, ancres });
+    this.galerie = g; this.scene.add(g.groupe);
+    this.occultants.push(g.roc);
+    this.assombrit(g.roc.material, 1);
   }
 
   // ---------- fusion du décor statique par matériau (moins d'appels de dessin) ----------
@@ -400,32 +419,7 @@ export class Chantier {
     return g;
   }
 
-  // Le roc de galerie.glb se termine, côté jonction (X ≈ 18,4 m), par un pan de paroi qui descend du plafond
-  // jusqu'à mi-hauteur (y ≈ 2,5 à 4,8 m). Avec la 2e copie en miroir, ce pan se retrouvait en travers de la
-  // galerie au-dessus du chantier. On retire ses triangles (faces tournées vers ±X près de la jonction) ; les
-  // deux tubes de roc se chevauchent de 0,3 m à cet endroit, donc aucun trou vers le vide. La copie en miroir
-  // partage la géométrie et perd le même pan. Le fond de galerie (X ≈ -0,3 m, pleine hauteur) est conservé.
-  retireParoiJonction(gal) {
-    gal.updateMatrixWorld(true);
-    gal.traverse(o => {
-      if (!o.isMesh || !/Roc/.test(o.name)) return;
-      const g = o.geometry, pos = g.attributes.position, idx = g.index;
-      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-      const garde = [], nb = idx ? idx.count / 3 : pos.count / 3;
-      let retires = 0;
-      for (let t = 0; t < nb; t++) {
-        const i = [0, 1, 2].map(k => idx ? idx.getX(3 * t + k) : 3 * t + k);
-        a.fromBufferAttribute(pos, i[0]).applyMatrix4(o.matrixWorld);
-        b.fromBufferAttribute(pos, i[1]).applyMatrix4(o.matrixWorld);
-        c.fromBufferAttribute(pos, i[2]).applyMatrix4(o.matrixWorld);
-        n.subVectors(b, a).cross(c.clone().sub(a)).normalize();
-        const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3;
-        if (Math.abs(n.x) > 0.7 && x > 17.5 && x < 19 && y > 2) { retires++; continue; }
-        garde.push(...i);
-      }
-      if (retires) g.setIndex(garde);
-    });
-  }
+
 
   // niveau de détail par tranches de « pas » m le long de la galerie : version détaillée (hd) à moins de « rayon » m du visiteur,
   // version allégée (ld) ailleurs. Les maillages ld retenus par « filtre » sont fusionnés par matériau puis découpés en tranches.
