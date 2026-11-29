@@ -68,7 +68,7 @@ export class Chantier {
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
     const { animerMat, DUREE } = await import('./p3d/anim/cubex-mat.js');
     const m = buildProcedural(plans, 'F04');
-    // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (boucle de 22,5 s).
+    // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s, une seule fois).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
     const cubex = new THREE.Group(), con = new THREE.Group();
@@ -94,7 +94,7 @@ export class Chantier {
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
       let t = 0;
       const pose = (dt) => {
-        t = (t + dt) % DUREE; anim.poser(t);
+        t = Math.min(t + dt, DUREE); anim.poser(t);   // joué une seule fois puis figé à l'état final (simulation : rien ne revient en arrière)
         // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
         if (this.suitChariot && ch) {
           mat14.getWorldQuaternion(q);
