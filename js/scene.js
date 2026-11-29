@@ -86,7 +86,13 @@ export class Chantier {
     const { buildProcedural } = await import('./p3d/viewer/assembly.js');
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
     const { animerMat, DUREE } = await import('./p3d/anim/cubex-mat.js');
+    const { usureCubex } = await import('./p3d/viewer/usure.js');
     const m = buildProcedural(plans, 'F04');
+    // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
+    // éclats aux arêtes, rayures, rouille légère, graisse près des pièces mobiles, boue grise séchée en bas,
+    // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
+    usureCubex(m.root, { ton: 0.6 });
+    this.usureSol = m.root;
     // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s, une seule fois).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
@@ -154,6 +160,11 @@ export class Chantier {
         }
       });
     }));
+    // Même usure que la Cubex (hauteurs mesurées depuis le sol de la galerie, y = 0 ; graisse de la tête et du mât).
+    const { usureCubex } = await import('./p3d/viewer/usure.js');
+    const monde = new THREE.Object3D();
+    usureCubex(groupe, { reference: monde, solY: 0, ton: 0.6 });
+    usureCubex(this.suitChariot, { reference: monde, solY: 0, ton: 0.6, graisse: 0.8 });
     // décalques (dans Unreal : DecalSize = demi-taille, y = hauteur, z = largeur avec roulis 90)
     const tl = new THREE.TextureLoader();
     const decal = (img, X, Y, Z, demiH, demiL, rotY) => {
