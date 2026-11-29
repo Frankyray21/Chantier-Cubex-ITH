@@ -17,6 +17,21 @@ const M = 'modeles/';
 // travailleurs : taille ramenée à 1,72 m comme dans la visite DD ; variante T2 du projet DD (couleurs linéaires, carrure)
 const TAILLE_T1 = 0.966;
 const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
+// postures : [os, axe du travailleur (X latéral, Z avant), angle]. Les bras sont d'abord ramenés le long du corps
+// (le personnage est exporté bras écartés). debout ; mains (penché, bras tendus) ; porte (avant-bras devant, charge) ;
+// accroupi ; pousse (penché, bras tendus vers le haut : appuyer une tige au rack).
+const BRAS_LE_LONG = [['upperarm_l', 'Z', -0.62], ['upperarm_r', 'Z', 0.62], ['lowerarm_l', 'X', -0.14], ['lowerarm_r', 'X', -0.14]];
+const deuxP = (n, x, a) => [[n + '_l', x, a], [n + '_r', x, a]];
+const POSTURES = {
+  debout: [...BRAS_LE_LONG],
+  mains: [...BRAS_LE_LONG, ['spine_01', 'X', 0.22], ['spine_03', 'X', 0.2], ['neck_01', 'X', -0.15],
+    ...deuxP('thigh', 'X', -0.25), ...deuxP('calf', 'X', 0.42), ...deuxP('foot', 'X', -0.17), ...deuxP('upperarm', 'X', -1.05), ...deuxP('lowerarm', 'X', -0.25)],
+  porte: [...BRAS_LE_LONG, ['spine_01', 'X', 0.08], ...deuxP('upperarm', 'X', -0.25), ...deuxP('lowerarm', 'X', -0.85)],
+  accroupi: [...BRAS_LE_LONG, ...deuxP('thigh', 'X', -1.75), ...deuxP('calf', 'X', 2.2), ...deuxP('foot', 'X', -0.45),
+    ['spine_01', 'X', 0.3], ['spine_03', 'X', 0.2], ['neck_01', 'X', -0.35], ...deuxP('upperarm', 'X', -0.75), ...deuxP('lowerarm', 'X', -0.7)],
+  pousse: [...BRAS_LE_LONG, ['spine_01', 'X', 0.14], ['spine_03', 'X', 0.1], ['neck_01', 'X', -0.2],
+    ...deuxP('thigh', 'X', -0.12), ...deuxP('calf', 'X', 0.2), ...deuxP('upperarm', 'X', -1.35), ...deuxP('lowerarm', 'X', -0.35)],
+};
 const T2_VARIANTE = { cheveux: [0.030, 0.024, 0.021], sourcils: [0.022, 0.018, 0.016], peau: [0.93, 0.86, 0.80], casque: [1.0, 0.36, 0.20], carrure: 1.04 };
 // Forme du visage de T2 (repère du maillage : mètres, x latéral, y haut, z avant) : nez plus large, joues pleines, mâchoire plus large.
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -727,38 +742,30 @@ export class Chantier {
   // postures des travailleurs (os du squelette, angles autour des axes du travailleur : X latéral, Z vers l'avant) :
   // debout (bras le long du corps), mains (penché, bras tendus), porte (avant-bras devant, charge), accroupi.
   // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le sol.
-  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js)
-  posture(o, nom, pas = null) {
+  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js).
+  // vers, w (facultatifs) : mélange progressif vers une autre posture (w de 0 à 1) pour des gestes sans saut.
+  posture(o, nom, pas = null, vers = null, w = 0) {
     const { modele, os, repos } = o.userData;
-    o.userData.posture = nom;
+    o.userData.posture = w >= 1 && vers ? vers : nom;
     for (const [b, q] of repos) b.quaternion.copy(q);
     modele.position.set(0, 0, 0);
     o.updateMatrixWorld(true);
     const qo = o.getWorldQuaternion(new THREE.Quaternion());
-    const X = new THREE.Vector3(1, 0, 0).applyQuaternion(qo), Z = new THREE.Vector3(0, 0, 1).applyQuaternion(qo);
-    const r = (n, axe, a) => { const b = os[n]; if (!b) return; b.parent.updateWorldMatrix(true, false);
+    const AXES = { X: new THREE.Vector3(1, 0, 0).applyQuaternion(qo), Z: new THREE.Vector3(0, 0, 1).applyQuaternion(qo) };
+    const r = (n, axe, a) => { const b = os[n]; if (!b || !a) return; b.parent.updateWorldMatrix(true, false);
       const P = b.parent.getWorldQuaternion(new THREE.Quaternion());
-      b.quaternion.premultiply(P.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(axe, a)).multiply(P)); b.updateMatrixWorld(true); };
-    const deux = (n, axe, a, miroir = false) => { r(n + '_l', axe, miroir ? -a : a); r(n + '_r', axe, a); };
-    // bras le long du corps (le personnage est exporté bras écartés)
-    deux('upperarm', Z, 0.62, true); deux('lowerarm', X, -0.14);
-    if (nom === 'mains') {
-      r('spine_01', X, 0.22); r('spine_03', X, 0.2); r('neck_01', X, -0.15);
-      deux('thigh', X, -0.25); deux('calf', X, 0.42); deux('foot', X, -0.17);
-      deux('upperarm', X, -1.05); deux('lowerarm', X, -0.25);
-    } else if (nom === 'porte') {
-      r('spine_01', X, 0.08);
-      deux('upperarm', X, -0.25); deux('lowerarm', X, -0.85);
-    } else if (nom === 'accroupi') {
-      deux('thigh', X, -1.75); deux('calf', X, 2.2); deux('foot', X, -0.45);
-      r('spine_01', X, 0.3); r('spine_03', X, 0.2); r('neck_01', X, -0.35);
-      deux('upperarm', X, -0.75); deux('lowerarm', X, -0.7);
-    }
+      b.quaternion.premultiply(P.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(AXES[axe], a)).multiply(P)); b.updateMatrixWorld(true); };
+    // angles des postures, mélangés terme à terme
+    const A = POSTURES[nom] || [], B = vers ? (POSTURES[vers] || []) : [];
+    const cles = [...new Set([...A, ...B].map(([n, x]) => n + '|' + x))];
+    const val = (L, k) => { const e = L.find(([n, x]) => n + '|' + x === k); return e ? e[2] : 0; };
+    for (const k of cles) { const [n, x] = k.split('|'), v = val(A, k) * (1 - (vers ? w : 0)) + (vers ? val(B, k) * w : 0); r(n, x, v); }
     if (pas !== null) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
-      const sn = Math.sin(pas);
-      r('thigh_l', X, -0.36 * sn); r('thigh_r', X, 0.36 * sn);
-      r('calf_l', X, 0.6 * Math.max(0, Math.cos(pas))); r('calf_r', X, 0.6 * Math.max(0, -Math.cos(pas)));
-      if (nom === 'debout') { r('upperarm_l', X, 0.28 * sn); r('upperarm_r', X, -0.28 * sn); }
+      const sn = Math.sin(pas), bras = (vers ? (nom === 'debout' ? 1 - w : 0) + (vers === 'debout' ? w : 0) : nom === 'debout' ? 1 : 0.25);
+      r('thigh_l', 'X', -0.34 * sn); r('thigh_r', 'X', 0.34 * sn);
+      r('calf_l', 'X', 0.55 * Math.max(0, Math.cos(pas))); r('calf_r', 'X', 0.55 * Math.max(0, -Math.cos(pas)));
+      r('foot_l', 'X', -0.15 * Math.max(0, Math.cos(pas))); r('foot_r', 'X', -0.15 * Math.max(0, -Math.cos(pas)));
+      r('upperarm_l', 'X', 0.26 * sn * bras); r('upperarm_r', 'X', -0.26 * sn * bras);
     }
     o.updateMatrixWorld(true);
     // bottes au sol : la plus basse des articulations du pied reprend sa hauteur debout

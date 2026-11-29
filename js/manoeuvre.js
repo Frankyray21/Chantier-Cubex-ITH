@@ -14,16 +14,16 @@ const PAS = 25.4 / 5 / 1000;           // filet 5 au pouce
 const TOURS = 8;                        // tours pour libérer le saver sub
 const REPOS = 0.06;                     // la tige du haut repose sur la tige du bas, filet non vissé (m au-dessus du joint)
 const DX_HAUT = 0.58;                   // course de la tête relevée : la tige sort sans toucher le saver sub
-const VITESSE = 1.1;                    // marche (m/s)
+const VITESSE = 1.0;                    // marche (m/s)
 
 export const ETAPES_SORTIE = [
   { d: 4, titre: 'Redescendre la tige', texte: 'La tête redescend la tige du haut : sa coche se rend dans la table, qui la retient. Le bout repose sur la tige du bas.' },
   { d: 6, titre: 'Dévisser du saver sub', texte: 'Rotation à gauche : la tête se dévisse de la tige retenue par la table et remonte avec le pas du filet.' },
   { d: 3, titre: 'Tête relevée, neutre', texte: 'Le foreur relève la tête, arrête la rotation et met la foreuse au neutre avant toute manipulation (PRO-OP-ITH-004, point 22).' },
   { d: 0, titre: 'L\'aide approche', texte: 'Plus rien ne bouge : l\'aide-foreur, resté à plus de 1,5 m du mât, s\'approche.' },
-  { d: 4, titre: 'Sortir la tige', texte: 'L\'aide soulève la tige hors de la table à deux mains, puis la couche contre lui.' },
-  { d: 0, titre: 'Porter au rack', texte: 'Tige portée à l\'horizontale, à deux mains, jusqu\'au rack.' },
-  { d: 3, titre: 'Ranger la tige', texte: 'La tige est appuyée dans un emplacement libre du rack, le pied dans le bac.' },
+  { d: 4, titre: 'Sortir la tige', texte: 'L\'aide se penche, prend la tige à deux mains et se redresse : la coche sort de la table, la tige reste debout contre lui.' },
+  { d: 0, titre: 'Porter au rack', texte: 'La tige (5 pi, environ 20 kg) est portée debout contre le corps, à deux mains, à pas lents jusqu\'au rack.' },
+  { d: 3, titre: 'Ranger la tige', texte: 'L\'aide pose le pied de la tige dans le bac, puis la pousse contre la paroi dans un emplacement libre.' },
   { d: 1.5, titre: 'Tige rangée', texte: 'La tige du bas reste prise dans les tables, prête pour la suite.' },
 ];
 
@@ -54,39 +54,62 @@ export function sortieTige(ch, anim, fin) {
   const pied = G.getWorldPosition(new THREE.Vector3());   // pied de la tige posée sur la tige du bas
   G.position.copy(avant); G.parent.updateMatrixWorld(true);
   const axe = pied.clone().setY(0);
-  const aide = ch.aide, S = aide.position.clone();       // l'aide attend à sa place (loin du mât)
-  const A = axe.clone().add(new THREE.Vector3(0.5, 0, 0));          // devant la tige, côté libre du mât
-  const A2 = axe.clone().add(new THREE.Vector3(1.05, 0, 0.1));      // un pas en arrière, tige couchée
+  const aide = ch.aide, S = aide.position.clone(), yS = aide.rotation.y;   // l'aide attend à sa place (loin du mât)
+  const Y = new THREE.Vector3(0, 1, 0);
+  const yawDe = d => Math.atan2(d.x, d.z);
+  const avantDe = y => new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
+  // où tombent les mains (prise) dans une posture, dans le repère de l'aide (avant, côté, hauteur)
+  const mesure = (nom) => {
+    const p0 = aide.position.clone(), y0 = aide.rotation.y, n0 = aide.userData.posture;
+    aide.position.set(0, 0, 0); aide.rotation.set(0, 0, 0); ch.posture(aide, nom);
+    const m = ch.prise(aide);
+    aide.position.copy(p0); aide.rotation.set(0, y0, 0); ch.posture(aide, n0 || 'debout');
+    return { av: m.z, cote: m.x, h: m.y };
+  };
+  const mMains = mesure('mains'), mPorte = mesure('porte');
+  // place l'aide pour que ses mains (posture m) tombent sur un axe vertical, regard selon yaw
+  const devant = (cible, yaw, m) => { const f = avantDe(yaw), r = new THREE.Vector3(f.z, 0, -f.x);
+    return cible.clone().setY(0).addScaledVector(f, -m.av).addScaledVector(r, -m.cote); };
+  const yTige = yawDe(axe.clone().sub(S).setY(0));        // face à la tige en arrivant
+  const yMat = -Math.PI / 2;                              // face au mât (vers -x), côté libre
+  const A = devant(axe, yMat, mMains);                     // penché, mains sur la tige
   const rack = ch.rackTiges; rack.updateMatrixWorld(true);
   const slot = rack.userData.emplacement(rack.userData.prochain++);   // emplacement réservé pour cette tige
   const qSlot = new THREE.Quaternion().setFromEuler(slot.rotation).premultiply(rack.getWorldQuaternion(new THREE.Quaternion()));
   const pSlot = slot.position.clone().applyMatrix4(rack.matrixWorld);
-  const R = new THREE.Vector3(pSlot.x, 0, pSlot.z - 0.95);           // devant l'emplacement, face à la paroi
-  const R2 = R.clone().add(new THREE.Vector3(0, 0, -0.7));
+  const yRack = 0;                                         // face à la paroi (+z)
+  const R = devant(pSlot, yRack, mPorte).addScaledVector(avantDe(yRack), -0.12);   // tige tenue juste au-dessus du bac
+  const R2 = R.clone().addScaledVector(avantDe(yRack), -0.75);
+  const LEVE = 0.25;                                       // la tige sort de la table : sa coche quitte la table
 
-  // durées des marches selon les distances
+  // durées des marches selon les distances (avec la tige : plus lent)
   const ET = ETAPES_SORTIE.map(e => ({ ...e }));
-  ET[3].d = S.distanceTo(A) / VITESSE + 0.4;
-  ET[5].d = A2.distanceTo(R) / VITESSE + 0.6;
+  ET[3].d = S.distanceTo(A) / VITESSE + 1.0;
+  ET[5].d = A.distanceTo(R) / (VITESSE * 0.8) + 1.0;
   let t0 = 0; for (const e of ET) { e.t = t0; t0 += e.d; }
   const DUREE = t0;
   const k = (t, i) => (t - ET[i].t) / ET[i].d;
 
-  const vers = (o, cible) => { const d = cible.clone().sub(o.position); if (d.lengthSq() > 1e-6) o.rotation.set(0, Math.atan2(d.x, d.z), 0); };
-  // pose un travailleur sur un trajet P→Q (fraction u), regard vers « regard » (ou dans le sens de la marche)
-  const marche = (o, P, Q, u, nom, regard = null) => {
-    o.position.lerpVectors(P, Q, u);
-    vers(o, regard || Q.clone().add(Q.clone().sub(P)));
-    const dist = P.distanceTo(Q) * u;
-    ch.posture(o, nom, u > 0 && u < 1 ? dist / 0.62 * Math.PI : null);
+  const angle = (a, b, u) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * u; };
+  // trajet P→Q (u de 0 à 1, déjà lissé) : l'aide pivote d'abord de y0 vers le sens de la marche, marche, puis pivote vers y1.
+  // Les pas suivent la distance parcourue ; à l'arrêt les pieds se rejoignent.
+  const marche = (o, P, Q, u, nom, y0, y1, recule = false, vers = null, w = 0) => {
+    const d = Q.clone().sub(P), yp = recule ? y0 : yawDe(d);
+    const tour = 0.18, yaw = u < tour ? angle(y0, yp, lisse(u / tour)) : u > 1 - tour ? angle(yp, y1, lisse((u - 1 + tour) / tour)) : yp;
+    const v = lisse(Math.min(1, Math.max(0, (u - tour * 0.6) / (1 - tour * 1.2))));
+    o.position.lerpVectors(P, Q, v); o.rotation.set(0, yaw, 0);
+    const dist = d.length() * v, pas = v > 0 && v < 1 ? (recule ? -1 : 1) * dist / 0.6 * Math.PI : null;
+    ch.posture(o, nom, pas, vers, w);
   };
 
-  // tige portée : couchée à l'horizontale entre les mains, axe le long des épaules de l'aide
-  const Y = new THREE.Vector3(0, 1, 0), qVert = new THREE.Quaternion();
-  const porte = (q, p) => {
+  // tige tenue debout contre l'aide : l'axe passe par ses mains, le haut un peu écarté du visage
+  const qVert = new THREE.Quaternion(), qa = new THREE.Quaternion(), pa = new THREE.Vector3();
+  let prisH = 0;                                            // hauteur de la prise le long de la tige (depuis son pied)
+  const tenue = (q, p) => {
     const lat = new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, aide.rotation.y);
-    q.setFromUnitVectors(Y, lat);
-    p.copy(ch.prise(aide)).addScaledVector(lat, -L_TIGE / 2).add(new THREE.Vector3(0, 0.02, 0));
+    q.setFromAxisAngle(lat, 0.1);                           // haut de la tige penché vers l'avant (≈ 6°)
+    const ax = Y.clone().applyQuaternion(q), m = ch.prise(aide);
+    p.copy(m).addScaledVector(ax, -prisH);
   };
   let detachee = false;
   const detache = () => {
@@ -94,62 +117,80 @@ export function sortieTige(ch, anim, fin) {
     G.parent.updateMatrixWorld(true); ch.scene.attach(G);   // la tige quitte le mât : elle vit désormais dans la scène
     G.getWorldQuaternion(qVert);
   };
-  const qa = new THREE.Quaternion(), pa = new THREE.Vector3();
 
   // seulMachine : séquence terminée, on ne repose que la tête et la tige (les travailleurs restent libres pour les autres modes)
   function poser(t, seulMachine = false) {
     // ---- machine ----
     let xh = xh0, dx = dx0, ang = a0;
     if (t < ET[1].t) { const u = lisse(k(t, 0)); xh = xh0 + (xhR - xh0) * u; dx = dxDe(xh); }
-    else if (t < ET[2].t) { const u = lin(k(t, 1)); xh = xhR; dx = dxR + (dxD - dxR) * u; ang = a0 + u * TOURS * Math.PI * 2; }
+    else if (t < ET[2].t) {   // rotation : démarrage et arrêt progressifs
+      const u = k(t, 1), r = 0.12, f = u < r ? u * u / (2 * r) : u > 1 - r ? 1 - r - (1 - u) ** 2 / (2 * r) + r / 2 : u - r / 2;
+      const v = Math.min(1, Math.max(0, f / (1 - r)));
+      xh = xhR; dx = dxR + (dxD - dxR) * v; ang = a0 + v * TOURS * Math.PI * 2;
+    }
     else { const u = lisse(k(t, 2)); xh = xhR; dx = dxD + (DX_HAUT - dxD) * u; ang = a0 + TOURS * Math.PI * 2; }
     tete(dx, ang);
     if (!detachee) G.position.set(xh, rodY, 0);
     if (seulMachine) { detache(); G.quaternion.copy(qSlot); G.position.copy(pSlot); return; }
-    // ---- foreur : mains sur les leviers pendant les mouvements de la machine ----
-    const opere = t < ET[3].t;
-    if ((ch.foreur.userData.posture === 'mains') !== opere) ch.posture(ch.foreur, opere ? 'mains' : 'debout');
+    // ---- foreur : il prend les leviers au début, les lâche une fois la foreuse au neutre ----
+    const wf = lisse(t / 0.7) * (1 - lisse((t - ET[3].t + 0.2) / 0.7));
+    if (Math.abs(wf - (ch.foreur.userData.wLeviers ?? -1)) > 1e-3) { ch.foreur.userData.wLeviers = wf; ch.posture(ch.foreur, 'debout', null, 'mains', wf); }
     // ---- aide-foreur ----
-    if (t < ET[3].t) { if (aide.userData.posture !== 'debout' || aide.userData.enMarche) { aide.userData.enMarche = false; ch.posture(aide, 'debout'); } return; }
+    if (t < ET[3].t) { if (aide.userData.enMarche !== false) { aide.userData.enMarche = false; ch.posture(aide, 'debout'); } return; }
     aide.userData.enMarche = true;
-    if (t < ET[4].t) { marche(aide, S, A, lisse(Math.min(1, k(t, 3) * ET[3].d / (ET[3].d - 0.4))), 'debout', axe); return; }
+    if (t < ET[4].t) { marche(aide, S, A, lin(k(t, 3)), 'debout', yS, yMat, false, 'mains', lisse((k(t, 3) - 0.85) / 0.15)); return; }
     if (t < ET[5].t) {
       const u = k(t, 4);
-      if (u < 0.25) { aide.position.copy(A); vers(aide, axe); ch.posture(aide, 'mains'); return; }   // se penche, prend la tige
+      aide.position.copy(A); aide.rotation.set(0, yMat, 0);
+      if (u < 0.2) { ch.posture(aide, 'mains'); return; }                 // mains sur la tige
       detache();
-      if (u < 0.55) {   // soulève la tige droite hors de la table (sa coche quitte la table)
-        aide.position.copy(A); vers(aide, axe); ch.posture(aide, 'porte');
-        G.position.copy(pied).add(new THREE.Vector3(0, 0.25 * lisse((u - 0.25) / 0.3), 0)); G.quaternion.copy(qVert);
-        return;
-      }
-      // recule d'un pas en couchant la tige contre lui
-      const v = lisse((u - 0.55) / 0.45);
-      marche(aide, A, A2, v, 'porte', axe);
-      porte(qa, pa);
-      G.quaternion.slerpQuaternions(qVert, qa, v);
-      const pv = pied.clone().add(new THREE.Vector3(0, 0.25, 0));
-      G.position.lerpVectors(pv, pa, v);
+      // se redresse en soulevant la tige droite : la coche quitte la table, puis la tige vient contre lui
+      const v = lisse((u - 0.2) / 0.8);
+      ch.posture(aide, 'mains', null, 'porte', v);
+      const m = ch.prise(aide);
+      G.quaternion.slerpQuaternions(qVert, qa.setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, yMat), 0.1), lisse((u - 0.6) / 0.4));
+      const ax = Y.clone().applyQuaternion(G.quaternion);
+      G.position.copy(m).addScaledVector(ax, -prisH0());
+      // tant que les mains sont basses, la tige reste posée ; tant que sa coche est dans la table, elle reste sur l'axe
+      const lev = Math.min(1, Math.max(0, (G.position.y - pied.y) / LEVE));
+      if (G.position.y < pied.y) G.position.y = pied.y;
+      G.position.x = pied.x + (G.position.x - pied.x) * lev; G.position.z = pied.z + (G.position.z - pied.z) * lev;
       return;
     }
-    if (t < ET[6].t) {   // porte la tige au rack
-      const u = lisse(k(t, 5));
-      marche(aide, A2, R, u, 'porte', u > 0.85 ? R.clone().add(new THREE.Vector3(0, 0, 1)) : null);
-      porte(qa, pa); G.quaternion.copy(qa); G.position.copy(pa);
+    if (t < ET[6].t) {   // porte la tige debout jusqu'au rack
+      marche(aide, A, R, lin(k(t, 5)), 'porte', yMat, yRack);
+      prisH = prisH0(); tenue(qa, pa); G.quaternion.copy(qa); G.position.copy(pa);
       return;
     }
-    if (t < ET[7].t) {   // appuie la tige dans l'emplacement libre
+    if (t < ET[7].t) {   // pose le pied de la tige dans le bac, puis l'appuie vers la paroi
       const u = k(t, 6);
-      aide.position.copy(R); aide.rotation.set(0, 0, 0); ch.posture(aide, u < 0.5 ? 'porte' : 'mains');
-      porte(qa, pa); const v = lisse(u);
-      G.quaternion.slerpQuaternions(qa, qSlot, v); G.position.lerpVectors(pa, pSlot, v);
+      aide.position.copy(R); aide.rotation.set(0, yRack, 0);
+      if (u < 0.4) {
+        const v = lisse(u / 0.4);
+        ch.posture(aide, 'porte', null, 'mains', v * 0.35);
+        prisH = prisH0(); tenue(qa, pa);
+        G.quaternion.slerpQuaternions(qa, qVert, v); G.position.lerpVectors(pa, pSlot, v);
+      } else {
+        const v = lisse((u - 0.4) / 0.6);
+        ch.posture(aide, 'porte', null, 'pousse', 0.35 + 0.65 * v);
+        G.position.copy(pSlot); G.quaternion.slerpQuaternions(qVert, qSlot, v);   // pivote sur son pied
+      }
       return;
     }
     // recule d'un pas : la tige reste au rack
     G.quaternion.copy(qSlot); G.position.copy(pSlot);
-    const u = lisse(k(t, 7));
-    marche(aide, R, R2, u, 'debout', R.clone().add(new THREE.Vector3(0, 0, 1)));
+    const u = lin(k(t, 7));
+    marche(aide, R, R2, u, 'pousse', yRack, yRack, true, 'debout', lisse(u / 0.5));
     if (u >= 1) aide.userData.enMarche = false;
   }
+
+  // hauteur de prise le long de la tige : mains en posture « porte » quand la tige est levée de LEVE
+  let _ph = null;
+  function prisH0() {
+    if (_ph === null) _ph = mPorte.h - (pied.y + LEVE);   // l'aide a les pieds au sol (y = 0)
+    return _ph;
+  }
+
 
   return { ETAPES: ET, DUREE, poser };
 }

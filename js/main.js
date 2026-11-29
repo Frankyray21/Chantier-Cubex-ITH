@@ -90,7 +90,7 @@ function vise(x, y) {
     if (ac.enCours()) {
       const e = ac.etape(), k = 'run' + ac.ETAPES.indexOf(e) + ac.ETAPES.length;
       if (k !== cle) { cle = k; btnDev.disabled = true; btnDev.textContent = 'En cours…'; ecrit(`${ac.ETAPES.indexOf(e) + 1} / ${ac.ETAPES.length} · ${e.titre}`, e.texte); }
-      if ((ombreT += dt) > 0.5) { ombreT = 0; majOmbres(); }   // les ombres du mât et de l'aide suivent le mouvement
+      if ((ombreT += dt) > 0.25) { ombreT = 0; majOmbres(); }   // les ombres du mât et de l'aide suivent le mouvement
       return;
     }
     const p = ac.prochaine(), d = ac.derniere(), bloque = p && p.visiteSeule && jeu.mode !== 'visite';
