@@ -1,0 +1,73 @@
+# Drapé statique des boyaux au sol (PBD) — génère donnees/boyaux_sol.json
+import numpy as np, json, sys
+G = np.array([0, -9.81, 0]); DT = 1/60
+
+BOITES = [  # (min, max) des obstacles, en m (repère three du jeu)
+  ((15.12, 0, -2.31), (18.05, 1.57, -1.14)),    # surcompresseur (patin et machine)
+  ((14.75, 0, -0.37), (18.57, 2.12, 1.57)),     # R-55
+  ((1.95, 0, -1.32), (7.1, 3.4, 0.5)),          # Cubex (corps)
+  ((1.13, 0, -0.9), (1.95, 0.6, 0.5)),          # Cubex (arrière bas)
+  ((7.43, 0, -2.65), (8.77, 1.78, -1.94)),      # armoire 600 V
+  ((7.53, 0.44, -1.95), (8.05, 1.45, -1.70)),   # porte vitrée ouverte
+  ((6.95, 0, -2.38), (7.29, 0.38, -2.06)),      # chaudière de graisse
+  ((14.47, 0, -2.42), (14.77, 0.41, -2.22)),    # bidon
+  ((-0.06, 0, -2.51), (1.16, 0.12, -1.29)),     # couvercle de monterie
+  ((11.78, 0, -0.26), (12.45, 1.8, 0.4)),       # aide-foreur
+]
+MUR_Z = -2.50
+
+def reech(pts, n):
+  p = np.array(pts, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+  s = np.linspace(0, d[-1], n); return np.stack([np.interp(s, d, p[:, k]) for k in range(3)], 1), d[-1]
+
+def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=1500, kb=0.25, nom=''):
+  """guide : points de A à B ; tA : direction du boyau en quittant A ; tB : direction en arrivant à B.
+  rigides : [(s0, s1)] abscisses (m) des sections droites (joints). autres : [(pts, r)] boyaux déjà posés."""
+  A, B, tA, tB = map(lambda v: np.array(v, float), (A, B, tA, tB)); tA /= np.linalg.norm(tA); tB /= np.linalg.norm(tB)
+  _, Lg = reech(guide, 2); L = Lg * mou; n = int(round(L / h)) + 1; h = L / (n - 1)
+  x, _ = reech(guide, n); x = x.copy(); s = np.arange(n) * h
+  fixe = np.zeros(n, bool); cible = np.zeros((n, 3))
+  for i in range(n):
+    if s[i] <= 0.16: fixe[i] = True; cible[i] = A + tA * s[i]
+    if L - s[i] <= 0.16: fixe[i] = True; cible[i] = B - tB * (L - s[i])
+  x[fixe] = cible[fixe]; xp = x.copy(); w = (~fixe).astype(float)
+  rig = [(np.searchsorted(s, a), np.searchsorted(s, b)) for a, b in rigides]
+  autres_p = [(np.array(p), ra) for p, ra in autres]
+  bmin = np.array([b[0] for b in BOITES]) - r; bmax = np.array([b[1] for b in BOITES]) + r
+  for it in range(pas):
+    v = (x - xp) * 0.985; xp = x.copy(); x = x + v + G * DT * DT
+    for _ in range(16):
+      for par in (0, 1):   # longueur
+        i = np.arange(par, n - 1, 2); d = x[i + 1] - x[i]; l = np.linalg.norm(d, axis=1)[:, None]
+        wa, wb = w[i][:, None], w[i + 1][:, None]; c = (l - h) / l * d / np.maximum(wa + wb, 1e-9)
+        x[i] += c * wa; x[i + 1] -= c * wb
+      for m in range(4):   # flexion (i, i+2)
+        i = np.arange(m, n - 2, 4); d = x[i + 2] - x[i]; l = np.linalg.norm(d, axis=1)[:, None]
+        wa, wb = w[i][:, None], w[i + 2][:, None]
+        c = (l - 2 * h) / l * d / np.maximum(wa + wb, 1e-9) * kb; c[l[:, 0] > 2 * h] = 0; x[i] += c * wa; x[i + 2] -= c * wb
+      for a, b in rig:     # joint droit
+        p0, p1 = x[a], x[b]; u = (p1 - p0); u /= np.linalg.norm(u); m0 = (x[a:b + 1]).mean(0)
+        k = np.arange(b - a + 1) * h; k -= k.mean(); x[a:b + 1] = m0 + np.outer(k, u)
+      # obstacles
+      inside = np.all((x[:, None, :] > bmin[None]) & (x[:, None, :] < bmax[None]), axis=2)
+      for i, j in zip(*np.nonzero(inside)):
+        pen = np.r_[x[i] - bmin[j], bmax[j] - x[i]]
+        if bmin[j][1] < 0: pen[1] = 1e9   # obstacle posé au sol : jamais repoussé dessous
+        k = np.argmin(pen)
+        if k < 3: x[i, k] = bmin[j][k]
+        else: x[i, k - 3] = bmax[j][k - 3]
+      for p, ra in autres_p:
+        d = x[:, None, :] - p[None]; l = np.linalg.norm(d, axis=2); j = np.argmin(l, 1); lm = l[np.arange(n), j]
+        m = lm < r + ra
+        if m.any():
+          dd = d[m, j[m]].copy(); bas = p[j[m], 1] < 0.15; dd[bas, 1] = np.abs(dd[bas, 1]) + 0.6 * (r + ra)   # le dernier posé passe par-dessus
+          x[m] = p[j[m]] + dd / np.linalg.norm(dd, axis=1)[:, None] * (r + ra)
+      x[:, 1] = np.maximum(x[:, 1], r); x[:, 2] = np.maximum(x[:, 2], MUR_Z + r)
+      x[fixe] = cible[fixe]
+    sol = x[:, 1] <= r + 1e-3   # frottement au sol
+    x[sol][:, [0, 2]]
+    x[sol, 0] = xp[sol, 0] + (x[sol, 0] - xp[sol, 0]) * 0.25; x[sol, 2] = xp[sol, 2] + (x[sol, 2] - xp[sol, 2]) * 0.25
+  ll = np.linalg.norm(np.diff(x, axis=0), axis=1)
+  k = np.argmax(ll); print(nom, 'pire segment', k, x[k].round(2), x[k+1].round(2), file=sys.stderr)
+  print(f'{nom}: L={L:.2f} m n={n} étirement max={ll.max()/h:.3f} min={ll.min()/h:.3f} y max={x[:,1].max():.2f}', file=sys.stderr)
+  return x, L

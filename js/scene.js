@@ -7,6 +7,7 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { materiauSol } from './sol.js';
+import { raccordeBoyauxSol } from './boyaux_sol.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -305,6 +306,7 @@ export class Chantier {
     const gaines = this.scene.children.filter(o => o.userData.fichier === 'gaine.glb'), gHD = (await this.charge('gaine_hd.glb')).scene;
     const gainesHD = gaines.map(g => { const h = gHD.clone(); h.position.copy(g.position); h.rotation.copy(g.rotation); h.scale.copy(g.scale); return h; });
     this.lodTranches(gaines, gainesHD, /./, { rayon: 5, occultant: false });
+    await raccordeBoyauxSol(this);   // boyaux au sol : chaque bout sur son raccord (avant les acteurs et la fusion du décor)
     this.organiseLots();
     this.construitAjouts();
     await this.organiseTravailleurs();

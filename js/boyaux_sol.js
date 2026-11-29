@@ -1,0 +1,163 @@
+// Boyaux au sol (air BP, air HP + tressé inox, eau 1 po) : chaque bout sur son raccord.
+// Les trajets viennent de donnees/boyaux_sol.json, drapés hors ligne par outils/draper_boyaux_sol.py + outils/routes_boyaux_sol.py
+// (solveur PBD statique : longueur constante, raideur, gravité, frottement au sol, obstacles, boyaux qui se croisent).
+// On garde les maillages d'origine (matériaux, acteurs, erreurs D04–D06) et on remplace seulement leur géométrie ;
+// joints et whip checks suivent le boyau ; les bouts reçoivent une tige (griffe du surcompresseur)
+// ou un raccord complet tige + écrou à oreilles + embout (R-55, vannes de la Cubex, piquage d'eau).
+import * as THREE from '../vendor/three.module.min.js';
+
+const Y = new THREE.Vector3(0, 1, 0);
+
+// Repère orthonormé (axe, haut) -> matrice de rotation
+function base(axe) {
+  const a = axe.clone().normalize();
+  const h = Math.abs(a.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : Y.clone();
+  const c = new THREE.Vector3().crossVectors(a, h).normalize();
+  const u = new THREE.Vector3().crossVectors(c, a).normalize();
+  return new THREE.Matrix4().makeBasis(a, u, c);
+}
+
+// Déplace un objet rigidement : (origine o0, axe a0) -> (origine o1, axe a1)
+function deplace(obj, o0, a0, o1, a1) {
+  obj.updateWorldMatrix(true, true);
+  const R = base(a1).multiply(base(a0).transpose());
+  const M = new THREE.Matrix4().makeTranslation(o1.x, o1.y, o1.z).multiply(R).multiply(new THREE.Matrix4().makeTranslation(-o0.x, -o0.y, -o0.z));
+  const w = M.multiply(obj.matrixWorld);
+  const loc = new THREE.Matrix4().copy(obj.parent.matrixWorld).invert().multiply(w);
+  loc.decompose(obj.position, obj.quaternion, obj.scale);
+  obj.updateWorldMatrix(false, true);
+}
+
+const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+const vide = o => new THREE.Box3().setFromObject(o).isEmpty();
+// étendue d'un ensemble d'objets le long d'un axe passant par o
+function etendue(objs, o, a) {
+  let mn = Infinity, mx = -Infinity; const v = new THREE.Vector3();
+  for (const ob of objs) ob.traverse(m => {
+    if (!m.isMesh) return; const p = m.geometry.attributes.position; m.updateWorldMatrix(true, false);
+    for (let i = 0; i < p.count; i++) { const s = v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).sub(o).dot(a); mn = Math.min(mn, s); mx = Math.max(mx, s); }
+  });
+  return [mn, mx];
+}
+
+// Courbe d'un trajet + abscisse curviligne
+class Trajet {
+  constructor(pts) {
+    this.p = pts.map(q => new THREE.Vector3(...q));
+    this.s = [0]; for (let i = 1; i < this.p.length; i++) this.s.push(this.s[i - 1] + this.p[i].distanceTo(this.p[i - 1]));
+    this.L = this.s[this.s.length - 1];
+  }
+  point(s) {
+    s = Math.min(Math.max(s, 0), this.L); let i = 1; while (i < this.s.length - 1 && this.s[i] < s) i++;
+    const t = (s - this.s[i - 1]) / Math.max(this.s[i] - this.s[i - 1], 1e-9); return this.p[i - 1].clone().lerp(this.p[i], t);
+  }
+  tangente(s, d = 0.12) { return this.point(s + d).sub(this.point(s - d)).normalize(); }
+  // points de s0 à s1 (pas ~4 cm), avec bouts remplacés au besoin
+  sous(s0, s1) { const n = Math.max(2, Math.round((s1 - s0) / 0.04)); const r = []; for (let i = 0; i <= n; i++) r.push(this.point(s0 + (s1 - s0) * i / n)); return r; }
+}
+
+// Tube le long de points ; u = mètres (texture répétée comme sur les boyaux d'origine)
+function tube(pts, r, radial) {
+  const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const L = c.getLength(), n = Math.max(4, Math.round(L / 0.035));
+  const g = new THREE.TubeGeometry(c, n, r, radial, false);
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L, 1 - uv.getY(i));   // inscription à l'endroit
+  return g;
+}
+function remplaceGeo(mesh, gMonde) {
+  mesh.updateWorldMatrix(true, false);
+  gMonde.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  mesh.geometry.dispose(); mesh.geometry = gMonde;
+}
+
+export async function raccordeBoyauxSol(ch) {
+  const { lignes } = await fetch('donnees/boyaux_sol.json').then(r => r.json());
+  const L = Object.fromEntries(lignes.map(l => [l.id, l]));
+  const radial = ch.mobile ? 10 : 16;
+  const air = ch.lotAir, eau = ch.lotEau;
+  const nom = (lot, n) => lot.getObjectByName(n);
+  const boyaux = {
+    bp1: nom(air, 'SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_1'), bp2: nom(air, 'SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_2'),
+    tresse: nom(air, 'SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1'), hp: nom(air, 'SM_AEE_P01_02_BOYAU_D_AIR_HAUTE_PRESSION_2_po_1'),
+    eau1: nom(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_1'), eau2: nom(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_2'),
+  };
+  const gaine = nom(air, 'SM_AEE_P01_03_GAINE_SPIRALEE_de_protection_1');
+  ch.scene.updateMatrixWorld(true);
+
+  // ---------- joints d'origine (tiges, écrou, embout, whip check) regroupés autour de chaque raccord
+  const pieces = lot => { const r = []; lot.traverse(o => { if (o.type === 'Group' && /TIGE|ECROU|EMBOUT|WHIP/.test(o.name) && !vide(o)) r.push(o); }); return r; };
+  // centre approx. de chaque joint dans la pose du lot ; « avant » = côté du boyau parcouru en premier sur la ligne
+  const joints = {
+    hp: { lot: air, pres: boyaux.tresse, apres: boyaux.hp },
+    bp: { lot: air, pres: boyaux.bp2, apres: boyaux.bp1 },
+    eau: { lot: eau, pres: boyaux.eau1, apres: boyaux.eau2 },
+  };
+  const bout = (m, autre) => {   // bout du maillage le plus proche de l'autre boyau
+    const b = new THREE.Box3().setFromObject(m), c = centre(autre);
+    const p1 = new THREE.Vector3(b.min.x, (b.min.y + b.max.y) / 2, 0), p2 = new THREE.Vector3(b.max.x, p1.y, 0);
+    return Math.abs(p1.x - c.x) < Math.abs(p2.x - c.x) ? b.min.x : b.max.x;
+  };
+  for (const [id, j] of Object.entries(joints)) {
+    const xa = bout(j.pres, j.apres), xb = bout(j.apres, j.pres), xc = (xa + xb) / 2;
+    const grp = pieces(j.lot).filter(g => Math.abs(centre(g).x - xc) < 0.4);
+    const tiges = grp.filter(g => /TIGE/.test(g.name));
+    const sens = Math.sign(xb - xa) || 1;   // de « pres » vers « apres »
+    tiges.sort((a, b) => (centre(a).x - centre(b).x) * sens);
+    const a0 = centre(tiges[tiges.length - 1]).sub(centre(tiges[0])).normalize();
+    const o0 = centre(tiges[0]).add(centre(tiges[tiges.length - 1])).multiplyScalar(0.5);
+    Object.assign(j, { grp, tiges, a0, o0 });
+  }
+
+  // ---------- raccords des bouts (clones des pièces du joint de la même ligne)
+  const raccord = (j, type, P, t) => {
+    // pièces côté « apres » : tige + écrou + embout (complet) ou tige seule (griffe)
+    const tigeB = j.tiges[j.tiges.length - 1];
+    const choix = type === 'griffe' ? [tigeB] : j.grp.filter(g => !/WHIP/.test(g.name) && g !== j.tiges[0]);
+    const [mn] = etendue(choix, j.o0, j.a0);
+    const face = j.o0.clone().addScaledVector(j.a0, mn);       // face côté machine
+    const parent = tigeB.parent;
+    const g = new THREE.Group(); g.name = 'Raccord_' + type; parent.add(g); g.updateWorldMatrix(true, false);
+    for (const p of choix) { const c = p.clone(true); g.add(c); c.position.copy(p.position); c.quaternion.copy(p.quaternion); c.scale.copy(p.scale); }
+    deplace(g, face, j.a0, new THREE.Vector3(...P), new THREE.Vector3(...t));
+    const [, mx] = etendue(choix, j.o0, j.a0); return mx - mn;   // longueur du raccord
+  };
+
+  for (const l of lignes) {
+    const j = joints[l.id], tr = new Trajet(l.pts), sj = l.ruptures[0];
+    // joint : centre et axe sur le trajet
+    const [m0, m1] = etendue(j.tiges, j.o0, j.a0), J = m1 - m0;
+    const cj = tr.point(sj), tj = tr.tangente(sj, 0.2);
+    for (const g of j.grp) deplace(g, j.o0, j.a0, cj, tj);
+    // raccords aux bouts ; le boyau part de la face côté boyau du raccord
+    const La = raccord(j, l.depart.raccord, l.depart.P, l.depart.t);
+    const Lb = raccord(j, l.arrivee.raccord, l.arrivee.P, l.arrivee.t);
+    const PA = new THREE.Vector3(...l.depart.P).addScaledVector(new THREE.Vector3(...l.depart.t), La);
+    const PB = new THREE.Vector3(...l.arrivee.P).addScaledVector(new THREE.Vector3(...l.arrivee.t), Lb);
+    const sA = 0.0, sB = tr.L;
+    // tronçon 1 : du raccord de départ au joint ; tronçon 2 : du joint au raccord d'arrivée (bouts glissés dans les tiges de 1 cm)
+    const p1 = tr.sous(sA, sj - J / 2 + 0.01); p1[0] = PA.clone().addScaledVector(new THREE.Vector3(...l.depart.t), -0.01);
+    const p2 = tr.sous(sj + J / 2 - 0.01, sB); p2[p2.length - 1] = PB.clone().addScaledVector(new THREE.Vector3(...l.arrivee.t), -0.01);
+    remplaceGeo(boyaux[l.troncons[0]], tube(p1, l.r, radial));
+    remplaceGeo(boyaux[l.troncons[1]], tube(p2, l.r, radial));
+    if (l.gaine && gaine) remplaceGeo(gaine, tube(tr.sous(l.gaine[0] + 0.02, l.gaine[1]), l.r + 0.006, radial));
+    if (l.piquage) piquage(eau, l.piquage);
+  }
+}
+
+// Piquage du réseau d'eau de la mine : mamelon galvanisé sortant du mur, vanne à bille 1 po (poignée jaune).
+function piquage(parent, { P, mur }) {
+  const g = new THREE.Group(); g.name = 'Piquage_Eau_Mine';
+  const galva = new THREE.MeshStandardMaterial({ color: 0x9a9d98, metalness: 0.75, roughness: 0.45 });
+  const laiton = new THREE.MeshStandardMaterial({ color: 0xa8873e, metalness: 0.85, roughness: 0.35 });
+  const jaune = new THREE.MeshStandardMaterial({ color: 0xd9a51c, roughness: 0.55 });
+  const [x, y, z] = P, cyl = (r, l, m, zc) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 20), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, zc); g.add(c); return c; };
+  cyl(0.0167, z - 0.05 - (mur - 0.05), galva, (z - 0.05 + mur - 0.05) / 2);      // mamelon scellé dans le roc
+  cyl(0.026, 0.012, galva, mur + 0.06);                                          // collet au mur
+  const corps = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 14), laiton); corps.scale.set(1, 1, 1.25); corps.position.set(x, y, z - 0.035); g.add(corps);
+  for (const dz of [-0.065, -0.005]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 6), laiton); h.rotation.x = Math.PI / 2; h.position.set(x, y, z + dz); g.add(h); }
+  const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.03, 8), galva); tige.position.set(x, y + 0.035, z - 0.035); g.add(tige);
+  const poignee = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.006, 0.11), jaune); poignee.position.set(x, y + 0.05, z - 0.035 + 0.045); g.add(poignee);  // ouverte : dans l'axe
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  parent.updateWorldMatrix(true, false); const inv = new THREE.Matrix4().copy(parent.matrixWorld).invert();
+  g.applyMatrix4(inv); parent.add(g);
+}
