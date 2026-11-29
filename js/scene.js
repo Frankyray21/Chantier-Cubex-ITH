@@ -87,7 +87,7 @@ export class Chantier {
     this.total += 1;
     const { buildProcedural } = await import('./p3d/viewer/assembly.js');
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
-    const { animerMat, DUREE } = await import('./p3d/anim/cubex-mat.js');
+    const { animerMat, DUREE, ETAPES, etapeA } = await import('./p3d/anim/cubex-mat.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const m = buildProcedural(plans, 'F04');
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
@@ -95,7 +95,8 @@ export class Chantier {
     // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
     usureCubex(m.root, { ton: 0.6 });
     this.usureSol = m.root;
-    // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s, une seule fois).
+    // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s).
+    // La foreuse attend dans son état de départ ; c'est le joueur qui lance le dévissage (bouton ou touche sur la foreuse).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
     const cubex = new THREE.Group(), con = new THREE.Group();
@@ -119,9 +120,12 @@ export class Chantier {
       // Les pièces du mât ne doivent pas être fusionnées avec le décor fixe (fusionneDecor).
       mat14.traverse(o => { if (o.isMesh) o.userData.anime = true; });
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
-      let t = 0;
+      let t = 0, enCours = false;
       const pose = (dt) => {
-        t = Math.min(t + dt, DUREE); anim.poser(t);   // joué une seule fois puis figé à l'état final (simulation : rien ne revient en arrière)
+        // simulation : le temps n'avance qu'une fois le dévissage lancé, puis la machine reste dans son état final
+        // (tige du haut dévissée et soulevée) ; rien ne revient en arrière.
+        if (enCours) { t = Math.min(t + dt, DUREE); if (t >= DUREE) enCours = false; }
+        anim.poser(t);
         // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
         if (this.suitChariot && ch) {
           mat14.getWorldQuaternion(q);
@@ -131,7 +135,13 @@ export class Chantier {
       };
       pose(0);
       this.anim.push(pose);
-      this.animCubex = { anim, DUREE, temps: () => t };
+      this.animCubex = {
+        anim, DUREE, ETAPES, temps: () => t,
+        enCours: () => enCours,
+        fini: () => t >= DUREE,
+        etape: () => ETAPES[etapeA(t)],
+        lance: () => { if (enCours || t >= DUREE) return false; enCours = true; return true; },
+      };
     }
     this.charges += 1; this.onProgres?.(this.charges, this.total, 'Cubex MRI 5200');
     return cubex;
@@ -745,11 +755,12 @@ export class Chantier {
     for (const r of rendus) { r.maj(); grp.add(r.mesh); }
     // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) au pied du mât, posé par raccordeBoyauxSol
     this.boyaux = { sys, rendus };
-    // simulation continue : elle suit la tête, puis s'arrête quand tout est immobile (fin de l'animation + 6 s)
+    // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
+    // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
     let calme = 0;
     this.anim.push(dt => {
-      const fini = this.animCubex && this.animCubex.temps() >= this.animCubex.DUREE;
-      calme = fini ? calme + dt : 0;
+      const bouge = this.animCubex?.enCours();
+      calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);
       sys.avance(dt);

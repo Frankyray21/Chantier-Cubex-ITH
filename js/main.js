@@ -54,7 +54,9 @@ function vise(x, y) {
   const bandeau = $('#bandeau');
   const montre = (id, point) => {
     if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite')) { bandeau.hidden = true; survol = null; return; }
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = ch.acteurs[id]?.nom || id; bandeau.querySelector('span').textContent = jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur' : 'Objet du chantier'; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
+    const invite = jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
+      : id === 'cubex' && cubexPrete() ? 'Touchez pour dévisser la tige' : 'Objet du chantier';
+    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = ch.acteurs[id]?.nom || id; bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
   ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = vise(x, y); montre(v?.id, v?.point); };
@@ -63,7 +65,41 @@ function vise(x, y) {
     const v = vise(x, y); if (!v) return;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
+    else if (jeu.mode === 'visite' && v.id === 'cubex') lanceDevissage();   // directement sur la foreuse
   };
+
+  // ---------- dévissage de la tige (commande du foreur) ----------
+  // Une seule séquence, jouée quand le joueur la lance : la Cubex garde ensuite son état (tige dévissée),
+  // même en changeant de mode ; aucun retour en arrière.
+  const ac = ch.animCubex, cmd = $('#commande-cubex'), btnDev = $('#btn-devisser');
+  const cubexPrete = () => ac && !ac.enCours() && !ac.fini();
+  let derniereEtape = null, ombreT = 0;
+  function lanceDevissage() {
+    if (!ac?.lance()) return;
+    jeu.toast('Rotation arrêtée, tables ouvertes : le foreur lance le dévissage du joint.', 3200);
+  }
+  btnDev.onclick = lanceDevissage;
+  function majCommande(dt) {
+    if (!ac) return;
+    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer'));
+    const t = ac.temps(), e = ac.etape();
+    cmd.querySelector('.progres i').style.width = (100 * t / ac.DUREE).toFixed(1) + '%';
+    if (ac.enCours()) {
+      btnDev.disabled = true; btnDev.textContent = 'En cours…';
+      if (e !== derniereEtape) {
+        derniereEtape = e; const p = cmd.querySelector('.etape'), b = document.createElement('b');
+        b.textContent = `${ac.ETAPES.indexOf(e) + 1} / ${ac.ETAPES.length} · ${e.titre}`; p.replaceChildren(b, e.texte);
+      }
+      if ((ombreT += dt) > 0.5) { ombreT = 0; majOmbres(); }   // les ombres du mât suivent la tête
+    } else if (ac.fini()) {
+      if (!btnDev.disabled || derniereEtape !== 'fin') {
+        derniereEtape = 'fin'; btnDev.disabled = true; btnDev.textContent = 'Tige dévissée';
+        const b = document.createElement('b'); b.textContent = 'Joint dévissé';
+        cmd.querySelector('.etape').replaceChildren(b, 'La tige du haut reste vissée au saver sub, la tige du bas reste prise dans les tables.');
+        majOmbres();
+      }
+    }
+  }
 
   // ---------- boutons ----------
   $('#btn-visite').onclick = () => { jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true; };
@@ -89,6 +125,7 @@ function vise(x, y) {
     else if (window.__vueDessus) { camera.position.set(9, 26, 0.01); camera.lookAt(9, 0, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
     else ctl.maj(dt);
     ch.maj(dt);
+    majCommande(dt);
     if (renderer.shadowMap.needsUpdate) ch.reveleTout();
     renderer.render(ch.scene, camera);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
