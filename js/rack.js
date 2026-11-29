@@ -30,7 +30,9 @@ function texRouille() {
 }
 
 // tiges : scène GLB d'une tige (pied à y = 0, axe Y), clonée nb fois
-export function construitRack(tige, { nb = 12, inclinaison = 19 } = {}) {
+// libres : emplacements vides au bout du rack (les tiges sorties du trou viennent s'y ranger, voir manoeuvre.js).
+// groupe.userData.emplacement(i) rend la pose locale { position, rotation } de l'emplacement i.
+export function construitRack(tige, { nb = 12, libres = 0, inclinaison = 19 } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'Rack_Tiges';
   const tex = texRouille(); tex.repeat.set(1, 3);
   const acier = new THREE.MeshStandardMaterial({ map: tex, color: 0x8f8072, roughness: 0.86, metalness: 0.35 });
@@ -47,7 +49,7 @@ export function construitRack(tige, { nb = 12, inclinaison = 19 } = {}) {
   };
 
   const r = 0.0445, pas = 2 * r + 0.004;                    // tiges 3 1/2 po (Ø 89 mm), presque jointives
-  const demi = nb * pas / 2, xc = demi + 0.03;              // montants juste à l'extérieur des tiges
+  const demi = (nb + libres) * pas / 2, xc = demi + 0.03;              // montants juste à l'extérieur des tiges
   const uPied = 0.64, yPied = 0.022;                        // pied des tiges dans le bac avant
   const dir = (s) => [uPied - s * sa, yPied + s * ca];       // point le long de l'axe d'une tige (s = longueur)
   const off = (o) => [-o * ca, -o * sa];                     // décalage perpendiculaire (o > 0 : côté paroi)
@@ -86,5 +88,10 @@ export function construitRack(tige, { nb = 12, inclinaison = 19 } = {}) {
     t.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
     groupe.add(t);
   }
+  groupe.userData.emplacement = (i) => ({
+    position: P(-demi + r + 0.002 + i * pas, uPied, yPied),
+    rotation: new THREE.Euler(a + (alea(i) - 0.5) * 0.02, alea(i + 20) * Math.PI * 2, 0, 'XYZ'),
+  });
+  groupe.userData.prochain = nb;   // premier emplacement libre
   return groupe;
 }

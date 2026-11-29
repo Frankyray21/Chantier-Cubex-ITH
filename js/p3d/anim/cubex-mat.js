@@ -35,7 +35,7 @@ export const ETAPES = [
   { t: 4, d: 3.5, titre: 'Fermer les tables', texte: 'Les vérins de tables referment les deux moitiés : les slip plates prennent les méplats de la tige du bas, les centreurs guident la tige du haut.' },
   { t: 7.5, d: 9, titre: 'Rotation inverse', texte: 'La tête tourne à gauche : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 15 tours).' },
   { t: 16.5, d: 3, titre: 'Dégager le joint', texte: 'Le filet est libre : la tête soulève la tige du haut. La tige du bas reste prise dans les tables.' },
-  { t: 19.5, d: 3, titre: 'Joint dévissé', texte: 'Suite du travail (non animée) : dévisser la tige du saver sub et la sortir du mât.' },
+  { t: 19.5, d: 3, titre: 'Joint dévissé', texte: 'La tige du haut reste vissée au saver sub, la tige du bas reste prise dans les tables. Suite : sortir la tige.' },
 ];
 export const DUREE = ETAPES.at(-1).t + ETAPES.at(-1).d;
 

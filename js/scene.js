@@ -88,7 +88,8 @@ export class Chantier {
     this.total += 1;
     const { buildProcedural } = await import('./p3d/viewer/assembly.js');
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
-    const { animerMat, DUREE, ETAPES, etapeA } = await import('./p3d/anim/cubex-mat.js');
+    const { animerMat, DUREE, ETAPES, etat } = await import('./p3d/anim/cubex-mat.js');
+    const { sortieTige } = await import('./manoeuvre.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const m = buildProcedural(plans, 'F04');
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
@@ -121,12 +122,29 @@ export class Chantier {
       // Les pièces du mât ne doivent pas être fusionnées avec le décor fixe (fusionneDecor).
       mat14.traverse(o => { if (o.isMesh) o.userData.anime = true; });
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
-      let t = 0, enCours = false;
+      // Manœuvres lancées par le joueur, l'une après l'autre : 0 dévisser le joint (cubex-mat.js), 1 sortir la tige
+      // du haut et la ranger au rack (manoeuvre.js, créée au lancement). Simulation : chaque manœuvre se joue une fois
+      // et la machine garde son état ; rien ne revient en arrière.
+      const fin = etat(DUREE);
+      const ETAPES0 = ETAPES.map(e => ({ ...e }));
+      const man = [
+        { bouton: 'Dévisser la tige', fait: 'Tige dévissée', ETAPES: ETAPES0, DUREE, poser: t => anim.poser(t), visiteSeule: false },
+        { bouton: 'Sortir la tige', fait: 'Tige au rack', ETAPES: null, DUREE: 0, poser: null, visiteSeule: true,
+          cree: () => { const s = sortieTige(this, anim, fin); Object.assign(man[1], s); } },
+      ];
+      let m = 0, t = 0, enCours = false;
+      const fait = i => i < m || (i === m && t >= man[i].DUREE && man[i].poser !== null);
       const pose = (dt) => {
-        // simulation : le temps n'avance qu'une fois le dévissage lancé, puis la machine reste dans son état final
-        // (tige du haut dévissée et soulevée) ; rien ne revient en arrière.
-        if (enCours) { t = Math.min(t + dt, DUREE); if (t >= DUREE) enCours = false; }
-        anim.poser(t);
+        if (enCours) {
+          t = Math.min(t + dt, man[m].DUREE);
+          if (t >= man[m].DUREE) {
+            enCours = false;
+            // l'aide garde sa nouvelle place : c'est elle que les autres modes remettent (restaure)
+            if (m === 1) this.aide.traverse(o => { const e = this.etatInitial.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
+          }
+        }
+        if (m === 0) anim.poser(t);
+        else { anim.poser(DUREE); man[m].poser(t, !enCours && fait(m)); }
         // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
         if (this.suitChariot && ch) {
           mat14.getWorldQuaternion(q);
@@ -136,12 +154,23 @@ export class Chantier {
       };
       pose(0);
       this.anim.push(pose);
+      const etapeDe = (M, tt) => { let k = 0; M.ETAPES.forEach((e, n) => { if (tt >= e.t) k = n; }); return M.ETAPES[k]; };
       this.animCubex = {
-        anim, DUREE, ETAPES, temps: () => t,
+        anim,
+        get DUREE() { return man[m].DUREE; },
+        get ETAPES() { return man[m].ETAPES; },
+        temps: () => t,
         enCours: () => enCours,
-        fini: () => t >= DUREE,
-        etape: () => ETAPES[etapeA(t)],
-        lance: () => { if (enCours || t >= DUREE) return false; enCours = true; return true; },
+        fini: () => fait(man.length - 1),
+        etape: () => etapeDe(man[m], t),
+        // manœuvre que le bouton lance ensuite (null : en cours ou tout est fait)
+        prochaine: () => { if (enCours) return null; const k = fait(m) ? m + 1 : m; return man[k] || null; },
+        derniere: () => man[fait(m) ? m : m - 1] || null,
+        lance: () => {
+          if (enCours) return false;
+          if (fait(m)) { if (!man[m + 1]) return false; m += 1; t = 0; man[m].cree?.(); }
+          enCours = true; return true;
+        },
       };
     }
     this.charges += 1; this.onProgres?.(this.charges, this.total, 'Cubex MRI 5200');
@@ -302,10 +331,11 @@ export class Chantier {
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1462, -232, 0));
     // ---------- train de forage ----------
-    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29) : 12 tiges 3 1/2 po jaunes usées, inclinées à 19°
+    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29) : 12 tiges 3 1/2 po jaunes usées, inclinées à 19°,
+    // et 4 places libres pour les tiges que l'aide-foreur sort du trou
     taches.push(this.charge('SM_Tige_5pi_Jaune.glb').then(g => {
       g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.55, 0.44)); });   // jaune délavé, terni par la boue grise
-      const r = construitRack(g.scene, { nb: 12, inclinaison: 19 }); r.position.copy(U(952, 288, 0)); this.scene.add(r); this.rackTiges = r;
+      const r = construitRack(g.scene, { nb: 12, libres: 4, inclinaison: 19 }); r.position.copy(U(952, 288, 0)); this.scene.add(r); this.rackTiges = r;
     }));
     for (let i = 0; i < 6; i++) taches.push(this.pose('SM_Tige_5_1_2po_5pi_Noire.glb', 1385 + i * 15.6, 228, 0, 0, { roulis: -8 }));
     taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
@@ -697,7 +727,8 @@ export class Chantier {
   // postures des travailleurs (os du squelette, angles autour des axes du travailleur : X latéral, Z vers l'avant) :
   // debout (bras le long du corps), mains (penché, bras tendus), porte (avant-bras devant, charge), accroupi.
   // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le sol.
-  posture(o, nom) {
+  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js)
+  posture(o, nom, pas = null) {
     const { modele, os, repos } = o.userData;
     o.userData.posture = nom;
     for (const [b, q] of repos) b.quaternion.copy(q);
@@ -722,6 +753,12 @@ export class Chantier {
       deux('thigh', X, -1.75); deux('calf', X, 2.2); deux('foot', X, -0.45);
       r('spine_01', X, 0.3); r('spine_03', X, 0.2); r('neck_01', X, -0.35);
       deux('upperarm', X, -0.75); deux('lowerarm', X, -0.7);
+    }
+    if (pas !== null) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
+      const sn = Math.sin(pas);
+      r('thigh_l', X, -0.36 * sn); r('thigh_r', X, 0.36 * sn);
+      r('calf_l', X, 0.6 * Math.max(0, Math.cos(pas))); r('calf_r', X, 0.6 * Math.max(0, -Math.cos(pas)));
+      if (nom === 'debout') { r('upperarm_l', X, 0.28 * sn); r('upperarm_r', X, -0.28 * sn); }
     }
     o.updateMatrixWorld(true);
     // bottes au sol : la plus basse des articulations du pied reprend sa hauteur debout

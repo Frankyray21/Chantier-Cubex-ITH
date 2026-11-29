@@ -55,7 +55,7 @@ function vise(x, y) {
   const montre = (id, point) => {
     if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite')) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
-      : id === 'cubex' && cubexPrete() ? 'Touchez pour dévisser la tige' : 'Objet du chantier';
+      : id === 'cubex' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
     if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = ch.acteurs[id]?.nom || id; bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
@@ -68,37 +68,41 @@ function vise(x, y) {
     else if (jeu.mode === 'visite' && v.id === 'cubex') lanceDevissage();   // directement sur la foreuse
   };
 
-  // ---------- dévissage de la tige (commande du foreur) ----------
-  // Une seule séquence, jouée quand le joueur la lance : la Cubex garde ensuite son état (tige dévissée),
-  // même en changeant de mode ; aucun retour en arrière.
-  const ac = ch.animCubex, cmd = $('#commande-cubex'), btnDev = $('#btn-devisser');
-  const cubexPrete = () => ac && !ac.enCours() && !ac.fini();
-  let derniereEtape = null, ombreT = 0;
+  // ---------- manœuvres de la Cubex (commande du foreur) ----------
+  // Le bouton lance la manœuvre suivante : dévisser la tige, puis la sortir et la ranger au rack.
+  // Chacune se joue une fois ; la Cubex, la tige et l'aide-foreur gardent ensuite leur état, même en changeant de mode.
+  const ac = ch.animCubex, cmd = $('#commande-cubex'), btnDev = $('#btn-devisser'), txt = cmd.querySelector('.etape');
+  const cubexPrete = () => !!ac?.prochaine();
+  let cle = null, ombreT = 0;
+  const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = titre; txt.replaceChildren(b, texte); };
   function lanceDevissage() {
-    if (!ac?.lance()) return;
-    jeu.toast('Rotation arrêtée, tables ouvertes : le foreur lance le dévissage du joint.', 3200);
+    const p = ac?.prochaine(); if (!p || (p.visiteSeule && jeu.mode !== 'visite')) return;
+    if (!ac.lance()) return;
+    jeu.toast(p.bouton === 'Dévisser la tige' ? 'Rotation arrêtée, tables ouvertes : le foreur lance le dévissage du joint.'
+      : 'Le foreur redescend la tige du haut dans la table ; l\'aide-foreur attend à plus de 1,5 m du mât.', 3200);
   }
   btnDev.onclick = lanceDevissage;
   function majCommande(dt) {
     if (!ac) return;
     cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer'));
-    const t = ac.temps(), e = ac.etape();
-    cmd.querySelector('.progres i').style.width = (100 * t / ac.DUREE).toFixed(1) + '%';
+    const t = ac.temps();
+    cmd.querySelector('.progres i').style.width = (ac.DUREE ? 100 * t / ac.DUREE : 0).toFixed(1) + '%';
     if (ac.enCours()) {
-      btnDev.disabled = true; btnDev.textContent = 'En cours…';
-      if (e !== derniereEtape) {
-        derniereEtape = e; const p = cmd.querySelector('.etape'), b = document.createElement('b');
-        b.textContent = `${ac.ETAPES.indexOf(e) + 1} / ${ac.ETAPES.length} · ${e.titre}`; p.replaceChildren(b, e.texte);
-      }
-      if ((ombreT += dt) > 0.5) { ombreT = 0; majOmbres(); }   // les ombres du mât suivent la tête
-    } else if (ac.fini()) {
-      if (!btnDev.disabled || derniereEtape !== 'fin') {
-        derniereEtape = 'fin'; btnDev.disabled = true; btnDev.textContent = 'Tige dévissée';
-        const b = document.createElement('b'); b.textContent = 'Joint dévissé';
-        cmd.querySelector('.etape').replaceChildren(b, 'La tige du haut reste vissée au saver sub, la tige du bas reste prise dans les tables.');
-        majOmbres();
-      }
+      const e = ac.etape(), k = 'run' + ac.ETAPES.indexOf(e) + ac.ETAPES.length;
+      if (k !== cle) { cle = k; btnDev.disabled = true; btnDev.textContent = 'En cours…'; ecrit(`${ac.ETAPES.indexOf(e) + 1} / ${ac.ETAPES.length} · ${e.titre}`, e.texte); }
+      if ((ombreT += dt) > 0.5) { ombreT = 0; majOmbres(); }   // les ombres du mât et de l'aide suivent le mouvement
+      return;
     }
+    const p = ac.prochaine(), d = ac.derniere(), bloque = p && p.visiteSeule && jeu.mode !== 'visite';
+    const k = `${p?.bouton}|${d?.fait}|${bloque}`;
+    if (k === cle) return;
+    if (cle && cle.startsWith('run')) majOmbres();   // fin d'une manœuvre : ombres à jour
+    cle = k;
+    btnDev.disabled = !p || bloque;
+    btnDev.textContent = p ? p.bouton : d.fait;
+    if (bloque) ecrit(d.fait, `« ${p.bouton} » se joue en visite libre (l'aide-foreur participe à la manœuvre).`);
+    else if (d) { const e = d.ETAPES.at(-1); ecrit(e.titre, e.texte); }
+    else txt.textContent = 'Cubex : rotation arrêtée, joint sous les tables.';
   }
 
   // ---------- boutons ----------
