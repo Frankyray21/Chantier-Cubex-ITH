@@ -9,6 +9,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { materiauSol } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
+import { construitRack } from './rack.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -301,7 +302,11 @@ export class Chantier {
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1462, -232, 0));
     // ---------- train de forage ----------
-    for (let i = 0; i < 14; i++) taches.push(this.pose('SM_Tige_5pi_Noire.glb', 900 + i * 10.5, 232, 0, 0, { roulis: -7 }));
+    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29) : 12 tiges 3 1/2 po jaunes usées, inclinées à 19°
+    taches.push(this.charge('SM_Tige_5pi_Jaune.glb').then(g => {
+      g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.55, 0.44)); });   // jaune délavé, terni par la boue grise
+      const r = construitRack(g.scene, { nb: 12, inclinaison: 19 }); r.position.copy(U(952, 288, 0)); this.scene.add(r); this.rackTiges = r;
+    }));
     for (let i = 0; i < 6; i++) taches.push(this.pose('SM_Tige_5_1_2po_5pi_Noire.glb', 1385 + i * 15.6, 228, 0, 0, { roulis: -8 }));
     taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
     taches.push(this.pose('SM_Chariot_Chaine.glb', 1150, 105, 0, 90).then(o => this.chaine = o));
