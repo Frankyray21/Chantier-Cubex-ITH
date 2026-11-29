@@ -260,6 +260,7 @@ export class Chantier {
 
     // ---------- galerie : 2 copies (la 2e en miroir) = 37 m ----------
     const gal = (await this.charge('galerie.glb')).scene; S.add(gal);
+    this.retireParoiJonction(gal);
     const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
     for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.8); } });
     // grillage : version détaillée (galerie_hd.glb) par tranches près du visiteur, version allégée ailleurs
@@ -397,6 +398,33 @@ export class Chantier {
     g.applyMatrix4(mat);
     if (miroir && g.attributes.tangent) { const tg = g.attributes.tangent; for (let i = 0; i < tg.count; i++) tg.setW(i, -tg.getW(i)); }
     return g;
+  }
+
+  // Le roc de galerie.glb se termine, côté jonction (X ≈ 18,4 m), par un pan de paroi qui descend du plafond
+  // jusqu'à mi-hauteur (y ≈ 2,5 à 4,8 m). Avec la 2e copie en miroir, ce pan se retrouvait en travers de la
+  // galerie au-dessus du chantier. On retire ses triangles (faces tournées vers ±X près de la jonction) ; les
+  // deux tubes de roc se chevauchent de 0,3 m à cet endroit, donc aucun trou vers le vide. La copie en miroir
+  // partage la géométrie et perd le même pan. Le fond de galerie (X ≈ -0,3 m, pleine hauteur) est conservé.
+  retireParoiJonction(gal) {
+    gal.updateMatrixWorld(true);
+    gal.traverse(o => {
+      if (!o.isMesh || !/Roc/.test(o.name)) return;
+      const g = o.geometry, pos = g.attributes.position, idx = g.index;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+      const garde = [], nb = idx ? idx.count / 3 : pos.count / 3;
+      let retires = 0;
+      for (let t = 0; t < nb; t++) {
+        const i = [0, 1, 2].map(k => idx ? idx.getX(3 * t + k) : 3 * t + k);
+        a.fromBufferAttribute(pos, i[0]).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(pos, i[1]).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(pos, i[2]).applyMatrix4(o.matrixWorld);
+        n.subVectors(b, a).cross(c.clone().sub(a)).normalize();
+        const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3;
+        if (Math.abs(n.x) > 0.7 && x > 17.5 && x < 19 && y > 2) { retires++; continue; }
+        garde.push(...i);
+      }
+      if (retires) g.setIndex(garde);
+    });
   }
 
   // niveau de détail par tranches de « pas » m le long de la galerie : version détaillée (hd) à moins de « rayon » m du visiteur,
