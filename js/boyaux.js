@@ -234,6 +234,31 @@ export class SystemeBoyaux {
   }
 }
 
+// Boyaux du mât de la Cubex (tracés de donnees/boyaux_mat.json) : 8 hydrauliques en 2 faisceaux sous spirale + air 2 po.
+// tete : objet qui porte les raccords de la tête (placé tête au repos au moment de l'appel). Rend { sys, groupes }.
+export function creeBoyauxMat(routes, sc, { iterations = 12 } = {}) {
+  const sys = new SystemeBoyaux({ iterations });
+  const groupes = {};
+  for (const r of routes) {
+    const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: null, n: r.groupe === 'air' ? 0 : 120,
+      raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe }));
+    (groupes[r.groupe] ||= []).push(b);
+  }
+  // faisceaux : sous la spirale, là où les 4 boyaux de la pose sont serrés (à moins de 6,5 cm de leur centre) et au-dessus de 1,89 m
+  for (const g of ['A', 'B']) {
+    const B0 = groupes[g]; if (!B0) continue;
+    const b = B0[0], tout = new Faisceau(B0, 0, b.n - 1), serres = []; let emax = 0;
+    for (let k = 0; k < b.n; k++) {
+      const c = [0, 1, 2].map(j => B0.reduce((s, q, iq) => s + q.repos[tout.idx[iq][k] * 3 + j], 0) / B0.length);
+      const ecart = Math.max(...B0.map((q, iq) => { const o = tout.idx[iq][k] * 3; return Math.hypot(q.repos[o] - c[0], q.repos[o + 1] - c[1], q.repos[o + 2] - c[2]); }));
+      if (ecart < 0.065 && c[1] >= 1.89 && k * b.h >= 0.25) { serres.push(k); emax = Math.max(emax, ecart); }
+    }
+    if (serres.length < 4) continue;
+    const f = new Faisceau(B0, serres[0], serres.at(-1), emax + 0.005); f.groupe = g; sys.faisceaux.push(f);
+  }
+  return { sys, groupes };
+}
+
 // ---------------------------------------------------------------- rendu
 
 // Courbe lissée (Catmull-Rom) passant par les particules : sub points par intervalle

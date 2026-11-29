@@ -621,7 +621,7 @@ export class Chantier {
   // de Cubex_Boyaux_Mat_Haut5 (qui suivait le chariot d'un bloc) et les tronçons de Bas2 qui les prolongeaient.
   // Les embouts restent ceux des GLB. Longueur constante : quand la tête descend, la boucle pend ; quand elle monte, elle se tend.
   async boyauxSimules() {
-    const { Boyau, Faisceau, SystemeBoyaux, RenduBoyau, RenduSpirale } = await import('./boyaux.js');
+    const { creeBoyauxMat, RenduBoyau, RenduSpirale } = await import('./boyaux.js');
     const { boyaux: routes } = await fetch('donnees/boyaux_mat.json').then(r => r.json());
     const haut = this.scene.getObjectByName('Cubex_Boyaux_Mat_Haut5'), bas = this.scene.getObjectByName('Cubex_Boyaux_Mat_Bas2');
     const mats = {};
@@ -630,25 +630,7 @@ export class Chantier {
     const caou = mats.Caoutchouc || new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
     const sc = this.suitChariot, p0 = sc.position.clone();
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
-    const sys = new SystemeBoyaux({ iterations: this.mobile ? 8 : 12 });
-    const groupes = {};
-    for (const r of routes) {
-      const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: null, n: r.groupe === 'air' ? 0 : 120,
-        raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe }));
-      (groupes[r.groupe] ||= []).push(b);
-    }
-    // faisceaux : sous la spirale, là où les 4 boyaux de la pose sont serrés (à moins de 6,5 cm de leur centre) et au-dessus de 1,89 m
-    for (const g of ['A', 'B']) {
-      const B0 = groupes[g]; if (!B0) continue;
-      const b = B0[0], tout = new Faisceau(B0, 0, b.n - 1), serres = []; let emax = 0;
-      for (let k = 0; k < b.n; k++) {
-        const c = [0, 1, 2].map(j => B0.reduce((s, q, iq) => s + q.repos[tout.idx[iq][k] * 3 + j], 0) / B0.length);
-        const ecart = Math.max(...B0.map((q, iq) => { const o = tout.idx[iq][k] * 3; return Math.hypot(q.repos[o] - c[0], q.repos[o + 1] - c[1], q.repos[o + 2] - c[2]); }));
-        if (ecart < 0.065 && c[1] >= 1.89 && k * b.h >= 0.25) { serres.push(k); emax = Math.max(emax, ecart); }
-      }
-      if (serres.length < 4) continue;
-      const f = new Faisceau(B0, serres[0], serres.at(-1), emax + 0.005); f.groupe = g; sys.faisceaux.push(f);
-    }
+    const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12 });
     sys.stabilise(2.5);
     sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
     sys.stabilise(2);
