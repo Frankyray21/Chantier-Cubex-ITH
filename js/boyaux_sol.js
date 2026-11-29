@@ -122,6 +122,13 @@ export async function raccordeBoyauxSol(ch) {
     const [, mx] = etendue(choix, j.o0, j.a0); return mx - mn;   // longueur du raccord
   };
 
+  // bouts libres d'origine (tiges, écrous, embouts aux anciens bouts des boyaux) : remplacés par les raccords posés plus bas
+  const utilises = new Set(Object.values(joints).flatMap(j => j.grp));
+  for (const lot of [air, eau]) for (const g of pieces(lot)) if (!utilises.has(g)) g.removeFromParent();
+
+  // boyau d'air du mât (simulé) : raccord complet 2 po vissé dans le pied du mât, boyau qui arrive selon -Z
+  raccord(joints.bp, 'complet', [6.865, 0.35, 0.30], [0, 0, 1]);
+
   for (const l of lignes) {
     const j = joints[l.id], tr = new Trajet(l.pts), sj = l.ruptures[0];
     // joint : centre et axe sur le trajet

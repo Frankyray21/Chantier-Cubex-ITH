@@ -714,24 +714,14 @@ export class Chantier {
     const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12 });
     sys.stabilise(2.5);
     sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
+    if (haut) this.relieEmboutsTete(haut, mats.Embout);
     sys.stabilise(2);
     const grp = new THREE.Group(); grp.name = 'Cubex_Boyaux_Simules'; this.scene.add(grp);
     const opt = this.mobile ? { sub: 1, radial: 8 } : { sub: 2, radial: 12 };
     const rendus = sys.boyaux.map(b => new RenduBoyau(b, caou, opt));
     for (const f of sys.faisceaux) rendus.push(new RenduSpirale(f, mats[f.groupe === 'A' ? 'Spirale' : 'SpiraleNoire'] || caou, { rayon: 0.042 }));
     for (const r of rendus) { r.maj(); grp.add(r.mesh); }
-    // boyau d'air : douille sertie et écrou au raccord du pied du mât (le raccord de la tête est dans Haut5)
-    const air = groupes.air?.[0];
-    if (air) {
-      const acier = mats.Embout || new THREE.MeshStandardMaterial({ color: 0x77736c, metalness: 0.9, roughness: 0.4 });
-      const n = air.n, p = air.position(n - 1, new THREE.Vector3()), q = air.position(n - 3, new THREE.Vector3());
-      const dir = p.clone().sub(q).normalize(), rac = new THREE.Group();
-      const douille = new THREE.Mesh(new THREE.CylinderGeometry(air.r * 1.12, air.r * 1.12, 0.075, 24), acier); douille.position.y = -0.035;
-      const ecrou = new THREE.Mesh(new THREE.CylinderGeometry(air.r * 1.25, air.r * 1.25, 0.03, 6), acier); ecrou.position.y = 0.012;
-      rac.add(douille, ecrou); rac.position.copy(p); rac.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      rac.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-      grp.add(rac);
-    }
+    // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) au pied du mât, posé par raccordeBoyauxSol
     this.boyaux = { sys, rendus };
     // simulation continue : elle suit la tête, puis s'arrête quand tout est immobile (fin de l'animation + 6 s)
     let calme = 0;
@@ -746,20 +736,88 @@ export class Chantier {
   }
 
   // Retire de Cubex_Boyaux_Mat_Bas2 les tronçons repris par la simulation (caoutchouc dont le haut est entre 1,55 et 1,75 m)
+  // Embouts du haut (Haut5, fait dans Unreal) : ils flottaient 15 à 25 cm au-dessus de la tête.
+  // Chaque embout reçoit un tube d'acier droit jusqu'à la pièce de la tête juste en dessous (moteur, rotatif),
+  // avec un raccord six-pans au pied ; le tout suit la tête.
+  relieEmboutsTete(haut, acierE) {
+    const acier = acierE || new THREE.MeshStandardMaterial({ color: 0x77736c, metalness: 0.9, roughness: 0.4 });
+    haut.updateWorldMatrix(true, true);
+    const cibles = []; this.scene.traverse(o => {
+      if (!o.isMesh || !o.visible) return; let p = o; while (p) { if (p === haut || /Boyaux|Galerie|Sol_|gaine/i.test(p.name)) return; p = p.parent; }
+      cibles.push(o);
+    });
+    const rc = new THREE.Raycaster(), v = new THREE.Vector3(), poses = [];
+    haut.traverse(m => {
+      if (!m.isMesh || !m.visible) return;
+      const g = m.geometry, pa = g.attributes.position, n = pa.count, idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+      const par = new Int32Array(n).map((_, i) => i), f = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+      for (let t = 0; t < idx.length; t += 3) { const a = f(idx[t]); par[f(idx[t + 1])] = a; par[f(idx[t + 2])] = a; }
+      const soude = new Map();   // maillage non indexé : on soude les sommets confondus
+      for (let i = 0; i < n; i++) { const k = `${Math.round(pa.getX(i) * 4000)},${Math.round(pa.getY(i) * 4000)},${Math.round(pa.getZ(i) * 4000)}`; if (soude.has(k)) par[f(i)] = f(soude.get(k)); else soude.set(k, i); }
+      const box = new Map(); for (let i = 0; i < n; i++) { const r = f(i); v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); if (!box.has(r)) box.set(r, new THREE.Box3()); box.get(r).expandByPoint(v); }
+      // embouts debout : on garde les plus grosses composantes (douilles), pas les petites bagues
+      for (const b of box.values()) { const t = b.getSize(new THREE.Vector3()); if (t.x > 0.025 && t.z > 0.025 && t.x < 0.1 && t.z < 0.1) poses.push(b); }
+    });
+    // une colonne par embout (douille, bague, écrou empilés) : on part de la pièce la plus basse de chaque colonne
+    const colonnes = [];
+    for (const b of poses) {
+      const c = b.getCenter(new THREE.Vector3()), k = colonnes.find(o => Math.hypot(o.c.x - c.x, o.c.z - c.z) < 0.02);
+      if (!k) colonnes.push({ c, b }); else if (b.min.y < k.b.min.y) { k.b = b; k.c = c; }
+    }
+    for (const { b } of colonnes) {
+      const c = b.getCenter(new THREE.Vector3()), r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+      rc.set(new THREE.Vector3(c.x, b.min.y - 0.002, c.z), new THREE.Vector3(0, -1, 0)); rc.far = 1.2;
+      const h = rc.intersectObjects(cibles, false)[0]; if (!h || h.distance < 0.01) continue;
+      const L = h.distance + 0.01, tube = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.45, L, 16), acier);
+      tube.position.set(c.x, b.min.y - L / 2 + 0.005, c.z);
+      const ecrou = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.022, 6), acier); ecrou.position.set(c.x, h.point.y + 0.011, c.z);
+      const bague = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r * 0.7, 0.018, 6), acier); bague.position.set(c.x, b.min.y - 0.009, c.z);
+      for (const o of [tube, ecrou, bague]) { o.castShadow = true; o.receiveShadow = true; o.userData.anime = true; o.name = 'Tube_Embout_Tete'; this.scene.add(o); haut.attach(o); }
+    }
+  }
+
+  // Bas2 (fait dans Unreal) : on retire les 9 tronçons remplacés par les boyaux simulés (haut entre 1,55 et 1,75 m)
+  // et le ruban de 7 boyaux couché au sol (bouts coupés, sans raccord ni pièce du manuel), avec leurs embouts.
   retireTroncons(bas) {
+    const composantes = m => {
+      m.updateWorldMatrix(true, false);
+      const g = m.geometry, pa = g.attributes.position, n = pa.count, idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+      const par = new Int32Array(n).map((_, i) => i), f = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+      for (let t = 0; t < idx.length; t += 3) { const a = f(idx[t]); par[f(idx[t + 1])] = a; par[f(idx[t + 2])] = a; }
+      const box = new Map(), v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) { const r = f(i); v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); if (!box.has(r)) box.set(r, new THREE.Box3()); box.get(r).expandByPoint(v); }
+      return { idx, f, box, pts: r => { const q = []; for (let i = 0; i < n; i++) if (f(i) === r) q.push(v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).clone()); return q; } };
+    };
+    // deux bouts d'un tube : points les plus éloignés (double balayage), moyennés sur 4 cm
+    const bouts = q => {
+      const loin = a => q.reduce((b, p) => (p.distanceTo(a) > b.distanceTo(a) ? p : b), q[0]);
+      const e1 = loin(q[0]), e2 = loin(e1), moy = e => { const s = new THREE.Vector3(); let k = 0; for (const p of q) if (p.distanceTo(e) < 0.04) { s.add(p); k++; } return s.divideScalar(k); };
+      return [moy(e1), moy(e2)];
+    };
+    const garde = (m, { idx, f }, retire) => {
+      const k = []; for (let t = 0; t < idx.length; t += 3) if (!retire(f(idx[t]))) k.push(idx[t], idx[t + 1], idx[t + 2]);
+      const ng = m.geometry.clone(); ng.setIndex(k); m.geometry = ng;
+    };
+    const ruban = [];   // bouts des boyaux du ruban au sol
     bas.traverse(m => {
       if (!m.isMesh || m.material.name !== 'Caoutchouc') return;
-      m.updateWorldMatrix(true, false);
-      const g = m.geometry, pa = g.attributes.position, idx = g.index.array, n = pa.count, par = new Int32Array(n).map((_, i) => i);
-      const f = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
-      for (let t = 0; t < idx.length; t += 3) { const a = f(idx[t]); par[f(idx[t + 1])] = a; par[f(idx[t + 2])] = a; }
-      const haut = new Map(), v = new THREE.Vector3();
-      for (let i = 0; i < n; i++) { const r = f(i); v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); haut.set(r, Math.max(haut.get(r) ?? -1e9, v.y)); }
-      const garde = [];
-      for (let t = 0; t < idx.length; t += 3) { const h = haut.get(f(idx[t])); if (!(h > 1.55 && h < 1.75)) garde.push(idx[t], idx[t + 1], idx[t + 2]); }
-      const ng = g.clone(); ng.setIndex(garde); m.geometry = ng;
+      const c = composantes(m), out = new Set();
+      for (const [r, b] of c.box) {
+        if (b.max.y > 1.55 && b.max.y < 1.75) out.add(r);
+        else if (b.min.y < 0.15) { out.add(r); ruban.push(...bouts(c.pts(r))); }
+      }
+      garde(m, c, r => out.has(r));
+    });
+    if (!ruban.length) return;
+    bas.traverse(m => {
+      if (!m.isMesh || m.material.name !== 'Embout') return;
+      const c = composantes(m), out = new Set();
+      // embouts sertis aux deux bouts des boyaux du ruban
+      for (const [r, b] of c.box) { const ce = b.getCenter(new THREE.Vector3()); if (ruban.some(e => b.distanceToPoint(e) < 0.012 || ce.distanceTo(e) < 0.05)) out.add(r); }
+      garde(m, c, r => out.has(r));
     });
   }
+
 
   maj(dt) { for (const f of this.anim) f(dt); }
 
