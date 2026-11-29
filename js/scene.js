@@ -11,6 +11,25 @@ import { materiauSol } from './sol.js';
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
 const M = 'modeles/';
+// travailleurs : taille ramenée à 1,72 m comme dans la visite DD ; variante T2 du projet DD (couleurs linéaires, carrure)
+const TAILLE_T1 = 0.966;
+const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
+const T2_VARIANTE = { cheveux: [0.030, 0.024, 0.021], sourcils: [0.022, 0.018, 0.016], peau: [0.93, 0.86, 0.80], casque: [1.0, 0.36, 0.20], carrure: 1.04 };
+// Forme du visage de T2 (repère du maillage : mètres, x latéral, y haut, z avant) : nez plus large, joues pleines, mâchoire plus large.
+const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function t2Champ(x, y, z, nx, ny, nz, d) {
+  const ax = Math.abs(x);
+  const wn = (1 - ss(0.020, 0.034, ax)) * ss(1.594, 1.602, y) * (1 - ss(1.632, 1.655, y)) * ss(0.095, 0.112, z);
+  const wp = (1 - ss(0.008, 0.020, ax)) * ss(1.598, 1.606, y) * (1 - ss(1.626, 1.640, y)) * ss(0.130, 0.145, z);
+  const wj = ss(0.035, 0.050, ax) * (1 - ss(0.075, 0.088, ax)) * ss(1.565, 1.590, y) * (1 - ss(1.625, 1.645, y)) * ss(0.02, 0.05, z);
+  const wm = ss(1.505, 1.525, y) * (1 - ss(1.555, 1.585, y)) * ss(0.03, 0.06, ax) * ss(-0.03, 0.0, z);
+  return d.set(x * (0.16 * wn + 0.05 * wm) + nx * 0.0025 * wj, -0.0015 * wp + ny * 0.0025 * wj, 0.003 * wp + nz * 0.0025 * wj);
+}
+function t2Deforme(o) {
+  const g = o.geometry = o.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, d = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { t2Champ(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), d); p.setXYZ(i, p.getX(i) + d.x, p.getY(i) + d.y, p.getZ(i) + d.z); }
+  p.needsUpdate = true;
+}
 
 export class Chantier {
   // opts.mobile : qualité téléphone (2 projecteurs avec ombre au lieu de 3, distance de rendu, travailleur allégé)
@@ -277,13 +296,10 @@ export class Chantier {
     this.lodTranches(gaines, gainesHD, /./, { rayon: 5, occultant: false });
     this.organiseLots();
     this.construitAjouts();
-    this.organiseTravailleurs();
+    await this.organiseTravailleurs();
     this.organiseTrainForage();
     this.fusionneDecor();
-    if (this.mobile) {   // téléphone : petites pièces invisibles du visage retirées (dents, film lacrymal)
-      for (const t of [this.foreur, this.aide]) t.traverse(m => { if (m.isMesh && /Teeth|LacrimalFluid/.test(m.material?.name || '')) m.visible = false; });
-      this.prepareDistance();
-    }
+    if (this.mobile) this.prepareDistance();
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
   }
 
@@ -545,49 +561,79 @@ export class Chantier {
     this.bidonEntree = b2; this.acteur('bidon_entree', b2, 'Bidon d\'huile 20 L');
   }
 
-  // Version publique : silhouettes de travailleurs faites de formes simples (aucun personnage MetaHuman, licence Unreal seulement).
-  silhouette(nom) {
-    const o = new THREE.Group(); o.name = nom; this.scene.add(o);
-    const m = (c, r = 0.75, met = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: met });
-    const orange = m(0xd8601a, 0.8), bande = m(0xd8e030, 0.5), sombre = m(0x2b2d30, 0.9), botte = m(0x1d3a24, 0.7), peau = m(0xb98a6a, 0.7), casque = m(0xe8c020, 0.45), gant = m(0x1c2c5a, 0.8);
-    const capsule = (r, h, mat) => { const g = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 4, 10), mat); g.castShadow = true; return g; };
-    const corps = new THREE.Group(); o.add(corps); o.userData.corps = corps;
-    // jambes (pivot aux hanches)
-    const jambes = [];
-    for (const s of [-1, 1]) {
-      const j = new THREE.Group(); j.position.set(0.1 * s, 0.9, 0); corps.add(j);
-      const cuisse = capsule(0.075, 0.38, orange); cuisse.position.y = -0.24; j.add(cuisse);
-      const tibia = capsule(0.065, 0.34, orange); tibia.position.y = -0.62; j.add(tibia);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.26), botte); b.position.set(0, -0.84, 0.04); b.castShadow = true; j.add(b);
-      jambes.push(j);
-    }
-    // tronc (pivot au bassin) : couvre-tout haute visibilité, bandes réfléchissantes, ceinture
-    const tronc = new THREE.Group(); tronc.position.y = 0.92; corps.add(tronc);
-    const torse = capsule(0.17, 0.42, orange); torse.position.y = 0.32; torse.scale.set(1, 1, 0.72); tronc.add(torse);
-    for (const y of [0.28, 0.46]) { const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.176, 0.176, 0.045, 16), bande); bd.position.y = y; bd.scale.set(1, 1, 0.73); tronc.add(bd); }
-    const ceinture = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 16), sombre); ceinture.position.y = 0.08; ceinture.scale.set(1, 1, 0.74); tronc.add(ceinture);
-    const tete = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), peau); tete.position.y = 0.78; tete.castShadow = true; tronc.add(tete);
-    const cq = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), casque); cq.position.y = 0.8; tronc.add(cq);
-    const visiere = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 20, 1, false, -0.9, 1.8), casque); visiere.position.set(0, 0.8, 0); tronc.add(visiere);
-    const lampe = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.05, 10), m(0x202020, 0.4)); lampe.rotation.x = Math.PI / 2; lampe.position.set(0, 0.86, 0.12); tronc.add(lampe);
-    // bras (pivot aux épaules)
-    const bras = [];
-    for (const s of [-1, 1]) {
-      const b = new THREE.Group(); b.position.set(0.22 * s, 0.6, 0); tronc.add(b);
-      const haut = capsule(0.055, 0.26, orange); haut.position.y = -0.17; b.add(haut);
-      const avant = capsule(0.05, 0.24, orange); avant.position.y = -0.46; b.add(avant);
-      const main = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), gant); main.position.y = -0.63; b.add(main);
-      bras.push(b);
-    }
-    Object.assign(o.userData, { tronc, bras, jambes });
+  // ---------- travailleurs réalistes (mêmes que la visite du plancher DD, Visite-Plancher-MRI, fichier t1_web) ----------
+  // Travailleur exporté d'Unreal : visage MetaHuman, couvre-tout haute visibilité, casque à lampe, lunettes, gants, bottes,
+  // ceinture et batterie. Un seul fichier, un squelette par travailleur (analyse indépendante de chaque copie).
+  // Le foreur est T1 ; l'aide-foreur est la variante T2 du projet DD (barbe, cheveux et sourcils, peau, casque orange, carrure).
+  // Le même personnage, sans allègement, sur ordinateur et sur téléphone (seules les dents, invisibles, sont retirées sur téléphone).
+  async travailleur(nom, t2 = false) {
+    const g = await this.charge('T1_Travailleur.glb', true);
+    const o = new THREE.Group(); o.name = nom;
+    const modele = g.scene; o.add(modele); this.scene.add(o);
+    const faits = {}, V = T2_VARIANTE;
+    modele.traverse(m => {
+      if (!m.isMesh) return;
+      m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
+      const nm = m.material?.name || '';
+      if (/^M_(Cheveux|Sourcils|Barbe)/.test(nm)) m.castShadow = false;
+      if (/^T2_/.test(m.name)) m.visible = t2;                              // barbe : aide-foreur seulement
+      if (/M_Hide|EyeShell|LacrimalFluid/.test(nm)) m.visible = false;     // couches du visage propres au rendu d'Unreal
+      if (this.mobile && /Teeth/.test(nm)) m.visible = false;
+      if (/Lunettes_Ecran/.test(nm)) Object.assign(m.material, { transparent: true, opacity: 0.1, depthWrite: false, roughness: 0.1 });
+      else if (/Lunettes_/.test(nm)) Object.assign(m.material, { transparent: false, opacity: 1, depthWrite: true });
+      if (/Lampe_Lentille/.test(nm)) { m.material.emissive = new THREE.Color(0xfff0d2); m.material.emissiveIntensity = 1.8; }
+      if (!t2) return;
+      const c = /^M_Cheveux/.test(nm) ? [1, V.cheveux] : /^M_Sourcils/.test(nm) ? [1, V.sourcils] : /Face_Skin/.test(nm) ? [0, V.peau] : /Casque_HDPE/.test(nm) ? [0, V.casque] : null;
+      if (!c) return;
+      if (!faits[m.material.uuid]) { const n = m.material.clone(), k = new THREE.Color(...c[1]); if (c[0]) n.color.copy(k); else n.color.multiply(k); faits[m.material.uuid] = n; }
+      m.material = faits[m.material.uuid];
+      if (/Face_Skin|^M_(Cheveux|Sourcils|Barbe)/.test(nm)) t2Deforme(m);   // forme du visage de T2 (nez, joues, mâchoire)
+    });
+    modele.scale.setScalar(TAILLE_T1);
+    if (t2) modele.scale.set(TAILLE_T1 * V.carrure, TAILLE_T1, TAILLE_T1 * V.carrure);
+    const os = {}; modele.traverse(b => { if (b.isBone) os[b.name] = b; });
+    // lampe de casque allumée (faisceau attaché à la tête, il suit le regard) : sur ordinateur seulement
+    if (!this.mobile) this.lampeTravailleur(modele, os.head);
+    modele.updateMatrixWorld(true);
+    const repos = new Map(); for (const b of Object.values(os)) repos.set(b, b.quaternion.clone());
+    Object.assign(o.userData, { modele, os, repos });
+    this.posture(o, 'debout');
+    // hauteur des pieds au repos (bras baissés, debout) : sert à garder les semelles au sol dans les autres postures
+    o.userData.pieds = PIEDS.map(n => this.hauteurOs(o, os[n]));
+    // semelles exportées 2,5 cm sous l'origine : le corps est remonté pour qu'elles reposent sur le sol, sans s'y enfoncer
+    let bas = Infinity; o.updateMatrixWorld(true);
+    modele.traverse(m => { if (m.isSkinnedMesh && /Semelle/.test(m.material?.name || '')) { m.computeBoundingBox(); bas = Math.min(bas, o.worldToLocal(m.boundingBox.min.clone().applyMatrix4(m.matrixWorld)).y); } });
+    o.userData.leve = isFinite(bas) ? -bas : 0;
+    this.posture(o, 'debout');
     return o;
   }
 
-  organiseTravailleurs() {
-    this.foreur = this.silhouette('Foreur'); this.aide = this.silhouette('Aide_foreur');
+  lampeTravailleur(modele, tete) {
+    let lentille = null; modele.traverse(m => { if (m.isMesh && /Lampe_Lentille/.test(m.material?.name || '')) lentille = m; });
+    if (!tete || !lentille) return;
+    modele.updateMatrixWorld(true);
+    lentille.geometry.computeBoundingBox();
+    const c = lentille.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(lentille.matrixWorld);
+    const t = tete.getWorldPosition(new THREE.Vector3()), av = new THREE.Vector3(c.x - t.x, 0, c.z - t.z).normalize();
+    const l = new THREE.SpotLight(0xfff0d2, 1.15, 8, 0.5, 0.65, 1.4), vise = new THREE.Object3D();
+    l.position.copy(tete.worldToLocal(c.clone().addScaledVector(av, 0.04)));
+    vise.position.copy(tete.worldToLocal(c.clone().addScaledVector(av, 3).add(new THREE.Vector3(0, -1.1, 0))));
+    tete.add(l, vise); l.target = vise;
+  }
+
+  // point de prise entre les deux paumes (milieu des premières phalanges des majeurs), en coordonnées monde
+  prise(o) {
+    o.updateMatrixWorld(true); const os = o.userData.os, p = new THREE.Vector3(), q = new THREE.Vector3();
+    (os.middle_01_l || os.hand_l).getWorldPosition(p); (os.middle_01_r || os.hand_r).getWorldPosition(q);
+    return p.add(q).multiplyScalar(0.5);
+  }
+
+  hauteurOs(o, b) { o.updateMatrixWorld(true); return o.worldToLocal(b.getWorldPosition(new THREE.Vector3())).y; }
+
+  async organiseTravailleurs() {
+    [this.foreur, this.aide] = await Promise.all([this.travailleur('Foreur'), this.travailleur('Aide_foreur', true)]);
     this.acteur('foreur', this.foreur, 'Foreur');
     this.acteur('aide_foreur', this.aide, 'Aide-foreur');
-    this.posture(this.foreur, 'debout'); this.posture(this.aide, 'debout');
     this.placeTravailleur(this.foreur, 385, 215, this.mat);
     this.placeTravailleur(this.aide, 1215, 0, U(1150, 105));
   }
@@ -598,21 +644,43 @@ export class Chantier {
     if (vers) { const d = vers.clone().sub(o.position); o.rotation.set(0, Math.atan2(d.x, d.z), 0); }
   }
 
-  // postures figées tirées des animations du T1 web : debout, accroupi, mains (penché, bras tendus), porte
-  // postures des silhouettes : debout, accroupi, mains (penché, bras tendus), porte (bras devant)
+  // postures des travailleurs (os du squelette, angles autour des axes du travailleur : X latéral, Z vers l'avant) :
+  // debout (bras le long du corps), mains (penché, bras tendus), porte (avant-bras devant, charge), accroupi.
+  // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le sol.
   posture(o, nom) {
-    const { tronc, bras, jambes, corps } = o.userData;
+    const { modele, os, repos } = o.userData;
     o.userData.posture = nom;
-    corps.position.y = 0; tronc.rotation.set(0, 0, 0); tronc.position.y = 0.92;
-    for (const b of bras) b.rotation.set(0, 0, 0);
-    for (const j of jambes) j.rotation.set(0, 0, 0);
-    if (nom === 'mains') { tronc.rotation.x = 0.5; for (const b of bras) b.rotation.x = -1.2; }
-    else if (nom === 'porte') { tronc.rotation.x = 0.12; for (const b of bras) b.rotation.x = -0.9; }
-    else if (nom === 'accroupi') {
-      corps.position.y = -0.42; tronc.rotation.x = 0.35; for (const b of bras) b.rotation.x = -0.9;
-      for (const j of jambes) j.rotation.x = -1.2;
+    for (const [b, q] of repos) b.quaternion.copy(q);
+    modele.position.set(0, 0, 0);
+    o.updateMatrixWorld(true);
+    const qo = o.getWorldQuaternion(new THREE.Quaternion());
+    const X = new THREE.Vector3(1, 0, 0).applyQuaternion(qo), Z = new THREE.Vector3(0, 0, 1).applyQuaternion(qo);
+    const r = (n, axe, a) => { const b = os[n]; if (!b) return; b.parent.updateWorldMatrix(true, false);
+      const P = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.premultiply(P.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(axe, a)).multiply(P)); b.updateMatrixWorld(true); };
+    const deux = (n, axe, a, miroir = false) => { r(n + '_l', axe, miroir ? -a : a); r(n + '_r', axe, a); };
+    // bras le long du corps (le personnage est exporté bras écartés)
+    deux('upperarm', Z, 0.62, true); deux('lowerarm', X, -0.14);
+    if (nom === 'mains') {
+      r('spine_01', X, 0.22); r('spine_03', X, 0.2); r('neck_01', X, -0.15);
+      deux('thigh', X, -0.25); deux('calf', X, 0.42); deux('foot', X, -0.17);
+      deux('upperarm', X, -1.05); deux('lowerarm', X, -0.25);
+    } else if (nom === 'porte') {
+      r('spine_01', X, 0.08);
+      deux('upperarm', X, -0.25); deux('lowerarm', X, -0.85);
+    } else if (nom === 'accroupi') {
+      deux('thigh', X, -1.75); deux('calf', X, 2.2); deux('foot', X, -0.45);
+      r('spine_01', X, 0.3); r('spine_03', X, 0.2); r('neck_01', X, -0.35);
+      deux('upperarm', X, -0.75); deux('lowerarm', X, -0.7);
     }
     o.updateMatrixWorld(true);
+    // bottes au sol : la plus basse des articulations du pied reprend sa hauteur debout
+    if (o.userData.pieds) {
+      let d = Infinity; PIEDS.forEach((n, i) => { d = Math.min(d, this.hauteurOs(o, os[n]) - o.userData.pieds[i]); });
+      modele.position.y = -d / o.scale.y + o.userData.leve;
+    }
+    o.updateMatrixWorld(true);
+    modele.traverse(m => { if (m.isSkinnedMesh) m.boundingSphere = null; });   // clic : enveloppe recalculée dans la nouvelle posture
   }
 
   // ---------- boyaux du mât simulés (js/boyaux.js) ----------

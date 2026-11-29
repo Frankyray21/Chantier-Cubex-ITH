@@ -100,11 +100,13 @@ export const SCENARIOS = {
     applique(ch) {
       const a = U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.posture(ch.aide, 'porte'); ch.aide.updateMatrixWorld(true);
-      // marteau tenu à bras, couché devant le bassin
+      // le marteau repose dans les mains de l'aide-foreur (prise entre les deux paumes)
       const mart = ch.marteau, avant = new THREE.Vector3(Math.sin(ch.aide.rotation.y), 0, Math.cos(ch.aide.rotation.y));
-      mart.position.copy(a).addScaledVector(avant, 0.38); mart.position.y = 0.95;
-      mart.rotation.set(0, ch.aide.rotation.y, Math.PI / 2, 'YXZ');
-      const lat = new THREE.Vector3(avant.z, 0, -avant.x); mart.position.addScaledVector(lat, -0.6);
+      const pr = ch.prise(ch.aide);
+      mart.rotation.set(0, ch.aide.rotation.y, Math.PI / 2, 'YXZ'); mart.position.copy(pr); mart.updateMatrixWorld(true);
+      // milieu du marteau entre les mains, le dessus du corps à hauteur des paumes
+      const bx = new THREE.Box3().setFromObject(mart), cx = bx.getCenter(new THREE.Vector3());
+      mart.position.x += pr.x - cx.x; mart.position.z += pr.z - cx.z; mart.position.y += pr.y - 0.02 - bx.max.y;
       ch.driverSub.visible = false;
     },
   },
