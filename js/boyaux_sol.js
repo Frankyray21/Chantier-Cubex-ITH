@@ -105,7 +105,9 @@ export async function raccordeBoyauxSol(ch) {
     tiges.sort((a, b) => (centre(a).x - centre(b).x) * sens);
     const a0 = centre(tiges[tiges.length - 1]).sub(centre(tiges[0])).normalize();
     const o0 = centre(tiges[0]).add(centre(tiges[tiges.length - 1])).multiplyScalar(0.5);
-    Object.assign(j, { grp, tiges, a0, o0 });
+    // pose d'origine de chaque pièce : les raccords sont clonés depuis cette pose, même après le déplacement du joint
+    const pose = new Map(grp.map(g => [g, [g.position.clone(), g.quaternion.clone(), g.scale.clone()]]));
+    Object.assign(j, { grp, tiges, a0, o0, pose });
   }
 
   // ---------- raccords des bouts (clones des pièces du joint de la même ligne)
@@ -113,13 +115,15 @@ export async function raccordeBoyauxSol(ch) {
     // pièces côté « apres » : tige + écrou + embout (complet) ou tige seule (griffe)
     const tigeB = j.tiges[j.tiges.length - 1];
     const choix = type === 'griffe' ? [tigeB] : j.grp.filter(g => !/WHIP/.test(g.name) && g !== j.tiges[0]);
-    const [mn] = etendue(choix, j.o0, j.a0);
-    const face = j.o0.clone().addScaledVector(j.a0, mn);       // face côté machine
     const parent = tigeB.parent;
     const g = new THREE.Group(); g.name = 'Raccord_' + type; parent.add(g); g.updateWorldMatrix(true, false);
-    for (const p of choix) { const c = p.clone(true); g.add(c); c.position.copy(p.position); c.quaternion.copy(p.quaternion); c.scale.copy(p.scale); }
+    // clones remis dans la pose d'origine du joint (le joint lui-même a pu être déplacé sur son trajet)
+    const clones = choix.map(p => { const c = p.clone(true); g.add(c); const [po, q, sc] = j.pose.get(p); c.position.copy(po); c.quaternion.copy(q); c.scale.copy(sc); return c; });
+    g.updateWorldMatrix(false, true);
+    const [mn, mx] = etendue(clones, j.o0, j.a0);
+    const face = j.o0.clone().addScaledVector(j.a0, mn);       // face côté machine
     deplace(g, face, j.a0, new THREE.Vector3(...P), new THREE.Vector3(...t));
-    const [, mx] = etendue(choix, j.o0, j.a0); return mx - mn;   // longueur du raccord
+    return mx - mn;   // longueur du raccord
   };
 
   // bouts libres d'origine (tiges, écrous, embouts aux anciens bouts des boyaux) : remplacés par les raccords posés plus bas
