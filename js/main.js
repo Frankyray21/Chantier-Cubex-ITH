@@ -78,8 +78,12 @@ function vise(x, y) {
   function lanceDevissage() {
     const p = ac?.prochaine(); if (!p || (p.visiteSeule && jeu.mode !== 'visite')) return;
     if (!ac.lance()) return;
-    jeu.toast(p.bouton === 'Dévisser la tige' ? 'Rotation arrêtée, tables ouvertes : le foreur lance le dévissage du joint.'
-      : 'Le foreur redescend la tige du haut dans la table ; l\'aide-foreur attend à plus de 1,5 m du mât.', 3200);
+    const messages = {
+      'Dévisser la tige': 'Le foreur lance le dévissage du joint ; personne à moins de 1,5 m du mât.',
+      'Sortir la tige': 'Le foreur redescend la tige du haut dans la table ; l\'aide-foreur attend à plus de 1,5 m du mât.',
+      'Tige suivante': 'Le foreur descend la tête sur la tige restée dans les tables pour remonter le train.',
+    };
+    jeu.toast(messages[p.bouton] || p.bouton, 3200);
   }
   btnDev.onclick = lanceDevissage;
   function majCommande(dt) {

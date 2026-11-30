@@ -105,6 +105,7 @@ export class Chantier {
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
     const { animerMat, DUREE, ETAPES, etat } = await import('./p3d/anim/cubex-mat.js');
     const { sortieTige } = await import('./manoeuvre.js');
+    const { remonteTrain, devisseJoint } = await import('./cycle.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const m = buildProcedural(plans, 'F04');
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
@@ -137,16 +138,49 @@ export class Chantier {
       // Les pièces du mât ne doivent pas être fusionnées avec le décor fixe (fusionneDecor).
       mat14.traverse(o => { if (o.isMesh) o.userData.anime = true; });
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
-      // Manœuvres lancées par le joueur, l'une après l'autre : 0 dévisser le joint (cubex-mat.js), 1 sortir la tige
-      // du haut et la ranger au rack (manoeuvre.js, créée au lancement). Simulation : chaque manœuvre se joue une fois
-      // et la machine garde son état ; rien ne revient en arrière.
+      // Manœuvres lancées par le joueur, l'une après l'autre : dévisser le joint (cubex-mat.js), sortir la tige du haut
+      // et la ranger au rack (manoeuvre.js), puis tige après tige (cycle.js) : tige suivante, dévisser, sortir…
+      // jusqu'à ce que le rack soit plein. Simulation : chaque manœuvre se joue une fois et la machine garde son état.
       const fin = etat(DUREE);
       const ETAPES0 = ETAPES.map(e => ({ ...e }));
+      const rodDe = g => ({ g, mesh: g.children[0], spin: g.children[0].rotation.y });
+      // état du train entre deux manœuvres (repère du mât) : joint aux tables, tige prise dans les tables, tête
+      const cyc = { joint: fin.joint, bas: rodDe(anim.corps.bas), haut: null, dx: 0, ang: fin.angle, xh: 0, spin: 0 };
+      const rack = () => this.rackTiges?.userData;
+      const sortie = (premiere) => ({ bouton: 'Sortir la tige', fait: 'Tige au rack', ETAPES: null, DUREE: 0, poser: null, visiteSeule: true, aide: true,
+        cree: (M) => {
+          const o = premiere
+            ? { G: anim.corps.haut.parent, mesh: anim.corps.haut, joint: fin.joint, xh0: fin.joint + fin.ecart, ang0: fin.angle, spin0: fin.angle }
+            : { G: cyc.haut.g, mesh: cyc.haut.mesh, joint: cyc.joint, xh0: cyc.xh, ang0: cyc.ang, spin0: cyc.spin };
+          Object.assign(M, sortieTige(this, anim, o)); cyc.dx = M.fin.dx; cyc.ang = M.fin.ang;
+        } });
+      const remonte = () => ({ bouton: 'Tige suivante', fait: 'Train remonté', ETAPES: null, DUREE: 0, poser: null, visiteSeule: false,
+        cree: (M) => {
+          // la tige suivante était déjà dans le trou, vissée sous la tige du bas (cachée sous le plancher)
+          const g = anim.corps.bas.clone(); anim.corps.bas.parent.add(g);
+          g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.anime = true; } });
+          const dessous = rodDe(g);
+          Object.assign(M, remonteTrain(this, anim, { ...cyc }, dessous));
+          cyc.haut = cyc.bas; cyc.bas = dessous; cyc.dx = M.fin.dx; cyc.ang = M.fin.ang;
+        } });
+      const devisse = () => ({ bouton: 'Dévisser la tige', fait: 'Tige dévissée', ETAPES: null, DUREE: 0, poser: null, visiteSeule: false,
+        cree: (M) => {
+          Object.assign(M, devisseJoint(this, anim, { ...cyc }, { ...cyc.haut }, { ...cyc.bas }));
+          cyc.dx = M.fin.dx; cyc.ang = M.fin.ang; cyc.xh = M.fin.xh; cyc.spin = M.fin.spin;
+        } });
       const man = [
         { bouton: 'Dévisser la tige', fait: 'Tige dévissée', ETAPES: ETAPES0, DUREE, poser: t => anim.poser(t), visiteSeule: false },
-        { bouton: 'Sortir la tige', fait: 'Tige au rack', ETAPES: null, DUREE: 0, poser: null, visiteSeule: true,
-          cree: () => { const s = sortieTige(this, anim, fin); Object.assign(man[1], s); } },
+        sortie(true),
       ];
+      // manœuvre qui suit la i-ième (créée à la demande) ; null quand le rack est plein
+      const suivante = i => {
+        if (man[i + 1]) return man[i + 1];
+        const b = man[i].bouton;
+        const n = b === 'Sortir la tige' ? (rack() && rack().prochain < rack().capacite ? remonte() : null)
+          : b === 'Tige suivante' ? devisse() : b === 'Dévisser la tige' ? sortie(false) : null;
+        if (n) man.push(n);
+        return n;
+      };
       let m = 0, t = 0, enCours = false;
       const fait = i => i < m || (i === m && t >= man[i].DUREE && man[i].poser !== null);
       const pose = (dt) => {
@@ -155,11 +189,16 @@ export class Chantier {
           if (t >= man[m].DUREE) {
             enCours = false;
             // l'aide garde sa nouvelle place : c'est elle que les autres modes remettent (restaure)
-            if (m === 1) this.aide.traverse(o => { const e = this.etatInitial.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
+            if (man[m].aide) this.aide.traverse(o => { const e = this.etatInitial.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
           }
         }
         if (m === 0) anim.poser(t);
-        else { anim.poser(DUREE); man[m].poser(t, !enCours && fait(m)); }
+        else {
+          // état de départ, puis chaque manœuvre terminée dans l'ordre (elle repose ce qui lui appartient), puis la manœuvre en cours
+          anim.poser(DUREE);
+          for (let i = 1; i < m; i++) man[i].poser(man[i].DUREE, true);
+          man[m].poser(t, !enCours && fait(m));
+        }
         // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
         if (this.suitChariot && ch) {
           mat14.getWorldQuaternion(q);
@@ -176,14 +215,14 @@ export class Chantier {
         get ETAPES() { return man[m].ETAPES; },
         temps: () => t,
         enCours: () => enCours,
-        fini: () => fait(man.length - 1),
+        fini: () => fait(m) && !suivante(m),
         etape: () => etapeDe(man[m], t),
         // manœuvre que le bouton lance ensuite (null : en cours ou tout est fait)
-        prochaine: () => { if (enCours) return null; const k = fait(m) ? m + 1 : m; return man[k] || null; },
+        prochaine: () => { if (enCours) return null; return fait(m) ? suivante(m) : man[m]; },
         derniere: () => man[fait(m) ? m : m - 1] || null,
         lance: () => {
           if (enCours) return false;
-          if (fait(m)) { if (!man[m + 1]) return false; m += 1; t = 0; man[m].cree?.(); }
+          if (fait(m)) { if (!suivante(m)) return false; m += 1; t = 0; man[m].cree?.(man[m]); }
           enCours = true; return true;
         },
       };

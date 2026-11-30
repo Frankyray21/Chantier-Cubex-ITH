@@ -93,5 +93,6 @@ export function construitRack(tige, { nb = 12, libres = 0, inclinaison = 19 } = 
     rotation: new THREE.Euler(a + (alea(i) - 0.5) * 0.02, alea(i + 20) * Math.PI * 2, 0, 'XYZ'),
   });
   groupe.userData.prochain = nb;   // premier emplacement libre
+  groupe.userData.capacite = nb + libres;
   return groupe;
 }

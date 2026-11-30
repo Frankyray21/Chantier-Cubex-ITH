@@ -38,14 +38,16 @@ const lin = k => Math.min(1, Math.max(0, k));
  * ch : le chantier (travailleurs, rack, scène) ; anim : rendu de animerMat ; fin : etat(DUREE) de cubex-mat.js.
  * Rend { ETAPES, DUREE, poser(t) } ; poser est déterministe (t en s depuis le début de la sortie).
  */
-export function sortieTige(ch, anim, fin) {
+// o : { G (groupe de la tige du haut, origine au pied, axe Y), mesh (la tige, tourne sur son axe Y), joint (épaulement
+// de la tige du bas, repère du mât), xh0 (pied de la tige du haut au départ), ang0 (angle du saver sub), spin0 (angle de la tige) }
+export function sortieTige(ch, anim, o) {
   const { rodY, carriageX: cx } = MAST;
-  const { chariot, saver, fut, haut } = anim.corps;
-  const G = haut.parent;                                  // groupe de la tige du haut (origine au pied, axe Y)
-  const xb = fin.joint, xh0 = xb + fin.ecart, xhR = xb + REPOS;
+  const { chariot, saver, fut } = anim.corps;
+  const { G, mesh: haut } = o;
+  const xb = o.joint, xh0 = o.xh0, xhR = xb + REPOS;
   const dxDe = xh => xh + L_TIGE + SAVER_BAS - cx;
   const dx0 = dxDe(xh0), dxR = dxDe(xhR), dxB = dxR + CASSE * PAS, dxH = dxB + DEGAGE;
-  const a0 = fin.angle, AX = new THREE.Vector3(1, 0, 0);
+  const a0 = o.ang0, s0 = o.spin0, AX = new THREE.Vector3(1, 0, 0);
   const tete = (dx, ang) => {
     for (const { p, base } of chariot) p.position.copy(base).addScaledVector(AX, dx);
     fut.position.set(cx + dx, 0, 0);
@@ -140,7 +142,7 @@ export function sortieTige(ch, anim, fin) {
       xh = xhR + (dx - dxB) - tourne * PAS;
     }
     tete(dx, ang);
-    haut.rotation.y = a0 - tourne * Math.PI * 2;        // la tige tourne sur elle-même (dévissage à la main)
+    haut.rotation.y = s0 - tourne * Math.PI * 2;        // la tige tourne sur elle-même (dévissage à la main)
     if (!detachee) G.position.set(xh, rodY, 0);
     if (seulMachine) { detache(); G.quaternion.copy(qSlot); G.position.copy(pSlot); return; }
     // ---- foreur : il prend les leviers au début, les lâche une fois la foreuse au neutre ----
@@ -202,5 +204,5 @@ export function sortieTige(ch, anim, fin) {
     return Math.min(1, (i + lisse(Math.min(1, f / 0.7))) / n);
   }
 
-  return { ETAPES: ET, DUREE, poser };
+  return { ETAPES: ET, DUREE, poser, fin: { dx: dxH, ang: a0 + CASSE * Math.PI * 2 } };
 }
