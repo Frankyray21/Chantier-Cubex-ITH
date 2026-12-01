@@ -12,21 +12,20 @@ def ligne(id, pts, L, r, ruptures, depart, arrivee, extra={}):
 
 out = []
 # ---------- ligne 2 : surcompresseur (sortie) -> tressé inox -> joint HP -> boyau HP -> vanne d'air 2 po de la Cubex
-P_out = np.array([18.054, 1.046, -1.93]); A = P_out + [TIGE2, 0, 0]
+P_out = np.array([15.242, 1.149, -1.104]); A = P_out + [-TIGE2, 0, 0]   # sortie 2 po au bout arrière du chariot R-55 Booster (v26)
 P_cx = np.array([1.872, 1.753, -1.095]); B = P_cx - [COMPLET2, 0, 0]
 Lt = 1.9; sj = Lt + J2 / 2
-guide = [A, (18.33, 0.97, -1.93), (18.5, 0.5, -1.92), (18.55, 0.04, -1.72), (18.55, 0.04, -1.3), (18.52, 0.04, -0.95), (18.3, 0.04, -0.76),
-         (16.5, 0.04, -0.75), (15.0, 0.04, -0.76), (14.3, 0.04, -1.0), (13.2, 0.04, -1.6), (9.0, 0.04, -1.63), (7.0, 0.04, -1.62), (3.0, 0.04, -1.62),
+guide = [A, (14.98, 1.1, -1.104), (14.85, 0.6, -1.1), (14.8, 0.04, -1.05), (14.3, 0.04, -1.2), (13.2, 0.04, -1.6), (9.0, 0.04, -1.63), (7.0, 0.04, -1.62), (3.0, 0.04, -1.62),
          (1.6, 0.04, -1.58), (1.38, 0.04, -1.3), (1.3, 0.45, -1.12), (1.4, 1.35, -1.095), (1.6, 1.753, -1.095), B]
-hp, Lhp = draper(guide, R2, A, (1, 0, 0), B, (1, 0, 0), mou=1.02, rigides=[(sj - W2 / 2, sj + W2 / 2)], nom='HP', kb=0.3)
-out.append(ligne('hp', hp, Lhp, R2, [sj], dict(P=P_out.tolist(), t=[1, 0, 0], raccord='griffe'), dict(P=P_cx.tolist(), t=[-1, 0, 0], raccord='complet'),
+hp, Lhp = draper(guide, R2, A, (-1, 0, 0), B, (1, 0, 0), mou=1.02, rigides=[(sj - W2 / 2, sj + W2 / 2)], nom='HP', kb=0.3)
+out.append(ligne('hp', hp, Lhp, R2, [sj], dict(P=P_out.tolist(), t=[-1, 0, 0], raccord='griffe'), dict(P=P_cx.tolist(), t=[-1, 0, 0], raccord='complet'),
                  dict(troncons=['tresse', 'hp'], gaine=[sj + J2 / 2, sj + J2 / 2 + 1.0])))
 
 # ---------- ligne 1 : R-55 (sortie) -> BP 2 -> joint BP -> BP 1 -> surcompresseur (entrée)
 P_r55 = np.array([14.645, 1.003, 0.60]); A = P_r55 - [COMPLET2, 0, 0]
-P_in = np.array([15.147, 0.826, -1.41]); B = P_in - [TIGE2, 0, 0]
+P_in = np.array([15.314, 1.695, -1.714]); B = P_in - [TIGE2, 0, 0]   # entrée 2 po au bout arrière du chariot, en haut (v26)
 guide = [A, (14.27, 0.92, 0.6), (14.07, 0.45, 0.58), (13.95, 0.04, 0.42), (13.72, 0.04, 0.05), (13.62, 0.04, -0.3), (13.6, 0.04, -0.65),
-         (13.72, 0.04, -1.15), (14.1, 0.04, -1.41), (14.6, 0.3, -1.41), (14.85, 0.7, -1.41), B]
+         (13.75, 0.04, -1.25), (14.2, 0.04, -1.72), (14.7, 0.45, -1.73), (14.9, 1.15, -1.72), (15.0, 1.6, -1.714), B]
 # abscisse du joint : milieu du tronçon droit (13.72,0.05)->(13.6,-0.65)
 g = np.array(guide, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(g, axis=0), axis=1))]
 sjb = (d[4] + d[6]) / 2 * 1.02

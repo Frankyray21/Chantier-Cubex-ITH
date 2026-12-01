@@ -3,7 +3,7 @@ import numpy as np, json, sys
 G = np.array([0, -9.81, 0]); DT = 1/60
 
 BOITES = [  # (min, max) des obstacles, en m (repère three du jeu)
-  ((15.12, 0, -2.31), (18.05, 1.57, -1.14)),    # surcompresseur (patin et machine)
+  ((15.40, 0, -2.50), (19.20, 2.03, -0.42)),    # surcompresseur R-55 Booster (chariot, v26)
   ((14.75, 0, -0.37), (18.57, 2.12, 1.57)),     # R-55
   ((1.95, 0, -1.32), (7.1, 3.4, 0.5)),          # Cubex (corps)
   ((1.13, 0, -0.9), (1.95, 0.6, 0.5)),          # Cubex (arrière bas)

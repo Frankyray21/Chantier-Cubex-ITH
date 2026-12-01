@@ -422,7 +422,9 @@ export class Chantier {
     taches.push(this.solGenere());
     taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
     taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); this.solide(o, 0.05); }));
-    taches.push(this.pose('surcompresseur.glb', 1660, -171, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur', { cible: false }); this.solide(o, 0.05); }));
+    // Surcompresseur R-55 Booster sur son chariot (pieces-3d v2, manuel CUBEX/MRI R-55 Booster Reciprocating F03-F05) :
+    // bout arrière (sortie HP et entrée BP) vers la foreuse, timon vers le fond de la galerie. L'ancien patin ouvert est dans archive/.
+    taches.push(this.pose('surcompresseur_r55_booster.glb', 1660, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); this.solide(o, 0.05); }));
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));

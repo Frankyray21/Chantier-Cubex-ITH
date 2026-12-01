@@ -19,3 +19,14 @@ François ne reconnaît pas cette pièce au chantier : retirée de la scène.
   - `SM_AEE_P03_07_TRANSFORMATEUR_600_V_120_V_1` — transformateur 600/120 V
 
 Restent dans la scène : câble minier 600 V, crochets, arrêt d'urgence et son câble, boîte de défaut à la terre.
+
+## Surcompresseur sur patin ouvert (remplacé en version 26, 2026-12-01)
+
+François : l'ensemble moteur + bloc + réservoir « doit se retrouver dans un chariot comme les autres
+compresseurs ». Le manuel CUBEX/MRI R-55 BOOSTER RECIPROCATING (pages F03 à F05) le montre dans une
+remorque R-55 : le patin ouvert (pieces-3d v1, fait sans plans) est remplacé par le chariot.
+
+- Ancien modèle conservé : `archive/surcompresseur_v1_patin.glb` (était `modeles/surcompresseur.glb`,
+  posé en X 1660, Y -171). Page pieces-3d archivée : https://frankyray21.github.io/pieces-3d/surcompresseur/archive-v1/
+- Nouveau : `modeles/surcompresseur_r55_booster.glb` (pieces-3d v2, X 1660, Y -146), bout arrière vers la foreuse ;
+  boyaux au sol retracés vers ses raccords (`outils/routes_boyaux_sol.py`).
