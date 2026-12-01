@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { USURE_VERT_PARS, USURE_VERT, USURE_FRAG_PARS, USURE_FRAG, USURE_METAL, USURE_CC } from './usure-shader.js';
+import { USURE_VERT_PARS, USURE_VERT, USURE_FRAG_PARS, USURE_FRAG, USURE_METAL, USURE_CC, USURE_AO, AO_UNIFORMS } from './usure-shader.js';
 
 // Palette d'après la photo de couverture (F01) et les rendus du manuel : rouge
 // MRI, chenilles jaunes, moteur bleu, acier, laiton. Chaque matériau a une
@@ -328,6 +328,7 @@ function injectSurface(shader, fin) {
   // Usure de chantier (usure.js) : l'uniforme est partagé avec fin.usure (réglable après coup).
   const U = !!fin.usure;
   if (U) shader.uniforms.uUsure = fin.usure.uniform || (fin.usure.uniform = { value: new THREE.Vector4(...fin.usure.v) });
+  if (U) Object.assign(shader.uniforms, AO_UNIFORMS);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', SURF_VERT_PARS + (G ? GRAIN_VERT : '') + (W ? '\nattribute float aWear;\nvarying float vWear;' : '') + (U ? USURE_VERT_PARS : ''))
     .replace('#include <begin_vertex>', SURF_VERT + (G ? '\nvGrain = aGrain;' : '') + (W ? '\nvWear = aWear;' : '') + (U ? USURE_VERT : ''));
@@ -336,6 +337,7 @@ function injectSurface(shader, fin) {
     .replace('#include <roughnessmap_fragment>', SURF_FRAG + (G ? GRAIN_FRAG : '') + (W ? WEAR_FRAG : '') + (R ? RUST_FRAG : '') + (U ? USURE_FRAG : ''))
     // Acier à nu sous la peinture usée : métallique ; la rouille, elle, ne l'est jamais.
     .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${W ? '\nmetalnessFactor = mix( metalnessFactor, 0.85, sWear );' : ''}${R ? '\nmetalnessFactor *= 1.0 - sRust;' : ''}${U ? USURE_METAL : ''}`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>${U ? USURE_AO : ''}`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 normal = normalize( normal + faceDirection * sDelta );`)
     .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>

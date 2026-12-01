@@ -12,13 +12,26 @@
 // graisse et huile (pièces mobiles), boue grise séchée (épaisse en bas, éclaboussures plus haut,
 // dépôts sur les dessus), poussière de roc. Tout est en couleurs linéaires.
 
+import * as THREE from 'three';
+
+// Occlusion ambiante cuite dans Unreal (jeu : js/ao_cubex.js). Attribut aAO absent = aucune occlusion.
+// uAOReg : x = part sur la lumière indirecte, y = part sur la lumière directe, z = 1 actif / 0 coupé.
+export const AO_UNIFORMS = {
+  uAOTex: { value: new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1) },
+  uAOReg: { value: new THREE.Vector3(1, 0.45, 0) },
+};
+AO_UNIFORMS.uAOTex.value.needsUpdate = true;
+
 export const USURE_VERT_PARS = /* glsl */`
 attribute vec4 aUsure;
+attribute vec3 aAO;
+varying vec3 vAO;
 varying vec4 vUsure;
 varying vec3 vUsN;`;
 
 export const USURE_VERT = /* glsl */`
 vUsure = aUsure;
+vAO = aAO;
 vUsN = mat3( modelMatrix ) * objectNormal;
 #ifdef USE_INSTANCING
   vUsN = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
@@ -26,6 +39,9 @@ vUsN = mat3( modelMatrix ) * objectNormal;
 
 export const USURE_FRAG_PARS = /* glsl */`
 varying vec4 vUsure;
+varying vec3 vAO;
+uniform sampler2D uAOTex;
+uniform vec3 uAOReg;
 varying vec3 vUsN;
 uniform vec4 uUsure;
 // Échantillons triplanaires du bruit partagé : b = taches larges, a = grain fin.
@@ -175,3 +191,20 @@ if ( usMet >= 0.0 ) metalnessFactor = usMet;`;
 export const USURE_CC = /* glsl */`
   material.clearcoat *= clamp( usCC, 0.0, 1.0 );
   material.clearcoatRoughness = max( material.clearcoatRoughness, 0.35 );`;
+
+// Occlusion cuite (après aomap_fragment : toutes les lumières sont sommées).
+export const USURE_AO = /* glsl */`
+{
+  float aoC = vAO.z > 0.9993 ? texture2D( uAOTex, vAO.xy ).r : 1.0 - vAO.z;
+  float aoBrut = aoC;
+  aoC = mix( 1.0, aoC, min( uAOReg.z, 1.0 ) );
+  float aoI = mix( 1.0, aoC, uAOReg.x ), aoD = mix( 1.0, aoC, uAOReg.y );
+  reflectedLight.indirectDiffuse *= aoI; reflectedLight.indirectSpecular *= aoI;
+  // lumière directe : un peu (fond des recoins), reflets encore moins, pour garder l'éclat des arêtes
+  reflectedLight.directDiffuse *= aoD; reflectedLight.directSpecular *= mix( 1.0, aoD, 0.5 );
+  if ( uAOReg.z > 1.5 ) {   // ?ao=voir : l'occlusion seule, en gris
+    reflectedLight.directDiffuse = vec3( 0.0 ); reflectedLight.directSpecular = vec3( 0.0 );
+    reflectedLight.indirectDiffuse = vec3( 0.0 ); reflectedLight.indirectSpecular = vec3( 0.0 );
+    totalEmissiveRadiance = vec3( aoBrut * aoBrut * 0.3 );
+  }
+}`;

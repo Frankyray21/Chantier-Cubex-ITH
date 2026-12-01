@@ -108,11 +108,16 @@ export class Chantier {
     const { remonteTrain, devisseJoint } = await import('./cycle.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const R = await import('./p3d/anim/cubex-transport.js');
+    // Occlusion ambiante cuite dans Unreal (ao_cubex.js) : chargée pendant la construction ; ?ao=0 pour comparer sans.
+    const { chargeAO, appliqueAO } = await import('./ao_cubex.js');
+    const aoP = new URLSearchParams(location.search).get('ao') === '0' ? Promise.resolve(null) : chargeAO();
     const m = buildProcedural(plans, 'F04');
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
     // éclats aux arêtes, rayures, rouille légère, graisse près des pièces mobiles, boue grise séchée en bas,
     // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
     usureCubex(m.root, { ton: 0.6 });
+    this.aoCuite = appliqueAO(m.root, await aoP);
+    if (this.aoCuite && new URLSearchParams(location.search).get('ao') === 'voir') (await import('./p3d/viewer/usure-shader.js')).AO_UNIFORMS.uAOReg.value.z = 2;
     this.usureSol = m.root;
     // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s).
     // La foreuse attend dans son état de départ ; c'est le joueur qui lance le dévissage (bouton ou touche sur la foreuse).
