@@ -13,6 +13,10 @@ import { construitRack } from './rack.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
+// Armoire électrique rouge de la console (panneau 600 V, boîtier inox à contacteur, porte vitrée, conduit, transformateur 600/120 V) :
+// retirée de la scène le 2026-12-01 à la demande de François (pièce non reconnue au chantier), gardée en archive (archive/LISEZMOI.md).
+const ARCHIVE_P03 = ['SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1', 'SM_AEE_P03_04_BOITIER_INOX_avec_contacteur_100_D140_1',
+  'SM_AEE_P03_05_PORTE_VITREE_du_boitier_1', 'SM_AEE_P03_06_CONDUIT_coude_galvanise_1', 'SM_AEE_P03_07_TRANSFORMATEUR_600_V_120_V_1'];
 const M = 'modeles/';
 // travailleurs : taille ramenée à 1,72 m comme dans la visite DD ; variante T2 du projet DD (couleurs linéaires, carrure)
 const TAILLE_T1 = 0.966;
@@ -422,7 +426,7 @@ export class Chantier {
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
-    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => this.lotElec = o));
+    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => { this.lotElec = o; this.archive(o, ARCHIVE_P03); }));
     taches.push(this.pose('SM_AEE_P04_Balisage.glb', 2700, -200, 0).then(o => this.lotBalisage = o));
     taches.push(this.charge('Lot_Securite_Complet.glb').then(g => { this.lotSecu = g.scene; S.add(g.scene); }));
     // ---------- décor ----------
@@ -612,6 +616,10 @@ export class Chantier {
 
   solide(o, marge = 0) { const b = new THREE.Box3().setFromObject(o).expandByScalar(marge); this.solides.push(b); return b; }
 
+  // Pièces retirées de la scène mais gardées en archive : le nœud reste dans le GLB (rien n'est supprimé du modèle),
+  // il est seulement détaché au chargement, avant la galerie (pour que la paroi ne garde pas d'ancre plate à sa place).
+  archive(lot, noms) { for (const nom of noms) { const o = this.noeud(lot, nom); if (o) o.removeFromParent(); } }
+
   noeud(lot, nom) { let r = null; lot.traverse(o => { if (!r && o.name === nom) r = o; }); if (!r) console.warn('nœud absent', nom); return r; }
 
   organiseLots() {
@@ -627,7 +635,7 @@ export class Chantier {
     this.acteur('joint_hp', hp[0], 'Joint du boyau d\'air haute pression', { pick: hp });
     this.acteur('boyau_eau', n(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_1'), 'Boyau d\'eau 1 po', { cible: false });
     // électricité
-    this.acteur('armoire', n(el, 'SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1'), 'Armoire 600 V de la console', { cible: false });
+    // armoire 600 V de la console : retirée de la scène (archive/LISEZMOI.md)
     const cab = n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
     this.acteur('cable_600v', cab, 'Câble minier 600 V');
     this.acteur('crochets_plastique', n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), 'Crochets de plastique jaunes',
