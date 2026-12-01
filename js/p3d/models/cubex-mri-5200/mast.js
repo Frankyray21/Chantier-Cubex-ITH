@@ -1135,11 +1135,13 @@ function group(...children) {
 
 // ----------------------------------------------------- F14 mât et tables
 
-export function F14(api) {
+export function F14(api, opts = {}) {
   const S = api.S;
   const { box, cyl, at } = S;
   const P = (ref, obj, e) => api.part(ref, obj, e);
-  const { rodY, carriageX: cx, extFeedX } = MAST;
+  const { rodY, carriageX: cx } = MAST;
+  // Position de la plaque F17 sur le mât (avance d'extension) : opts.extension, sinon la valeur par défaut.
+  const extFeedX = opts.extension ?? MAST.extFeedX;
   P('4', api.sub('F15'), [0, 0, 0]);
   P('F16', at(api.sub('F16'), [cx, 0.14, 0]), [0, 0.75, 0]);
   P('1', at(api.sub('F18'), [cx, rodY, 0]), [0, 1.35, 0]);

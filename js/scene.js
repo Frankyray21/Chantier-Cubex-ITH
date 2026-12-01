@@ -107,6 +107,7 @@ export class Chantier {
     const { sortieTige } = await import('./manoeuvre.js');
     const { remonteTrain, devisseJoint } = await import('./cycle.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
+    const R = await import('./p3d/anim/cubex-transport.js');
     const m = buildProcedural(plans, 'F04');
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
     // éclats aux arêtes, rayures, rouille légère, graisse près des pièces mobiles, boue grise séchée en bas,
@@ -117,6 +118,8 @@ export class Chantier {
     // La foreuse attend dans son état de départ ; c'est le joueur qui lance le dévissage (bouton ou touche sur la foreuse).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
+    // Repli du mât pour le transport (option du joueur) : bascule sur le tourillon, avance d'extension (cubex-transport.js).
+    const repli = mat14 ? R.animerTransport(m.root) : null;
     const cubex = new THREE.Group(), con = new THREE.Group();
     cubex.name = 'Cubex_MRI_5200'; con.name = 'Cubex_console';
     for (const p of [...m.root.children]) (['6', '7'].includes(p.userData.partRef) ? con : cubex).add(p);
@@ -137,6 +140,16 @@ export class Chantier {
     if (anim) {
       // Les pièces du mât ne doivent pas être fusionnées avec le décor fixe (fusionneDecor).
       mat14.traverse(o => { if (o.isMesh) o.userData.anime = true; });
+      for (const o of repli.mobiles) o.traverse(x => { if (x.isMesh) { x.userData.anime = true; x.castShadow = x.receiveShadow = true; } });
+      // Ce qui est fixé au mât hors du modèle (raccord d'air du pied, boyau d'air) suit Cubex_Suit_Mat :
+      // le déplacement du mât depuis sa pose de forage (monde).
+      this.suitMat = new THREE.Group(); this.suitMat.name = 'Cubex_Suit_Mat'; this.scene.add(this.suitMat);
+      mat14.updateWorldMatrix(true, false);
+      const M0i = mat14.matrixWorld.clone().invert(), q0 = mat14.getWorldQuaternion(new THREE.Quaternion());
+      const Dm = new THREE.Matrix4(), un = new THREE.Vector3(1, 1, 1), sR = new THREE.Vector3(), Dq = new THREE.Quaternion();
+      // forage : t = 19 (prêt à forer) ; transport : t = DUREE (même pose que t = 0)
+      const T_FORAGE = R.ETAPES[3].t + 1;
+      const rep = { t: T_FORAGE, cible: T_FORAGE, enCours: false };
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
       // Manœuvres lancées par le joueur, l'une après l'autre : dévisser le joint (cubex-mat.js), sortir la tige du haut
       // et la ranger au rack (manoeuvre.js), puis tige après tige (cycle.js) : tige suivante, dévisser, sortir…
@@ -199,16 +212,49 @@ export class Chantier {
           for (let i = 1; i < m; i++) man[i].poser(man[i].DUREE, true);
           man[m].poser(t, !enCours && fait(m));
         }
-        // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement.
+        // Repli du mât : bascule et extension, puis déplacement du mât depuis sa pose de forage.
+        if (rep.enCours) { rep.t = Math.min(rep.t + dt, rep.cible); if (rep.t >= rep.cible) rep.enCours = false; }
+        repli.poser(R.etat(rep.t));
+        mat14.updateWorldMatrix(true, false);
+        Dm.multiplyMatrices(mat14.matrixWorld, M0i);
+        Dm.decompose(this.suitMat.position, Dq, sR); this.suitMat.quaternion.copy(Dq);
+        // Détails Unreal qui suivent le chariot (tête rouge, lampe DEL, boyaux du haut) : même déplacement,
+        // puis celui du mât.
         if (this.suitChariot && ch) {
-          mat14.getWorldQuaternion(q);
-          d.copy(ch.p.position).sub(ch.base).applyQuaternion(q);
-          this.suitChariot.position.copy(d);
+          d.copy(ch.p.position).sub(ch.base).applyQuaternion(q0).applyMatrix4(Dm);
+          this.suitChariot.position.copy(d); this.suitChariot.quaternion.copy(Dq);
         }
       };
       pose(0);
       this.anim.push(pose);
       const etapeDe = (M, tt) => { let k = 0; M.ETAPES.forEach((e, n) => { if (tt >= e.t) k = n; }); return M.ETAPES[k]; };
+      // Repli / dépliage du mât (option) : seulement quand aucune manœuvre n'est en cours.
+      const etapeR = () => R.ETAPES[R.etapeA(rep.t)];
+      this.repliCubex = {
+        replie: () => rep.t >= R.DUREE - 1e-6 || rep.t < R.ETAPES[1].t,
+        enCours: () => rep.enCours,
+        etape: etapeR,
+        ETAPES: R.ETAPES,
+        progres: () => rep.enCours ? (rep.t - rep.debut) / (rep.cible - rep.debut) : 1,
+        // Départ « Cubex en transport » (menu) : la scène commence mât couché sur le toit, trou vide (pas de train
+        // de tiges dans le mât). Seulement avant toute manœuvre de tiges ; le retour au menu remet la pose de forage.
+        transport: false,
+        modeTransport: (oui) => {
+          if (rep.enCours || enCours || m > 0 || t > 0) return false;
+          this.repliCubex.transport = !!oui;
+          rep.t = rep.cible = oui ? 0 : T_FORAGE;
+          anim.corps.haut.parent.visible = anim.corps.bas.visible = !oui;
+          pose(0);
+          return true;
+        },
+        lance: () => {
+          if (rep.enCours || enCours) return false;
+          if (!this.repliCubex.transport) return false;   // une tige est prise dans les tables : on ne couche pas le mât
+          if (this.repliCubex.replie()) { rep.t = 0; rep.cible = T_FORAGE; }   // transport → forage
+          else { rep.t = R.ETAPES[4].t; rep.cible = R.DUREE; }               // forage → transport
+          rep.debut = rep.t; rep.enCours = true; return true;
+        },
+      };
       this.animCubex = {
         anim,
         get DUREE() { return man[m].DUREE; },
@@ -221,7 +267,7 @@ export class Chantier {
         prochaine: () => { if (enCours) return null; return fait(m) ? suivante(m) : man[m]; },
         derniere: () => man[fait(m) ? m : m - 1] || null,
         lance: () => {
-          if (enCours) return false;
+          if (enCours || rep.enCours || this.repliCubex.transport) return false;   // départ en transport : trou vide, rien à dévisser
           if (fait(m)) { if (!suivante(m)) return false; m += 1; t = 0; man[m].cree?.(man[m]); }
           enCours = true; return true;
         },
@@ -831,7 +877,8 @@ export class Chantier {
     const caou = mats.Caoutchouc || new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
     const sc = this.suitChariot, p0 = sc.position.clone();
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
-    const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12 });
+    // le boyau d'air 2 po finit au pied du mât : ce bout suit le mât (repli pour le transport)
+    const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { air: this.suitMat } });
     sys.stabilise(2.5);
     sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
     if (haut) this.relieEmboutsTete(haut, mats.Embout);
@@ -847,7 +894,7 @@ export class Chantier {
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
     let calme = 0;
     this.anim.push(dt => {
-      const bouge = this.animCubex?.enCours();
+      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours();
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);

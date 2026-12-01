@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { FRAME } from './frame.js';
+import { MAST } from './mast.js';
 import { M, G, merge, tf, revolve, axis, circ, rrect, slabXY, slabXZ, prismX, boxG, cylG, hexG, boltHeadG, crease } from './track.js';
 
 // Vue générale (F04) : assemble les sous-assemblages à leur position sur la
@@ -121,6 +123,10 @@ function screen() {
   return screenMat;
 }
 
+/** Plaque F17 sur le mât : position de forage (pied au sol) et de transport (pied remonté). */
+export const EXT_FORAGE = FRAME.actuator.y - 0.4;
+export const EXT_TRANSPORT = MAST.extFeedX;
+
 export function F04(api) {
   const P = (ref, obj, e) => api.part(ref, obj, e);
 
@@ -138,8 +144,10 @@ export function F04(api) {
   P('3', place(api.sub('F11'), [-1.78, 0.95, 0]), [-0.75, 1.05, 0]);
   P('F13', place(api.sub('F13'), [-0.21, 0.975, 0]), [0, 2.3, 0]);
 
-  // Mât : axe local X → vertical, face tête de rotation (local +Y) → avant (+X)
-  const mast = api.sub('F14');
+  // Mât : axe local X → vertical, face tête de rotation (local +Y) → avant (+X).
+  // Pied au sol : la plaque F17 (sur la bride de l'actionneur, à la hauteur du tourillon)
+  // est à EXT_FORAGE du pied du mât (avance d'extension sortie, position de forage).
+  const mast = api.sub('F14', { extension: EXT_FORAGE });
   mast.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1),
   ));

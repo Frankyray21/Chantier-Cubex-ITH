@@ -8,7 +8,13 @@ import { kit, FLOOR } from './floor.js';
 export const FRAME = {
   topY: 0.95,
   halfW: 0.44,
-  actuator: { x: 1.55, y: 1.0 },
+  // Tourillon de bascule (axe Z) au sommet des joues du support : à la hauteur du toit,
+  // environ 1,6 m du sol (vue de côté F03, modèle SolidWorks CUBEX5200 REF).
+  actuator: { x: 1.55, y: 1.6 },
+  // Œil de fond des vérins de bascule (24), sur les joues, par rapport au tourillon.
+  dumpBase: { x: -0.4, y: -0.58 },
+  // Œil de tige au bout du levier (17), par rapport au tourillon, mât debout.
+  dumpLever: { x: -0.11, y: 0.19 },
   flangeX: 1.84,
 };
 
@@ -174,11 +180,14 @@ export function F08(api) {
     const cheek = hull2([inc(0.1, 0.028), inc(0.44, 0.028), [1.47, 0.86], ...circ(C.x, C.y, 0.09)]);
     sup.add('black', G.xf(G.shape(cheek, 0.03, { holes: [[C.x, C.y, 0.062]], bevel: 0.002 }), [0, 0, s * 0.22]));
     sup.add('black', G.xf(G.toAxis(G.ring(0.092, 0.062, 0.05, 32), 'z'), [C.x, C.y, s * 0.22]));
-    // Chapes basses des vérins de bascule.
+    // Chapes basses des vérins de bascule : oreilles debout sur la semelle, contre la joue
+    // (entretoise soudée entre la joue et l'oreille intérieure).
+    const LpC = [C.x + FRAME.dumpBase.x, C.y + FRAME.dumpBase.y];
     for (const e of [-1, 1]) {
-      const ear = hull2([inc(0.33, 0.028), inc(0.47, 0.028), ...circ(...inc(0.4, 0.09), 0.034)]);
-      sup.add('black', G.xf(G.shape(ear, 0.012, { holes: [[...inc(0.4, 0.09), 0.017]], bevel: 0.0015 }), [0, 0, s * 0.31 + e * 0.022]));
+      const ear = hull2([inc(0.08, 0.028), inc(0.3, 0.028), ...circ(...LpC, 0.04)]);
+      sup.add('black', G.xf(G.shape(ear, 0.014, { holes: [[...LpC, 0.017]], bevel: 0.0015 }), [0, 0, s * 0.31 + e * 0.022]));
     }
+    sup.add('black', G.xf(G.toAxis(G.ring(0.045, 0.02, 0.05, 24), 'z'), [...LpC, s * 0.262]));
   }
   // Raidisseurs entre joues, patte du vérin de glissière.
   const stiff = (p0, p1, w) => {
@@ -186,7 +195,7 @@ export function F08(api) {
     return G.xf(G.box(L, 0.02, w, 0.004), [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, 0], [0, 0, Math.atan2(d[1], d[0])]);
   };
   sup.add('black', stiff(inc(0.44, 0.04), [1.47, 0.85], 0.41));
-  sup.add('black', stiff(inc(0.1, 0.04), [1.4, 1.065], 0.41));
+  sup.add('black', stiff(inc(0.1, 0.04), [C.x - 0.1, C.y - 0.08], 0.41));
   sup.add('black', G.frame(G.shape([[-0.04, 0.012], [0.04, 0.012], [0.04, -0.07], [-0.04, -0.07]], 0.03), [...inc(0.251, 0), 0], U3, N3, [0, 0, 1]));
   sup.add('black', G.xf(G.toAxis(G.ring(0.078, 0.066, 0.06, 28), 'z'), [1.1, 0.7, 0]));
   for (const s of [1, -1]) supS.add('steel', K.boltGeo([1.1, 0.7 + 0.072, s * 0.02], [0, 1, 0], 0.01, { washer: false }));
@@ -237,8 +246,8 @@ export function F08(api) {
   P('23', fl.group(), [0.88, 1.25, 0]);
 
   // ------------------- 17 leviers, 18 bagues, 24 vérins de bascule, 16 axes, 14 valves d'équilibrage
-  const lv = [-0.5 * 0.22, 0.866 * 0.22]; // bout de levier relatif au centre (vers l'arrière, en haut)
-  const Lp = inc(0.4, 0.09), Up = [C.x + lv[0], C.y + lv[1]];
+  const lv = [FRAME.dumpLever.x, FRAME.dumpLever.y]; // bout de levier relatif au centre (vers l'arrière, en haut)
+  const Lp = [C.x + FRAME.dumpBase.x, C.y + FRAME.dumpBase.y], Up = [C.x + lv[0], C.y + lv[1]];
   for (const s of [1, -1]) {
     const z = s * 0.31;
     const lb = K.bag(), ls = K.bag();
@@ -257,11 +266,15 @@ export function F08(api) {
     const ang = Math.atan2(d[1], d[0]);
     cyl.rotation.z = ang;
     cyl.position.set(Lp[0] + Math.cos(ang) * 0.6 * r, Lp[1] + Math.sin(ang) * 0.6 * r, z);
+    cyl.userData.cote = s;
     P('24', cyl, [0.42, 0.68, s * 0.45]);
-    for (const [pt, e] of [[Lp, [0.42, 0.68, s * 0.78]], [Up, [0.35, 1.25, s * 0.78]]]) {
+    // Un axe par œil : celui du levier tourne avec le mât (animation de repli).
+    for (const [pt, e, nom] of [[Lp, [0.42, 0.68, s * 0.78], 'bas'], [Up, [0.35, 1.25, s * 0.78], 'levier']]) {
       const pin = K.bag().add('steel', [G.xf(G.toAxis(G.cyl(0.016, 0.1, { seg: 16 }), 'z'), [pt[0], pt[1], z]), G.xf(G.toAxis(G.cyl(0.024, 0.008, { seg: 16 }), 'z'), [pt[0], pt[1], z + s * 0.052])]);
       pin.add('steel', G.xf(G.toAxis(G.torus(0.008, 0.002, 12, 6), 'x'), [pt[0], pt[1], z - s * 0.047]));
-      P('16', pin.group(), e);
+      const g = pin.group();
+      g.userData.oeil = nom;
+      P('16', g, e);
     }
     // Valve d'équilibrage bridée sur le fût du vérin (face extérieure).
     const vb = K.bag();

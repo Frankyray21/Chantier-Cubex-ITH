@@ -123,6 +123,7 @@ export async function raccordeBoyauxSol(ch) {
     const [mn, mx] = etendue(clones, j.o0, j.a0);
     const face = j.o0.clone().addScaledVector(j.a0, mn);       // face côté machine
     deplace(g, face, j.a0, new THREE.Vector3(...P), new THREE.Vector3(...t));
+    j.dernier = g;
     return mx - mn;   // longueur du raccord
   };
 
@@ -132,6 +133,11 @@ export async function raccordeBoyauxSol(ch) {
 
   // boyau d'air du mât (simulé) : raccord complet 2 po vissé dans le pied du mât, boyau qui arrive selon -Z
   raccord(joints.bp, 'complet', [6.865, 0.35, 0.30], [0, 0, 1]);
+  // il est vissé dans le mât : il suit le mât quand on le replie pour le transport
+  if (ch.suitMat && joints.bp.dernier) {
+    joints.bp.dernier.traverse(o => { if (o.isMesh) o.userData.anime = true; });
+    ch.suitMat.updateWorldMatrix(true, false); ch.suitMat.attach(joints.bp.dernier);
+  }
 
   for (const l of lignes) {
     const j = joints[l.id], tr = new Trajet(l.pts), sj = l.ruptures[0];

@@ -65,7 +65,7 @@ function vise(x, y) {
     const v = vise(x, y); if (!v) return;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
-    else if (jeu.mode === 'visite' && v.id === 'cubex') lanceDevissage();   // directement sur la foreuse
+    else if (jeu.mode === 'visite' && v.id === 'cubex') (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)();   // directement sur la foreuse
   };
 
   // ---------- manœuvres de la Cubex (commande du foreur) ----------
@@ -86,9 +86,47 @@ function vise(x, y) {
     jeu.toast(messages[p.bouton] || p.bouton, 3200);
   }
   btnDev.onclick = lanceDevissage;
+  // Option : replier le mât pour le transport, ou le déplier (cubex-transport.js). Offert quand la foreuse est au repos.
+  const rc = ch.repliCubex, btnRepli = $('#btn-repli');
+  if (!rc) btnRepli.hidden = true;
+  function lanceRepli() {
+    if (!rc || ac?.enCours() || !rc.lance()) return;
+    jeu.toast(rc.replie() && rc.etape() === rc.ETAPES[0] ? 'Le foreur relève le mât ; personne à moins de 1,5 m du mât.'
+      : 'Le foreur replie le mât pour le transport ; personne à moins de 1,5 m du mât.', 3200);
+  }
+  btnRepli.onclick = lanceRepli;
   function majCommande(dt) {
     if (!ac) return;
     cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer'));
+    if (rc?.enCours()) {
+      cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
+      const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;
+      if (k !== cle) { cle = k; btnDev.disabled = btnRepli.disabled = true; btnRepli.textContent = 'En cours…'; ecrit(`${i + 1} / ${rc.ETAPES.length} · ${e.titre}`, e.texte); }
+      if ((ombreT += dt) > 0.25) { ombreT = 0; majOmbres(); }
+      return;
+    }
+    if (rc) {
+      // Départ en transport : seul le repli / dépliage est offert (trou vide). Départ en forage : seul le cycle de tiges.
+      btnRepli.hidden = !rc.transport; btnDev.hidden = rc.transport;
+      btnRepli.disabled = ac.enCours(); btnRepli.textContent = rc.replie() ? 'Déplier le mât' : 'Replier le mât';
+    }
+    if (rc?.replie()) {
+      const k = 'replie';
+      if (k === cle) return;
+      if (cle && cle.startsWith('repli')) majOmbres();
+      cle = k; btnDev.disabled = true; btnDev.textContent = 'Mât replié';
+      cmd.querySelector('.progres i').style.width = '100%';
+      const e = rc.ETAPES.at(-1); ecrit(e.titre, e.texte);
+      return;
+    }
+    if (cle && cle.startsWith('repli')) { majOmbres(); cle = null; }
+    if (rc?.transport) {
+      // mât déplié en partant du transport : prêt à forer, trou vide
+      if (cle === 'pret') return;
+      cle = 'pret'; cmd.querySelector('.progres i').style.width = '100%';
+      const e = rc.ETAPES[3]; ecrit(e.titre, e.texte);
+      return;
+    }
     const t = ac.temps();
     cmd.querySelector('.progres i').style.width = (ac.DUREE ? 100 * t / ac.DUREE : 0).toFixed(1) + '%';
     if (ac.enCours()) {
@@ -110,13 +148,23 @@ function vise(x, y) {
   }
 
   // ---------- boutons ----------
-  $('#btn-visite').onclick = () => { jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true; };
+  const visite = (transport) => {
+    if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) {
+      jeu.toast('Le cycle de tiges est commencé : revenez au menu après la manœuvre ou rechargez la page pour partir en transport.', 4200);
+      return;
+    }
+    $('#hud-visite .pastille').textContent = transport ? 'Visite libre : Cubex en position de transport' : 'Visite libre : chantier conforme';
+    jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
+  };
+  $('#btn-visite').onclick = () => visite(false);
+  $('#btn-transport').onclick = () => visite(true);
+  if (!ch.repliCubex) $('#btn-transport').hidden = true;
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; jeu.accueil(); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;

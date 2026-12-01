@@ -65,6 +65,8 @@ export class Boyau {
     this.w = new Float32Array(n).map((_, i) => { const t = 1 - i / (n - 1); return t * t * (3 - 2 * t); });
     this.MA0 = A ? A.matrixWorld.clone() : null; this.MAinv0 = A ? A.matrixWorld.clone().invert() : null;
     this.dA = new THREE.Matrix4();
+    // bout B porté par un objet mobile (ex. pied du mât replié) : la mémoire de forme suit aussi ce bout
+    this.MBinv0 = B ? B.matrixWorld.clone().invert() : null; this.dB = new THREE.Matrix4(); this._u = new THREE.Vector3();
     this.cible = new Float32Array(n * 3);
     this._v = new THREE.Vector3();
   }
@@ -105,10 +107,17 @@ export class Boyau {
   cibles() {
     const { n, repos, w, cible } = this, v = this._v;
     if (this.A) this.dA.multiplyMatrices(this.A.matrixWorld, this.MAinv0);
+    if (this.B) this.dB.multiplyMatrices(this.B.matrixWorld, this.MBinv0);
+    const u = this._u;
     for (let i = 0; i < n; i++) {
       const o = i * 3; v.set(repos[o], repos[o + 1], repos[o + 2]);
       if (this.A) v.applyMatrix4(this.dA);
       cible[o] = repos[o] + (v.x - repos[o]) * w[i]; cible[o + 1] = repos[o + 1] + (v.y - repos[o + 1]) * w[i]; cible[o + 2] = repos[o + 2] + (v.z - repos[o + 2]) * w[i];
+      if (this.B) {
+        u.set(repos[o], repos[o + 1], repos[o + 2]).applyMatrix4(this.dB);
+        const k = 1 - w[i];
+        cible[o] += (u.x - repos[o]) * k; cible[o + 1] += (u.y - repos[o + 1]) * k; cible[o + 2] += (u.z - repos[o + 2]) * k;
+      }
     }
   }
 
@@ -236,11 +245,11 @@ export class SystemeBoyaux {
 
 // Boyaux du mât de la Cubex (tracés de donnees/boyaux_mat.json) : 8 hydrauliques en 2 faisceaux sous spirale + air 2 po.
 // tete : objet qui porte les raccords de la tête (placé tête au repos au moment de l'appel). Rend { sys, groupes }.
-export function creeBoyauxMat(routes, sc, { iterations = 12 } = {}) {
+export function creeBoyauxMat(routes, sc, { iterations = 12, ancresB = {} } = {}) {
   const sys = new SystemeBoyaux({ iterations });
   const groupes = {};
   for (const r of routes) {
-    const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: null, n: r.groupe === 'air' ? 0 : 120,
+    const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: ancresB[r.groupe] || null, n: r.groupe === 'air' ? 0 : 120,
       raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe }));
     (groupes[r.groupe] ||= []).push(b);
   }
