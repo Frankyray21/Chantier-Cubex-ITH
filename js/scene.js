@@ -10,6 +10,7 @@ import { materiauSol } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
+import { prepareEquipements } from './amenagement.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -420,11 +421,11 @@ export class Chantier {
     // ---------- machines ----------
     taches.push(this.detailsCubex());
     taches.push(this.solGenere());
-    taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
-    taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); this.solide(o, 0.05); }));
+    taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); o.userData.solide = this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
+    taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
     // Surcompresseur R-55 Booster sur son chariot (pieces-3d v2, manuel CUBEX/MRI R-55 Booster Reciprocating F03-F05) :
     // bout arrière (sortie HP et entrée BP) vers la foreuse, timon vers le fond de la galerie. L'ancien patin ouvert est dans archive/.
-    taches.push(this.pose('surcompresseur_r55_booster.glb', 1660, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); this.solide(o, 0.05); }));
+    taches.push(this.pose('surcompresseur_r55_booster.glb', 1660, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
@@ -470,6 +471,7 @@ export class Chantier {
     this.construitAjouts();
     await this.organiseTravailleurs();
     this.organiseTrainForage();
+    prepareEquipements(this);   // équipements déplaçables (amenagement.js) : avant la fusion et memorise()
     this.fusionneDecor();
     if (this.mobile) this.prepareDistance();
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
@@ -494,10 +496,12 @@ export class Chantier {
   }
 
   // ---------- fusion du décor statique par matériau (moins d'appels de dessin) ----------
-  // Ne touche jamais aux acteurs du jeu (déplacés, cachés ou cliqués par les erreurs D01–D20), sauf les grosses machines fixes.
+  // Ne touche jamais aux acteurs du jeu (déplacés, cachés ou cliqués par les erreurs D01–D20) ni aux équipements
+  // déplaçables (amenagement.js) : ceux-ci sont fusionnés chacun dans son propre repère, pour bouger d'un bloc.
   fusionneDecor() {
-    const fixes = new Set(['cubex', 'r55', 'surcompresseur']);
+    const fixes = new Set();
     const proteges = new Set();
+    for (const g of this.racinesMobiles || []) g.traverse(o => proteges.add(o));
     for (const a of Object.values(this.acteurs)) {
       if (fixes.has(a.id)) continue;
       a.objet.traverse(o => proteges.add(o)); for (const p of a.pick) p.traverse(o => proteges.add(o));
@@ -520,14 +524,15 @@ export class Chantier {
     const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau].filter(Boolean));
     const racines = new Set();
     for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
+    for (const g of this.racinesMobiles || []) racines.add(g);
     const vus = new Set();
     for (const R of racines) {
       const loc = new Map(), inv = R.matrixWorld.clone().invert();
       const visite = o => {
         if (o !== R && (racines.has(o) || aPart.has(o))) return;     // acteur imbriqué ou pièce manipulée : on ne descend pas
-        if (o.isMesh && !o.isSkinnedMesh && !vus.has(o) && !Array.isArray(o.material) && o.geometry.index && o.visible && o !== R) {
+        if (o.isMesh && !o.isSkinnedMesh && !o.userData.anime && !o.userData.lod && !o.isInstancedMesh && !vus.has(o) && !Array.isArray(o.material) && o.geometry.index && o.visible && o !== R) {
           const g = o.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
-          const cle = [o.material.uuid, sig, o.castShadow, o.receiveShadow, o.userData.acteur].join('|');
+          const cle = [o.material.uuid, sig, o.castShadow, o.receiveShadow, o.userData.acteur, occ.has(o)].join('|');
           if (!loc.has(cle)) loc.set(cle, []); loc.get(cle).push(o);
         }
         if (o.visible) for (const c of o.children) visite(c);
@@ -540,7 +545,9 @@ export class Chantier {
         const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || '');
         r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.userData.acteur = liste[0].userData.acteur;
         R.add(r);
-        for (const m of liste) { vus.add(m); m.removeFromParent(); }
+        const estOcc = occ.has(liste[0]);
+        for (const m of liste) { vus.add(m); m.removeFromParent(); if (estOcc) { const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1); } }
+        if (estOcc) this.occultants.push(r);
         avant += liste.length; apres++;
       }
     }

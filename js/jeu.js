@@ -17,7 +17,9 @@ export class Jeu {
   tire(n = 5) {
     for (let essai = 0; essai < 200; essai++) {
       const pris = [], occupes = new Set();
-      for (const d of melange(this.dangers.filter(d => SCENARIOS[d.id]))) {
+      // erreurs possibles : leurs acteurs doivent être dans la scène (un équipement retiré à l'aménagement est caché)
+      const range = id => { for (let o = this.ch.acteurs[id]?.objet; o; o = o.parent) if (o.userData.equipement && !o.visible) return true; return false; };
+      for (const d of melange(this.dangers.filter(d => SCENARIOS[d.id] && !SCENARIOS[d.id].modifie.some(range)))) {
         const sc = SCENARIOS[d.id];
         if (sc.modifie.some(a => occupes.has(a))) continue;
         pris.push(d); sc.modifie.forEach(a => occupes.add(a));

@@ -107,6 +107,31 @@
   @media (max-width: 600px) { #commande-cubex .etape { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } }
   #commande-cubex .progres { height: 4px; margin: 6px 2px 0; border-radius: 2px; background: #2c3136; overflow: hidden; }
   #commande-cubex .progres i { display: block; height: 100%; width: 0; background: var(--jaune); }
+  /* aménagement : panneau à droite (ordinateur), en bas (téléphone) */
+  #amenager { position: fixed; z-index: 13; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: 34px; width: min(330px, 92vw); display: flex; flex-direction: column; padding: 12px; gap: 8px; background: #1c1f22f2; }
+  .am-tete { display: flex; align-items: center; gap: 10px; } .am-tete b { flex: 1; font-size: 16px; } .am-tete button { padding: 8px 14px; }
+  #am-sel { background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; padding: 8px; }
+  .am-choisi { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; } .am-choisi span { font-size: 12px; color: var(--jaune); text-transform: uppercase; letter-spacing: .06em; }
+  .am-boutons { display: flex; flex-wrap: wrap; gap: 6px; } .am-boutons button { padding: 7px 10px; font-size: 14px; }
+  button.rouge { border-color: var(--rouge); color: #ffb3a6; }
+  #amenager .aide { margin: 0; }
+  #am-catalogue { flex: 1; overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
+  #am-catalogue h3 { margin: 10px 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); }
+  .am-ligne { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #2c3136; }
+  .am-nom { flex: 1; text-decoration: none; font-weight: 600; font-size: 14px; color: var(--doux); }
+  .am-nom small { display: block; font-weight: 400; font-size: 12px; color: var(--doux); opacity: .8; }
+  .am-ligne.present .am-nom { color: var(--texte); } .am-ligne.present .am-nom small { color: var(--vert); opacity: 1; }
+  .am-nom:disabled { cursor: default; } .am-nom:not(:disabled):hover span { text-decoration: underline; }
+  .am-ajout { padding: 6px 12px; font-size: 13.5px; } .am-ajout:disabled { opacity: .4; cursor: default; }
+  .am-pied { display: flex; gap: 8px; justify-content: space-between; } .am-pied button { padding: 8px 12px; font-size: 13.5px; }
+  body.amenager #commande-cubex { display: none; }
+  @media (max-width: 700px) {
+    #amenager { top: auto; left: 8px; right: 8px; width: auto; bottom: 30px; height: 46dvh; }
+    body.amenager #manette { bottom: calc(46dvh + 40px); }
+    #am-sel:not([hidden]) + .aide { display: none; }
+    .am-boutons { flex-wrap: nowrap; gap: 4px; } .am-boutons button { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+    #am-devant { flex: 1; } #amenager { padding: 10px; gap: 6px; }
+  }
   @media (pointer: coarse) { #toast { bottom: calc(170px + env(safe-area-inset-bottom)); } }
   @media (max-width: 600px) { #accueil h1 { font-size: 22px; } .pastille { padding: 6px 9px; font-size: 13.5px; } #hud button { padding: 7px 10px; } }
 </style>
@@ -114,18 +139,19 @@
 <body>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 27 · 2026-12-01</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 28 · 2026-12-02</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v23</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v28</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
       <button id="btn-ordonner" class="sec">Ordonner les étapes<small>Remettez les 20 étapes de mise en place dans l'ordre de la procédure.</small></button>
       <button id="btn-visite" class="sec">Visiter librement<small>Le chantier conforme, sans erreur.</small></button>
+      <button id="btn-amenager" class="sec">Aménager la place de travail<small>Catalogue des équipements : ajoutez-les, glissez-les au sol, tournez-les ou retirez-les.</small></button>
       <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre : la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
     </div>
     <p class="note">Ordinateur : glissez avec la souris pour regarder, molette ou flèches pour avancer. Téléphone : glissez pour regarder, manette en bas à gauche pour marcher. Touchez un objet pour le choisir.</p>
@@ -139,7 +165,23 @@
   <button id="btn-terminer" class="sec">Terminer</button>
   <button class="sec btn-accueil">Menu</button>
 </div>
-<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button class="sec btn-accueil">Menu</button></div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-accueil">Menu</button></div>
+<div id="amenager" class="panneau" hidden>
+  <div class="am-tete"><b>Aménager la place de travail</b><button id="am-fermer">Terminer</button></div>
+  <div id="am-sel" hidden>
+    <div class="am-choisi"><span>Choisi</span><b></b></div>
+    <div class="am-boutons">
+      <button id="am-gauche" class="sec" title="Tourner de 15° (Maj+R)">⟲ 15°</button>
+      <button id="am-droite" class="sec" title="Tourner de 15° (R)">⟳ 15°</button>
+      <button id="am-devant" class="sec">Devant moi</button>
+      <button id="am-retirer" class="sec rouge" title="Retirer (Suppr)">Retirer</button>
+      <button id="am-desel" class="sec" title="Échap">×</button>
+    </div>
+  </div>
+  <p class="aide">Touchez un équipement pour le choisir, puis glissez-le au sol. Ailleurs, glissez pour regarder.</p>
+  <div id="am-catalogue"></div>
+  <div class="am-pied"><button id="am-origine" class="sec">Remettre le chantier d'origine</button><button class="sec btn-accueil">Menu</button></div>
+</div>
 
 <div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
 <div id="toast" hidden></div>

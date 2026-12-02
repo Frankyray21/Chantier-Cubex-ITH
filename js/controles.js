@@ -9,6 +9,9 @@ export class Controles {
     this.oeil = 1.65; this.vitesse = 2.2;
     this.touches = new Set(); this.actif = true;
     this.onChoix = null; this.onSurvol = null;
+    // aménagement : onSaisie(x, y) → true si l'éditeur prend le geste (glisser un équipement) ; puis onGlisse, onLache
+    this.onSaisie = null; this.onGlisse = null; this.onLache = null;
+    let saisi = null;
     this.mv = new THREE.Vector2();                // manette virtuelle (-1..1)
     this.bornes = { xmin: -0.05, xmax: 36.7, zmin: -2.35, zmax: 2.35 };
     const ptrs = new Map(); let depart = null, glisse = 0;
@@ -16,21 +19,24 @@ export class Controles {
       if (!this.actif) return;
       dom.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       depart = { x: e.clientX, y: e.clientY, t: performance.now() }; glisse = 0;
+      if (ptrs.size === 1 && this.onSaisie?.(e.clientX, e.clientY)) saisi = e.pointerId;
     });
     dom.addEventListener('pointermove', e => {
       const p = ptrs.get(e.pointerId);
       if (!p) { if (e.pointerType === 'mouse') this.onSurvol?.(e.clientX, e.clientY); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       glisse += Math.abs(dx) + Math.abs(dy);
+      if (saisi === e.pointerId) { this.onGlisse?.(e.clientX, e.clientY); return; }
       const k = e.pointerType === 'touch' ? 0.0055 : 0.0038;
       this.lacet -= dx * k; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - dy * k));
     });
     const fin = e => {
       if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+      if (saisi === e.pointerId) { saisi = null; this.onLache?.(); }
       if (depart && glisse < 8 && performance.now() - depart.t < 600) this.onChoix?.(e.clientX, e.clientY);
       depart = null;
     };
-    dom.addEventListener('pointerup', fin); dom.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+    dom.addEventListener('pointerup', fin); dom.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); if (saisi === e.pointerId) { saisi = null; this.onLache?.(); } });
     dom.addEventListener('wheel', e => { if (!this.actif) return; e.preventDefault(); this.avance(-Math.sign(e.deltaY) * 0.45, 0); }, { passive: false });
     addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; this.touches.add(e.code); });
     addEventListener('keyup', e => this.touches.delete(e.code));
@@ -61,8 +67,10 @@ export class Controles {
     const B = this.bornes; n.x = Math.min(B.xmax, Math.max(B.xmin, n.x)); n.z = Math.min(B.zmax, Math.max(B.zmin, n.z));
     // glisse le long des machines : on refuse séparément chaque axe qui entre dans une boîte
     const dedans = (x, z) => this.ch.solides.some(b => x > b.min.x - 0.2 && x < b.max.x + 0.2 && z > b.min.z - 0.2 && z < b.max.z + 0.2 && b.max.y > 0.6);
-    if (!dedans(n.x, p.z)) p.x = n.x;
-    if (!dedans(p.x, n.z)) p.z = n.z;
+    // déjà dans une boîte (une machine posée sur le visiteur, aménagement) : on le laisse en sortir
+    const libre = dedans(p.x, p.z);
+    if (libre || !dedans(n.x, p.z)) p.x = n.x;
+    if (libre || !dedans(p.x, n.z)) p.z = n.z;
   }
 
   maj(dt) {

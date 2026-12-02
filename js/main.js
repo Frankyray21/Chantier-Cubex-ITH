@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
+import { Amenagement } from './amenagement.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -45,6 +46,9 @@ function vise(x, y) {
   ch.scene.add(camera); camera.add(ch.lampeCasque, ch.lampeCasque.target); ch.lampeCasque.position.set(0.1, 0.1, 0); ch.lampeCasque.target.position.set(0, -0.3, -4);
   const jeu = new Jeu(ch, ctl, { dangers, etapes }); window.__cubex.jeu = jeu;
   for (const f of ['demarreReperer', 'accueil']) { const o = jeu[f].bind(jeu); jeu[f] = (...a) => { const r = o(...a); majOmbres(); return r; }; }
+  // aménagement de la place de travail (catalogue d'équipements) ; l'aménagement gardé dans ce navigateur est remis
+  const am = new Amenagement(ch, ctl, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.am = am;
+  await am.restaure().catch(e => console.warn('aménagement non remis :', e));
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
   $('#chargement').hidden = true; $('#accueil').hidden = false;
@@ -53,15 +57,19 @@ function vise(x, y) {
   let survol = null;
   const bandeau = $('#bandeau');
   const montre = (id, point) => {
-    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite')) { bandeau.hidden = true; survol = null; return; }
-    const invite = jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
+    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager')) { bandeau.hidden = true; survol = null; return; }
+    const invite = jeu.mode === 'amenager' ? 'Glissez pour déplacer'
+      : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
       : id === 'cubex' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = ch.acteurs[id]?.nom || id; bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
+    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
-  ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = vise(x, y); montre(v?.id, v?.point); };
+  const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
+  const viseAm = (x, y) => { const v = am.vise(x, y); return v ? { id: 'equip:' + v.e.id, point: v.point, e: v.e } : null; };
+  ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = jeu.mode === 'amenager' ? viseAm(x, y) : vise(x, y); montre(v?.id, v?.point); };
   ctl.onChoix = (x, y) => {
     if (!ctl.actif) return;
+    if (jeu.mode === 'amenager') { const v = viseAm(x, y); am.choisit(v ? v.e : null); if (v) montre(v.id, v.point); return; }
     const v = vise(x, y); if (!v) return;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
@@ -97,7 +105,7 @@ function vise(x, y) {
   btnRepli.onclick = lanceRepli;
   function majCommande(dt) {
     if (!ac) return;
-    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer'));
+    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer') && am.presents('cubex').length);
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;
@@ -157,6 +165,14 @@ function vise(x, y) {
     jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
   };
   $('#btn-visite').onclick = () => visite(false);
+  // aménager : visite libre + catalogue ; « Terminer » revient à la visite libre
+  const amenager = () => {
+    if (jeu.mode !== 'visite' || !$('#accueil').hidden) visite(false);
+    jeu.mode = 'amenager'; $('#hud-visite').hidden = true; bandeau.hidden = true; am.ouvre();
+  };
+  $('#btn-amenager').onclick = amenager;
+  $('#btn-equipements').onclick = amenager;
+  $('#am-fermer').onclick = () => { am.ferme(); jeu.mode = 'visite'; $('#hud-visite').hidden = false; };
   $('#btn-transport').onclick = () => visite(true);
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
@@ -164,7 +180,7 @@ function vise(x, y) {
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; am.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;

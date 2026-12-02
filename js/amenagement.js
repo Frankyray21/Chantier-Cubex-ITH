@@ -1,0 +1,420 @@
+// amenagement.js : aménager la place de travail (v28).
+// Catalogue des équipements du chantier : on les ajoute, on les choisit dans la scène, on les glisse au sol,
+// on les tourne et on les retire. Rien n'est détruit : un équipement retiré est seulement rangé (caché) et
+// revient dans le même état quand on l'ajoute de nouveau. L'aménagement est gardé dans ce navigateur.
+//
+// Chaque équipement est une « racine » posée à la racine de la scène :
+//  - les équipements d'origine sont regroupés dans une enveloppe (Groupe à l'identité au départ), créée avant
+//    memorise() : les acteurs du jeu gardent leurs coordonnées et les erreurs D01–D20 restent justes tant
+//    que rien n'est déplacé ;
+//  - les travailleurs sont déplacés directement (leur pose de départ, etatInitial, suit le déplacement) ;
+//  - les équipements ajoutés (RodBot, R-110, copies) sont chargés à la demande.
+// Les pièces de la Cubex qui suivent le mât (Cubex_Suit_Mat, Cubex_Suit_Chariot, boyaux du mât) restent à la racine :
+// elles se recalculent à chaque image depuis la position monde du mât, donc elles suivent l'enveloppe.
+import * as THREE from '../vendor/three.module.min.js';
+import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
+
+const RAD = Math.PI / 180;
+const CLE = 'chantierCubex.amenagement.v1';
+const BORNES = { xmin: 0.1, xmax: 36.4, zmin: -2.62, zmax: 2.62 };   // entre les treillis (± 2,74 m), sol de la galerie
+
+// Catalogue : id, nom, catégorie, nombre maximum. fichier = GLB chargé à la demande ; copie = on peut en ajouter d'autres.
+// Seulement des équipements qui existent au chantier (photos, manuels) : rien d'inventé.
+export const CATALOGUE = [
+  { id: 'cubex', nom: 'Foreuse Cubex MRI 5200', cat: 'Foreuse', max: 1, solide: true, note: 'Une seule foreuse par scène.' },
+  { id: 'r55', nom: 'Compresseur R-55', cat: 'Compresseurs', max: 1, solide: true },
+  { id: 'r110', nom: 'Compresseur double R-110', cat: 'Compresseurs', max: 1, solide: true, fichier: 'SM_Compresseur_R110.glb' },
+  { id: 'surcompresseur', nom: 'Surcompresseur R-55 Booster', cat: 'Compresseurs', max: 1, solide: true },
+  { id: 'rodbot', nom: 'RodBot LP (manipulateur de tiges)', cat: 'Tiges', max: 1, solide: true, fichier: 'SM_RodBot_LP_v6.glb', creux: true },
+  { id: 'rack', nom: 'Rack à tiges (tiges 3 1/2 po)', cat: 'Tiges', max: 1 },
+  { id: 'tiges_noires', nom: 'Tiges 5 1/2 po (6)', cat: 'Tiges', max: 1 },
+  { id: 'chariot', nom: 'Chariot à marteau (marteau 6 po, driver sub)', cat: 'Outillage', max: 1 },
+  { id: 'bit6', nom: 'Bit 6 po', cat: 'Outillage', max: 1 },
+  { id: 'bit10', nom: 'Bit 10 po', cat: 'Outillage', max: 1 },
+  { id: 'cassebit', nom: 'Casse-bit 6 po', cat: 'Outillage', max: 1 },
+  { id: 'marteau4', nom: 'Marteau 4 po', cat: 'Outillage', max: 1 },
+  { id: 'chevalet', nom: 'Chevalet, boîte à clés et chiffon', cat: 'Outillage', max: 1 },
+  { id: 'chaudiere', nom: 'Chaudière à graisse', cat: 'Produits', max: 3, copie: true },
+  { id: 'bidon', nom: 'Bidon d\'huile 20 L', cat: 'Produits', max: 4, copie: true },
+  { id: 'extincteur', nom: 'Extincteur 5 lb', cat: 'Sécurité', max: 1 },
+  { id: 'trousse', nom: 'Trousse de premiers soins', cat: 'Sécurité', max: 1 },
+  { id: 'barricade', nom: 'Barricade (ruban DANGER et affiches)', cat: 'Sécurité', max: 1 },
+  { id: 'foreur', nom: 'Foreur', cat: 'Travailleurs', max: 1 },
+  { id: 'aide', nom: 'Aide-foreur', cat: 'Travailleurs', max: 1 },
+];
+const TYPE = Object.fromEntries(CATALOGUE.map(t => [t.id, t]));
+
+// ---------- préparation dans Chantier.construit(), avant la fusion du décor et memorise() ----------
+export function prepareEquipements(ch) {
+  const S = ch.scene;
+  S.updateMatrixWorld(true);
+  const parFichier = (f, filtre = () => true) => S.children.filter(o => o.userData.fichier === f && filtre(o));
+  const parNom = n => S.children.find(o => o.name === n);
+  ch.equipements = []; ch.racinesMobiles = [];
+  const enveloppe = (id, objets, corps) => {
+    objets = objets.filter(Boolean);
+    if (!objets.length) { console.warn('équipement absent', id); return; }
+    const g = new THREE.Group(); g.name = 'Equipement_' + id; g.userData.equipement = id; S.add(g);
+    for (const o of objets) g.attach(o);
+    ch.racinesMobiles.push(g);
+    ch.equipements.push({ id, type: id, racine: g, corps: corps || g, origine: null, ajoute: false });
+  };
+  // la Cubex : châssis et mât, console, détails d'Unreal (décalques, panier, capot…), cible de la lampe du mât
+  const cible = ch.suitChariot?.children.find(o => o.isSpotLight)?.target;
+  enveloppe('cubex', [ch.cubex, ch.console, ch.detailsUnreal, cible?.parent === S ? cible : null], ch.cubex);
+  ch.mat0 = ch.mat.clone();
+  enveloppe('r55', [ch.acteurs.r55?.objet]);
+  enveloppe('surcompresseur', [ch.acteurs.surcompresseur?.objet]);
+  enveloppe('rack', [ch.rackTiges]);
+  enveloppe('tiges_noires', parFichier('SM_Tige_5_1_2po_5pi_Noire.glb'));
+  enveloppe('chariot', [ch.chariot, ch.chaine, ch.marteau, ch.driverSub]);
+  enveloppe('bit6', [ch.bit6]);
+  enveloppe('bit10', parFichier('SM_Bit_10po.glb'));
+  enveloppe('cassebit', parFichier('SM_CasseBit_6po.glb'));
+  enveloppe('marteau4', parFichier('SM_Marteau_4po.glb'));
+  enveloppe('chevalet', [...parFichier('SM_Chevalet_Bois.glb'), ...parFichier('SM_Boite_Cles.glb'), ...parFichier('SM_Chiffon.glb')]);
+  enveloppe('chaudiere', parFichier('SM_Chaudiere_Graisse.glb'));
+  // le bidon visible près du R-55 (l'autre, caché, sert à l'erreur D01 : il reste un acteur à part)
+  enveloppe('bidon', parFichier('SM_Bidon_Huile_20L.glb', o => o !== ch.bidonEntree && o.visible));
+  enveloppe('extincteur', [ch.extincteur]);
+  enveloppe('trousse', [parNom('pivot_SM_SEC_Trousse_Premiers_Soins_1')]);
+  enveloppe('barricade', [ch.acteurs.barricade?.objet]);
+  // travailleurs : déplacés directement
+  for (const [id, o] of [['foreur', ch.foreur], ['aide', ch.aide]]) if (o) (o.userData.equipement = id, ch.equipements.push({ id, type: id, racine: o, corps: o, ajoute: false, travailleur: true }));
+  // boîtes de collision du joueur déjà créées pour les grosses machines
+  for (const e of ch.equipements) {
+    const s = e.corps.userData.solide; if (s) e.solide = s;
+    e.origine = { p: e.racine.position.clone(), q: e.racine.quaternion.clone() };
+  }
+}
+
+// géométrie d'un maillage en Float32, sans index, dans le repère inv × monde (les GLB compressés ont des attributs quantifiés)
+function enFlottants(m, inv) {
+  const src = m.geometry, g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv']) {
+    const a = src.attributes[k]; if (!a) continue;
+    const n = a.count, t = a.itemSize, out = new Float32Array(n * t);
+    for (let i = 0; i < n; i++) for (let c = 0; c < t; c++) out[i * t + c] = a.getComponent(i, c);
+    g.setAttribute(k, new THREE.BufferAttribute(out, t));
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array));
+  const mat = inv.clone().multiply(m.matrixWorld);
+  const r = g.index ? g.toNonIndexed() : g;
+  r.applyMatrix4(mat);
+  if (mat.determinant() < 0) {   // miroir : on retourne les triangles
+    for (const a of Object.values(r.attributes)) {
+      const t = a.itemSize, x = a.array;
+      for (let i = 0; i < a.count; i += 3) for (let c = 0; c < t; c++) { const k = (i + 1) * t + c, l = (i + 2) * t + c; [x[k], x[l]] = [x[l], x[k]]; }
+    }
+  }
+  return r;
+}
+
+// fusion par matériau d'un équipement chargé (moins d'appels de dessin) ; creux = normales absentes, recalculées à arêtes vives
+function fusionneModele(racine, creux) {
+  racine.updateMatrixWorld(true);
+  const inv = racine.matrixWorld.clone().invert(), parMat = new Map();
+  racine.traverse(m => {
+    if (!m.isMesh || m.isSkinnedMesh || Array.isArray(m.material)) return;
+    let g = enFlottants(m, inv);
+    if (creux || !g.attributes.normal) g = toCreasedNormals(g, 35 * RAD);
+    const sig = Object.keys(g.attributes).sort().join(','), cle = m.material.uuid + '|' + sig;
+    if (!parMat.has(cle)) parMat.set(cle, { mat: m.material, geos: [] });
+    parMat.get(cle).geos.push(g);
+  });
+  const out = new THREE.Group();
+  for (const { mat, geos } of parMat.values()) {
+    const geo = mergeGeometries(geos); if (!geo) continue;
+    if (mat.flatShading) { mat.flatShading = false; mat.needsUpdate = true; }
+    // même ton que les autres machines du chantier : peinture ternie, poussière sombre (comme la Cubex, scene.js)
+    if (!mat.userData.terni && mat.color) { mat.userData.terni = true; mat.color.multiplyScalar(0.5); if (mat.metalness < 0.5) mat.roughness = Math.min(1, Math.max(mat.roughness, 0.62)); }
+    const r = new THREE.Mesh(geo, mat); r.castShadow = r.receiveShadow = true; out.add(r);
+  }
+  return out;
+}
+
+// ---------- éditeur ----------
+export class Amenagement {
+  constructor(ch, ctl, { camera, majOmbres, toast }) {
+    this.ch = ch; this.ctl = ctl; this.cam = camera; this.majOmbres = majOmbres; this.toast = toast;
+    this.actif = false; this.sel = null; this.prise = null;
+    this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2();
+    this.sol = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.cadre = new THREE.Box3Helper(new THREE.Box3(), 0xf2c230); this.cadre.visible = false; this.cadre.renderOrder = 10;
+    this.cadre.material.depthTest = false; this.cadre.material.transparent = true;
+    ch.scene.add(this.cadre);
+    this.modeles = new Map();   // fichier → Promise(objet fusionné à copier)
+    this.ui();
+    // le contrôleur demande d'abord à l'éditeur s'il prend le geste (glisser un équipement) ; sinon la vue tourne
+    ctl.onSaisie = (x, y) => this.saisit(x, y);
+    ctl.onGlisse = (x, y) => this.glisse(x, y);
+    ctl.onLache = () => this.lache();
+  }
+
+  get liste() { return this.ch.equipements; }
+  nom(id) { const e = this.liste.find(x => x.id === id); return e ? TYPE[e.type].nom : id; }
+  presents(type) { return this.liste.filter(e => e.type === type && e.racine.visible && e.racine.parent); }
+
+  // ---------- interface ----------
+  ui() {
+    const $ = s => document.querySelector(s);
+    this.panneau = $('#amenager'); this.zoneSel = $('#am-sel'); this.zoneCat = $('#am-catalogue');
+    $('#am-gauche').onclick = () => this.tourne(15);
+    $('#am-droite').onclick = () => this.tourne(-15);
+    $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); } };
+    $('#am-retirer').onclick = () => this.retire(this.sel);
+    $('#am-desel').onclick = () => this.choisit(null);
+    $('#am-origine').onclick = () => this.origine();
+    addEventListener('keydown', e => {
+      if (!this.actif || !this.sel || e.target.closest?.('input,textarea')) return;
+      if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); this.retire(this.sel); }
+      else if (e.code === 'KeyR') this.tourne(e.shiftKey ? 15 : -15);
+      else if (e.code === 'Escape') this.choisit(null);
+    });
+    this.majCatalogue();
+  }
+
+  ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); }
+  ferme() { this.actif = false; this.panneau.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; }
+
+  majCatalogue() {
+    const z = this.zoneCat; z.replaceChildren();
+    let cat = null;
+    for (const t of CATALOGUE) {
+      if (t.cat !== cat) { cat = t.cat; const h = document.createElement('h3'); h.textContent = cat; z.appendChild(h); }
+      const n = this.presents(t.id).length, plein = n >= t.max, foreuse = t.cat === 'Foreuse';
+      const ligne = document.createElement('div'); ligne.className = 'am-ligne' + (n ? ' present' : '');
+      const nom = document.createElement('button'); nom.className = 'am-nom lien';
+      nom.innerHTML = `<span></span><small>${n ? `Dans la scène${t.max > 1 ? ` : ${n} / ${t.max}` : ''}` : 'Rangé'}</small>`;
+      nom.firstChild.textContent = t.nom;
+      nom.title = n ? 'Choisir cet équipement' : 'Pas dans la scène';
+      nom.disabled = !n;
+      nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Amener devant moi ».`, 2600); } };
+      const aj = document.createElement('button'); aj.className = 'sec am-ajout'; aj.textContent = 'Ajouter';
+      aj.disabled = plein;
+      aj.title = plein ? (foreuse ? t.note : `Maximum ${t.max} dans la scène`) : 'Ajouter devant vous';
+      aj.onclick = () => this.ajoute(t.id);
+      ligne.append(nom, aj); z.appendChild(ligne);
+    }
+  }
+
+  majSelection() {
+    const e = this.sel, z = this.zoneSel;
+    z.hidden = !e;
+    if (!e) { this.cadre.visible = false; return; }
+    z.querySelector('b').textContent = TYPE[e.type].nom;
+    this.majCadre();
+  }
+  majCadre() {
+    if (!this.sel) return;
+    this.cadre.box.setFromObject(this.sel.racine).expandByScalar(0.03); this.cadre.visible = true;
+  }
+
+  // ---------- choisir ----------
+  // équipement sous le pointeur (null sinon). La galerie ne masque pas : on choisit ce qu'on voit au centre du geste.
+  vise(x, y) {
+    this.ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); this.ray.setFromCamera(this.ndc, this.cam); this.ray.far = 30;
+    const racines = new Map(this.liste.filter(e => e.racine.visible && e.racine.parent).map(e => [e.racine, e]));
+    const h = this.ray.intersectObjects([...racines.keys()], true).find(i => { for (let v = i.object; v; v = v.parent) if (!v.visible) return false; return true; });
+    if (!h) return null;
+    for (let o = h.object; o; o = o.parent) if (racines.has(o)) return { e: racines.get(o), point: h.point };
+    return null;
+  }
+  choisit(e) { this.sel = e; this.majSelection(); }
+
+  // ---------- glisser au sol ----------
+  pointSol(x, y) {
+    this.ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); this.ray.setFromCamera(this.ndc, this.cam);
+    return this.ray.ray.intersectPlane(this.sol, new THREE.Vector3());
+  }
+  saisit(x, y) {
+    if (!this.actif) return false;
+    const v = this.vise(x, y); if (!v) return false;
+    if (this.sel !== v.e) this.choisit(v.e);
+    // plan horizontal à la hauteur du point touché : l'objet reste sous le doigt
+    this.sol.constant = -Math.min(v.point.y, 1.2);
+    const p = this.pointSol(x, y); if (!p) return false;
+    const boite = new THREE.Box3().setFromObject(v.e.racine);
+    this.prise = { e: v.e, dernier: p, boite, depart: v.e.racine.position.clone(), bouge: false, t: 0 };
+    return true;
+  }
+  glisse(x, y) {
+    const P = this.prise; if (!P) return;
+    const p = this.pointSol(x, y); if (!p) return;
+    const d = p.clone().sub(P.dernier); d.y = 0;
+    if (d.lengthSq() > 25) return;   // point à l'horizon : on ignore
+    P.dernier.copy(p);
+    const r = P.e.racine; r.position.add(d); P.boite.translate(d);
+    const c = this.borne(P.boite); r.position.add(c); P.boite.translate(c);
+    P.bouge = true;
+    this.cadre.box.copy(P.boite).expandByScalar(0.03);
+    const t = performance.now(); if (t - P.t > 250) { P.t = t; this.majOmbres(); }
+  }
+  lache() {
+    const P = this.prise; this.prise = null; this.sol.constant = 0;
+    if (P?.bouge) this.fin(P.e);
+  }
+
+  // décalage qui ramène une boîte entre les parois et dans la longueur de la galerie
+  borne(b) {
+    const c = new THREE.Vector3(), B = BORNES;
+    const fit = (mn, mx, lo, hi) => mx - mn > hi - lo ? (lo + hi) / 2 - (mn + mx) / 2 : mn < lo ? lo - mn : mx > hi ? hi - mx : 0;
+    c.x = fit(b.min.x, b.max.x, B.xmin, B.xmax); c.z = fit(b.min.z, b.max.z, B.zmin, B.zmax);
+    return c;
+  }
+  // remet l'équipement entre les parois après un changement
+  recale(e) { const b = new THREE.Box3().setFromObject(e.racine), c = this.borne(b); e.racine.position.add(c); }
+
+  tourne(deg) {
+    const e = this.sel; if (!e) return;
+    const r = e.racine, b = new THREE.Box3().setFromObject(r), c = b.getCenter(new THREE.Vector3()); c.y = r.position.y;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RAD);
+    r.position.sub(c).applyQuaternion(q).add(c); r.quaternion.premultiply(q);
+    r.updateMatrixWorld(true); this.recale(e); this.fin(e);
+  }
+
+  // pose l'équipement au sol, devant le visiteur, à la première place libre (sans chevaucher un autre équipement)
+  poseDevant(e) {
+    const r = e.racine; r.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(r), c = b.getCenter(new THREE.Vector3()), t = b.getSize(new THREE.Vector3());
+    const av = new THREE.Vector3(); this.cam.getWorldDirection(av); av.y = 0;
+    if (av.lengthSq() < 1e-6) av.set(-1, 0, 0); av.normalize();
+    const cote = new THREE.Vector3(-av.z, 0, av.x);
+    const autres = this.liste.filter(x => x !== e && x.racine.visible && x.racine.parent).map(x => new THREE.Box3().setFromObject(x.racine));
+    const moi = new THREE.Vector3(this.cam.position.x, 0.5, this.cam.position.z);
+    const d0 = Math.max(t.x, t.z) / 2 + 1.2;
+    let choix = null;
+    // devant d'abord, de plus en plus loin ; derrière le visiteur seulement si c'est plus près (2 m de pénalité)
+    const ds = []; for (let k = 0; k <= 30; k++) ds.push(d0 + k * 0.5, -(d0 + k * 0.5));
+    ds.sort((a, b) => (a < 0 ? 2 - a : a) - (b < 0 ? 2 - b : b));
+    for (const d of ds) {
+      if (choix) break;
+      for (const l of [0, 1, -1, 2, -2]) {
+        const cible = this.cam.position.clone().addScaledVector(av, d).addScaledVector(cote, l * 0.8);
+        const bb = b.clone().translate(new THREE.Vector3(cible.x - c.x, 0, cible.z - c.z));
+        bb.translate(this.borne(bb));
+        const marge = bb.clone().expandByScalar(0.1);
+        if (marge.containsPoint(moi) || autres.some(a => a.intersectsBox(marge))) continue;
+        choix = bb; break;
+      }
+    }
+    if (!choix) { const cible = this.cam.position.clone().addScaledVector(av, d0); choix = b.clone().translate(new THREE.Vector3(cible.x - c.x, 0, cible.z - c.z)); }
+    const cc = choix.getCenter(new THREE.Vector3());
+    r.position.x += cc.x - c.x; r.position.z += cc.z - c.z;
+    r.updateMatrixWorld(true); this.recale(e);
+  }
+
+  // ---------- ajouter, retirer ----------
+  async ajoute(type) {
+    const t = TYPE[type];
+    if (this.presents(type).length >= t.max) { this.toast(t.cat === 'Foreuse' ? t.note : `Maximum ${t.max} dans la scène.`); return; }
+    // d'abord un équipement rangé du même type (il revient dans l'état où on l'a laissé)
+    let e = this.liste.find(x => x.type === type && !x.racine.visible);
+    if (e) e.racine.visible = true;
+    else {
+      if (this.charge) return; this.charge = true;
+      try { e = await this.cree(type); } finally { this.charge = false; }
+      if (!e) return;
+    }
+    this.poseDevant(e);
+    this.fin(e); this.choisit(e); this.majCatalogue();
+    this.toast(`${t.nom} ajouté devant vous. Glissez-le pour le placer.`, 2800);
+  }
+
+  async cree(type) {
+    const t = TYPE[type], ch = this.ch;
+    let objet;
+    if (t.fichier) {
+      if (!this.modeles.has(t.fichier)) {
+        this.toast(`Chargement : ${t.nom}…`, 6000);
+        this.modeles.set(t.fichier, ch.charge(t.fichier).then(g => {
+          const m = fusionneModele(g.scene, t.creux);
+          // pivot au bas-centre, posé sur le sol
+          const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3());
+          m.position.set(-c.x, -b.min.y, -c.z);
+          // le plus long côté le long de la galerie (x), comme les autres machines
+          const dim = b.getSize(new THREE.Vector3()), p = new THREE.Group(), q = new THREE.Group(); q.add(m); p.add(q);
+          if (dim.z > dim.x) q.rotation.y = Math.PI / 2;
+          return p;
+        }).catch(err => { console.error(err); this.modeles.delete(t.fichier); return null; }));
+      }
+      const m = await this.modeles.get(t.fichier);
+      if (!m) { this.toast(`${t.nom} : chargement impossible.`); return null; }
+      objet = m.clone();
+    } else if (t.copie) {
+      // copie d'un équipement d'origine (géométries et matériaux partagés), remise à l'identité
+      const src = this.liste.find(x => x.type === type && !x.ajoute);
+      if (!src) return null;
+      objet = src.racine.clone(); objet.position.copy(src.origine.p); objet.quaternion.copy(src.origine.q);
+    } else return null;
+    const g = new THREE.Group(); g.name = 'Equipement_' + type; g.userData.equipement = type; g.add(objet);
+    ch.scene.add(g);
+    const n = this.liste.filter(x => x.type === type).length;
+    const e = { id: `${type}#${n}`, type, racine: g, corps: g, ajoute: true, origine: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
+    if (t.solide) e.solide = ch.solide(g, 0.05);
+    this.liste.push(e);
+    this.majOmbres();
+    return e;
+  }
+
+  retire(e) {
+    if (!e) return;
+    const t = TYPE[e.type];
+    if (e.type === 'cubex' && this.ch.animCubex?.enCours()) { this.toast('Manœuvre en cours : attendez qu\'elle finisse.'); return; }
+    e.racine.visible = false;
+    if (this.sel === e) this.choisit(null);
+    this.fin(e); this.majCatalogue();
+    this.toast(`${t.nom} retiré de la scène (gardé au catalogue).`, 2400);
+  }
+
+  // après un changement : collisions, pose de départ des acteurs, repère du mât, ombres, sauvegarde
+  fin(e) {
+    const ch = this.ch;
+    for (const x of e ? [e] : this.liste) {
+      const r = x.racine; r.updateMatrixWorld(true);
+      if (x.solide) { if (r.visible) x.solide.setFromObject(x.corps).expandByScalar(0.05); else x.solide.makeEmpty(); }
+      // travailleur : sa nouvelle place devient celle que les modes du jeu remettent (restaure)
+      const ei = ch.etatInitial.get(r); if (ei) { ei.p.copy(r.position); ei.q.copy(r.quaternion); ei.v = r.visible; }
+      if (x.type === 'cubex' && ch.mat0) ch.mat.copy(ch.mat0).applyMatrix4(r.matrixWorld);
+    }
+    if (this.sel) this.majCadre();
+    this.majOmbres(); this.sauve();
+  }
+
+  // ---------- sauvegarde dans ce navigateur ----------
+  etat() {
+    const arr = v => v.toArray().map(n => Math.round(n * 1e4) / 1e4);
+    const o = { e: {}, a: [] };
+    for (const e of this.liste) {
+      const s = { p: arr(e.racine.position), q: arr(e.racine.quaternion), v: e.racine.visible };
+      if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
+    }
+    return o;
+  }
+  sauve() { try { localStorage.setItem(CLE, JSON.stringify(this.etat())); } catch (_) { /* stockage indisponible */ } }
+
+  // au démarrage : remet l'aménagement gardé
+  async restaure() {
+    let o = null; try { o = JSON.parse(localStorage.getItem(CLE) || 'null'); } catch (_) { o = null; }
+    if (!o) return;
+    const applique = (e, s) => { e.racine.position.fromArray(s.p); e.racine.quaternion.fromArray(s.q); e.racine.visible = s.v !== false; };
+    for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
+    for (const s of o.a || []) {
+      if (!TYPE[s.type]) continue;
+      if (s.v === false) continue;   // équipement ajouté puis retiré : rien à recharger
+      const e = await this.cree(s.type); if (e) applique(e, s);
+    }
+    this.fin(); this.majCatalogue();
+  }
+
+  // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
+  origine() {
+    for (const e of this.liste.filter(x => x.ajoute)) {
+      e.racine.removeFromParent(); e.solide?.makeEmpty();
+      this.liste.splice(this.liste.indexOf(e), 1);
+    }
+    for (const e of this.liste) { e.racine.position.copy(e.origine.p); e.racine.quaternion.copy(e.origine.q); e.racine.visible = true; }
+    this.choisit(null); this.fin(); this.majCatalogue();
+    this.toast('Chantier d\'origine remis.', 2200);
+  }
+}
