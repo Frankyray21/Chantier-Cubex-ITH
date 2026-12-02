@@ -67,6 +67,7 @@ function tube(pts, r, radial) {
 function remplaceGeo(mesh, gMonde) {
   mesh.updateWorldMatrix(true, false);
   gMonde.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  gMonde.computeBoundingSphere(); gMonde.computeBoundingBox();
   mesh.geometry.dispose(); mesh.geometry = gMonde;
 }
 
@@ -139,26 +140,62 @@ export async function raccordeBoyauxSol(ch) {
     ch.suitMat.updateWorldMatrix(true, false); ch.suitMat.attach(joints.bp.dernier);
   }
 
+  // Chaque ligne est regroupée (boyaux, joint, whip check, raccords des bouts) dans un groupe à l'identité dans son lot :
+  // l'aménagement (amenagement.js) la recalcule quand on déplace une machine et la cache quand on retire une machine.
+  ch.boyauxSol = [];
   for (const l of lignes) {
-    const j = joints[l.id], tr = new Trajet(l.pts), sj = l.ruptures[0];
-    // joint : centre et axe sur le trajet
-    const [m0, m1] = etendue(j.tiges, j.o0, j.a0), J = m1 - m0;
-    const cj = tr.point(sj), tj = tr.tangente(sj, 0.2);
-    for (const g of j.grp) deplace(g, j.o0, j.a0, cj, tj);
-    // raccords aux bouts ; le boyau part de la face côté boyau du raccord
-    const La = raccord(j, l.depart.raccord, l.depart.P, l.depart.t);
-    const Lb = raccord(j, l.arrivee.raccord, l.arrivee.P, l.arrivee.t);
-    const PA = new THREE.Vector3(...l.depart.P).addScaledVector(new THREE.Vector3(...l.depart.t), La);
-    const PB = new THREE.Vector3(...l.arrivee.P).addScaledVector(new THREE.Vector3(...l.arrivee.t), Lb);
-    const sA = 0.0, sB = tr.L;
-    // tronçon 1 : du raccord de départ au joint ; tronçon 2 : du joint au raccord d'arrivée (bouts glissés dans les tiges de 1 cm)
-    const p1 = tr.sous(sA, sj - J / 2 + 0.01); p1[0] = PA.clone().addScaledVector(new THREE.Vector3(...l.depart.t), -0.01);
-    const p2 = tr.sous(sj + J / 2 - 0.01, sB); p2[p2.length - 1] = PB.clone().addScaledVector(new THREE.Vector3(...l.arrivee.t), -0.01);
-    remplaceGeo(boyaux[l.troncons[0]], tube(p1, l.r, radial));
-    remplaceGeo(boyaux[l.troncons[1]], tube(p2, l.r, radial));
-    if (l.gaine && gaine) remplaceGeo(gaine, tube(tr.sous(l.gaine[0] + 0.02, l.gaine[1]), l.r + 0.006, radial));
+    const j = joints[l.id];
+    const [m0, m1] = etendue(j.tiges, j.o0, j.a0);
+    const La = raccord(j, l.depart.raccord, l.depart.P, l.depart.t), gA = j.dernier;
+    const Lb = raccord(j, l.arrivee.raccord, l.arrivee.P, l.arrivee.t), gB = j.dernier;
+    const grp = new THREE.Group(); grp.name = 'Boyau_' + l.id; j.lot.add(grp); grp.updateWorldMatrix(true, false);
+    const tubes = l.troncons.map(t => boyaux[t]);
+    const L = { l, j, J: m1 - m0, La, Lb, gA, gB, grp, tubes, gaine: l.gaine ? gaine : null, radial, o: j.o0.clone(), a: j.a0.clone(), tr0: new Trajet(l.pts) };
+    for (const o of [...j.grp, gA, gB, ...tubes, L.gaine]) if (o) grp.attach(o);
+    // pièces qui bougent : jamais fusionnées avec le décor fixe (fusionneDecor)
+    grp.traverse(o => { if (o.isMesh) o.userData.anime = true; });
+    L.WA0 = gA.matrixWorld.clone(); L.WB0 = gB.matrixWorld.clone();
+    poseLigne(L);
     if (l.piquage) piquage(eau, l.piquage);
+    ch.boyauxSol.push(L);
   }
+}
+
+const I4 = new THREE.Matrix4();
+const lisse = x => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
+// Pose (ou repose) une ligne de boyau. MA, MB : déplacement monde de la machine du départ et de celle de l'arrivée
+// depuis leur place d'origine (matrices d'enveloppe de l'aménagement ; identité = trajet drapé d'origine).
+// Le trajet d'origine est déformé : les bouts suivent rigidement leur machine sur 0,9 m, le reste glisse au sol
+// entre les deux déplacements (le boyau traîne derrière la machine).
+export function poseLigne(L, MA = I4, MB = I4) {
+  const { l, j, tr0 } = L;
+  const PA0 = new THREE.Vector3(...l.depart.P), PB0 = new THREE.Vector3(...l.arrivee.P);
+  const dA = PA0.clone().applyMatrix4(MA).sub(PA0), dB = PB0.clone().applyMatrix4(MB).sub(PB0);
+  const pts = tr0.p.map((p, i) => {
+    const s = tr0.s[i], u = s / tr0.L, q = p.clone().addScaledVector(dA, 1 - u).addScaledVector(dB, u);
+    const kA = lisse(1 - s / 0.9), kB = lisse(1 - (tr0.L - s) / 0.9);
+    if (kA > 0) q.lerp(p.clone().applyMatrix4(MA), kA);
+    if (kB > 0) q.lerp(p.clone().applyMatrix4(MB), kB);
+    q.y = Math.max(q.y, Math.min(p.y, l.r));
+    return q.toArray();
+  });
+  const tr = new Trajet(pts), k = tr.L / tr0.L, sj = l.ruptures[0] * k;
+  const PA = PA0.clone().applyMatrix4(MA), tA = new THREE.Vector3(...l.depart.t).transformDirection(MA);
+  const PB = PB0.clone().applyMatrix4(MB), tB = new THREE.Vector3(...l.arrivee.t).transformDirection(MB);
+  // joint (tiges, écrou, whip check) : du centre et de l'axe actuels vers le trajet
+  const cj = tr.point(sj), tj = tr.tangente(sj, 0.2);
+  for (const g of j.grp) deplace(g, L.o, L.a, cj, tj);
+  L.o.copy(cj); L.a.copy(tj);
+  // raccords des bouts : suivent leur machine
+  const pose = (g, W0, M) => { g.parent.updateWorldMatrix(true, false); const w = M.clone().multiply(W0); w.premultiply(g.parent.matrixWorld.clone().invert()).decompose(g.position, g.quaternion, g.scale); g.updateWorldMatrix(false, true); };
+  pose(L.gA, L.WA0, MA); pose(L.gB, L.WB0, MB);
+  // tronçon 1 : du raccord de départ au joint ; tronçon 2 : du joint au raccord d'arrivée (bouts glissés dans les tiges de 1 cm)
+  const FA = PA.clone().addScaledVector(tA, L.La), FB = PB.clone().addScaledVector(tB, L.Lb);
+  const p1 = tr.sous(0, sj - L.J / 2 + 0.01); p1[0] = FA.clone().addScaledVector(tA, -0.01);
+  const p2 = tr.sous(sj + L.J / 2 - 0.01, tr.L); p2[p2.length - 1] = FB.clone().addScaledVector(tB, -0.01);
+  remplaceGeo(L.tubes[0], tube(p1, l.r, L.radial));
+  remplaceGeo(L.tubes[1], tube(p2, l.r, L.radial));
+  if (L.gaine) remplaceGeo(L.gaine, tube(tr.sous(l.gaine[0] * k + 0.02, l.gaine[1] * k), l.r + 0.006, L.radial));
 }
 
 // Piquage du réseau d'eau de la mine : mamelon galvanisé sortant du mur, vanne à bille 1 po (poignée jaune).

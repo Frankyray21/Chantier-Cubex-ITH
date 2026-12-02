@@ -13,10 +13,17 @@
 // elles se recalculent à chaque image depuis la position monde du mât, donc elles suivent l'enveloppe.
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
+import { poseLigne } from './boyaux_sol.js';
+
+// lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
+const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
 
 const RAD = Math.PI / 180;
 const CLE = 'chantierCubex.amenagement.v1';
 const BORNES = { xmin: 0.1, xmax: 36.4, zmin: -2.62, zmax: 2.62 };   // entre les treillis (± 2,74 m), sol de la galerie
+
+// axe de fonctionnement du RodBot (voir axeRodbot plus bas)
+const AXE_RODBOT = { pivot: [-0.81, 0, 0], r0: 1.9, r1: 3.02, angle: 165, haut: 2.4 };
 
 // Catalogue : id, nom, catégorie, nombre maximum. fichier = GLB chargé à la demande ; copie = on peut en ajouter d'autres.
 // Seulement des équipements qui existent au chantier (photos, manuels) : rien d'inventé.
@@ -25,7 +32,7 @@ export const CATALOGUE = [
   { id: 'r55', nom: 'Compresseur R-55', cat: 'Compresseurs', max: 1, solide: true },
   { id: 'r110', nom: 'Compresseur double R-110', cat: 'Compresseurs', max: 1, solide: true, fichier: 'SM_Compresseur_R110.glb' },
   { id: 'surcompresseur', nom: 'Surcompresseur R-55 Booster', cat: 'Compresseurs', max: 1, solide: true },
-  { id: 'rodbot', nom: 'RodBot LP (manipulateur de tiges)', cat: 'Tiges', max: 1, solide: true, fichier: 'SM_RodBot_LP_v6.glb', creux: true },
+  { id: 'rodbot', nom: 'RodBot LP (manipulateur de tiges)', cat: 'Tiges', max: 1, solide: true, fichier: 'SM_RodBot_LP_v6.glb', creux: true, axe: AXE_RODBOT },
   { id: 'rack', nom: 'Rack à tiges (tiges 3 1/2 po)', cat: 'Tiges', max: 1 },
   { id: 'tiges_noires', nom: 'Tiges 5 1/2 po (6)', cat: 'Tiges', max: 1 },
   { id: 'chariot', nom: 'Chariot à marteau (marteau 6 po, driver sub)', cat: 'Outillage', max: 1 },
@@ -43,6 +50,44 @@ export const CATALOGUE = [
   { id: 'aide', nom: 'Aide-foreur', cat: 'Travailleurs', max: 1 },
 ];
 const TYPE = Object.fromEntries(CATALOGUE.map(t => [t.id, t]));
+
+// boîte d'un équipement sans ses tracés au sol (zone de travail du RodBot : elle déborde de la machine)
+const _b = new THREE.Box3();
+export function boite(o, b = new THREE.Box3()) {
+  b.makeEmpty(); o.updateWorldMatrix(true, true);
+  const v = o => { if (o.userData.horsBoite) return; if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(_b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } for (const c of o.children) v(c); };
+  v(o); return b;
+}
+
+// Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : axe vertical de pivotement de la tourelle,
+// axe du bras (bras au repos), zone balayée par le bras : pivot ± 165°, portée 1,9 m télescope rentré, 119 po (3,02 m) sorti.
+// pivot = position de l'axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
+function axeRodbot(A) {
+  const g = new THREE.Group(); g.name = 'RodBot_Axe_Fonctionnement'; g.userData.horsBoite = true;
+  const y = 0.03, th0 = -A.angle * RAD, th = 2 * A.angle * RAD;
+  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
+  const sol = (geo, m, h = y) => { const x = new THREE.Mesh(geo, m); x.rotation.x = -Math.PI / 2; x.position.y = h; x.renderOrder = 2; g.add(x); return x; };
+  sol(new THREE.RingGeometry(0.3, A.r1, 96, 1, th0, th), mat(0xe98a2c, 0.16));                 // portée télescope sorti
+  sol(new THREE.RingGeometry(0.3, A.r0, 96, 1, th0, th), mat(0xe98a2c, 0.16), y + 0.002);      // portée télescope rentré (plus foncé)
+  const jaune = mat(0xf2c230, 0.95);
+  sol(new THREE.RingGeometry(A.r1 - 0.05, A.r1, 96, 1, th0, th), jaune, y + 0.004);            // bord de la zone
+  sol(new THREE.RingGeometry(A.r0 - 0.025, A.r0, 96, 1, th0, th), mat(0xf2c230, 0.6), y + 0.004);
+  for (const a of [th0, th0 + th]) {                                                            // bords des butées ± 165°
+    const b = sol(new THREE.PlaneGeometry(A.r1 - 0.3, 0.05), jaune, y + 0.004);
+    b.rotation.z = a; b.position.x = Math.cos(a) * (A.r1 + 0.3) / 2; b.position.z = -Math.sin(a) * (A.r1 + 0.3) / 2;
+  }
+  // axe du bras : bande et flèche vers l'avant (+x)
+  const ax = sol(new THREE.PlaneGeometry(A.r1 - 0.35, 0.07), mat(0xffffff, 0.9), y + 0.006); ax.position.x = (A.r1 - 0.35) / 2;
+  const fl = new THREE.Shape([new THREE.Vector2(0, 0.16), new THREE.Vector2(0.3, 0), new THREE.Vector2(0, -0.16)]);
+  const f = sol(new THREE.ShapeGeometry(fl), mat(0xffffff, 0.9), y + 0.006); f.position.x = A.r1 - 0.38;
+  // axe vertical de pivotement de la tourelle
+  const pv = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, A.haut, 8), new THREE.MeshBasicMaterial({ color: 0xf2c230 }));
+  pv.position.y = A.haut / 2; g.add(pv);
+  sol(new THREE.RingGeometry(0.22, 0.3, 32), jaune, y + 0.004);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.raycast = () => {}; } });
+  g.position.set(A.pivot[0], 0, A.pivot[2]);
+  return g;
+}
 
 // ---------- préparation dans Chantier.construit(), avant la fusion du décor et memorise() ----------
 export function prepareEquipements(ch) {
@@ -222,7 +267,7 @@ export class Amenagement {
   }
   majCadre() {
     if (!this.sel) return;
-    this.cadre.box.setFromObject(this.sel.racine).expandByScalar(0.03); this.cadre.visible = true;
+    boite(this.sel.racine, this.cadre.box).expandByScalar(0.03); this.cadre.visible = true;
   }
 
   // ---------- choisir ----------
@@ -249,7 +294,7 @@ export class Amenagement {
     // plan horizontal à la hauteur du point touché : l'objet reste sous le doigt
     this.sol.constant = -Math.min(v.point.y, 1.2);
     const p = this.pointSol(x, y); if (!p) return false;
-    const boite = new THREE.Box3().setFromObject(v.e.racine);
+    const boite = boite(v.e.racine);
     this.prise = { e: v.e, dernier: p, boite, depart: v.e.racine.position.clone(), bouge: false, t: 0 };
     return true;
   }
@@ -263,6 +308,7 @@ export class Amenagement {
     const c = this.borne(P.boite); r.position.add(c); P.boite.translate(c);
     P.bouge = true;
     this.cadre.box.copy(P.boite).expandByScalar(0.03);
+    this.majBoyaux(P.e);   // les boyaux suivent la machine en temps réel
     const t = performance.now(); if (t - P.t > 250) { P.t = t; this.majOmbres(); }
   }
   lache() {
@@ -278,11 +324,11 @@ export class Amenagement {
     return c;
   }
   // remet l'équipement entre les parois après un changement
-  recale(e) { const b = new THREE.Box3().setFromObject(e.racine), c = this.borne(b); e.racine.position.add(c); }
+  recale(e) { const b = boite(e.racine), c = this.borne(b); e.racine.position.add(c); }
 
   tourne(deg) {
     const e = this.sel; if (!e) return;
-    const r = e.racine, b = new THREE.Box3().setFromObject(r), c = b.getCenter(new THREE.Vector3()); c.y = r.position.y;
+    const r = e.racine, b = boite(r), c = b.getCenter(new THREE.Vector3()); c.y = r.position.y;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RAD);
     r.position.sub(c).applyQuaternion(q).add(c); r.quaternion.premultiply(q);
     r.updateMatrixWorld(true); this.recale(e); this.fin(e);
@@ -291,11 +337,11 @@ export class Amenagement {
   // pose l'équipement au sol, devant le visiteur, à la première place libre (sans chevaucher un autre équipement)
   poseDevant(e) {
     const r = e.racine; r.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(r), c = b.getCenter(new THREE.Vector3()), t = b.getSize(new THREE.Vector3());
+    const b = boite(r), c = b.getCenter(new THREE.Vector3()), t = b.getSize(new THREE.Vector3());
     const av = new THREE.Vector3(); this.cam.getWorldDirection(av); av.y = 0;
     if (av.lengthSq() < 1e-6) av.set(-1, 0, 0); av.normalize();
     const cote = new THREE.Vector3(-av.z, 0, av.x);
-    const autres = this.liste.filter(x => x !== e && x.racine.visible && x.racine.parent).map(x => new THREE.Box3().setFromObject(x.racine));
+    const autres = this.liste.filter(x => x !== e && x.racine.visible && x.racine.parent).map(x => boite(x.racine));
     const moi = new THREE.Vector3(this.cam.position.x, 0.5, this.cam.position.z);
     const d0 = Math.max(t.x, t.z) / 2 + 1.2;
     let choix = null;
@@ -349,6 +395,8 @@ export class Amenagement {
           m.position.set(-c.x, -b.min.y, -c.z);
           // le plus long côté le long de la galerie (x), comme les autres machines
           const dim = b.getSize(new THREE.Vector3()), p = new THREE.Group(), q = new THREE.Group(); q.add(m); p.add(q);
+          // tracé au sol de l'axe de fonctionnement, dans le repère du modèle (il suit la machine)
+          if (t.axe) { const a = axeRodbot(t.axe); a.position.add(m.position).setY(0); q.add(a); }
           if (dim.z > dim.x) q.rotation.y = Math.PI / 2;
           return p;
         }).catch(err => { console.error(err); this.modeles.delete(t.fichier); return null; }));
@@ -366,7 +414,7 @@ export class Amenagement {
     ch.scene.add(g);
     const n = this.liste.filter(x => x.type === type).length;
     const e = { id: `${type}#${n}`, type, racine: g, corps: g, ajoute: true, origine: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
-    if (t.solide) e.solide = ch.solide(g, 0.05);
+    if (t.solide) { e.solide = boite(g).expandByScalar(0.05); ch.solides.push(e.solide); }
     this.liste.push(e);
     this.majOmbres();
     return e;
@@ -387,13 +435,31 @@ export class Amenagement {
     const ch = this.ch;
     for (const x of e ? [e] : this.liste) {
       const r = x.racine; r.updateMatrixWorld(true);
-      if (x.solide) { if (r.visible) x.solide.setFromObject(x.corps).expandByScalar(0.05); else x.solide.makeEmpty(); }
+      if (x.solide) { if (r.visible) boite(x.corps, x.solide).expandByScalar(0.05); else x.solide.makeEmpty(); }
       // travailleur : sa nouvelle place devient celle que les modes du jeu remettent (restaure)
       const ei = ch.etatInitial.get(r); if (ei) { ei.p.copy(r.position); ei.q.copy(r.quaternion); ei.v = r.visible; }
       if (x.type === 'cubex' && ch.mat0) ch.mat.copy(ch.mat0).applyMatrix4(r.matrixWorld);
     }
+    this.majBoyaux(e);
     if (this.sel) this.majCadre();
     this.majOmbres(); this.sauve();
+  }
+
+  // Boyaux au sol branchés sur les machines déplacées (e = équipement changé ; sans e : toutes les lignes).
+  // Machine retirée : la ligne est débranchée et rangée avec elle (cachée). Le joint et les raccords gardent leur nouvelle
+  // place comme pose de départ des modes du jeu (restaure).
+  majBoyaux(e) {
+    const ch = this.ch; if (!ch.boyauxSol) return;
+    const orig = id => this.liste.find(x => x.id === id);
+    for (const L of ch.boyauxSol) {
+      const ids = LIGNES[L.l.id]; if (!ids) continue;
+      if (e && !ids.includes(e.id)) continue;
+      const m = ids.map(id => { const x = id && orig(id); if (!x) return { M: new THREE.Matrix4(), v: true }; x.racine.updateMatrixWorld(true); return { M: x.racine.matrixWorld, v: x.racine.visible }; });
+      L.grp.visible = m[0].v && m[1].v;
+      if (!L.grp.visible) continue;
+      poseLigne(L, m[0].M, m[1].M);
+      L.grp.traverse(o => { const ei = ch.etatInitial.get(o); if (ei) { ei.p.copy(o.position); ei.q.copy(o.quaternion); } });
+    }
   }
 
   // ---------- sauvegarde dans ce navigateur ----------

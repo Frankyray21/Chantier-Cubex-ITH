@@ -10,4 +10,4 @@ Menu « Aménager la place de travail » ou bouton « Équipements » en visite 
 Bouton « Supprimer de la scène » au-dessus de l'équipement choisi (v29). Une seule foreuse par scène. Un équipement retiré est rangé, pas détruit. L'aménagement est gardé dans le navigateur
 (« Remettre le chantier d'origine » l'efface). RodBot LP v6 et R-110 : modeles/SM_RodBot_LP_v6.glb (allégé, 144 k triangles)
 et modeles/SM_Compresseur_R110.glb, chargés seulement quand on les ajoute.
-Limite : les boyaux au sol ne suivent pas une machine déplacée.
+Boyaux au sol (v30) : ils suivent en temps réel une machine déplacée (bouts rigides sur 0,9 m, le reste glisse au sol) et sont débranchés (cachés) avec une machine retirée. RodBot (v30) : axe de pivotement, axe du bras et zone balayée ± 165°, portée 1,9 m (rentré) à 3,02 m (sorti) tracés au sol.
