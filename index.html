@@ -125,6 +125,9 @@
   .am-ajout { padding: 6px 12px; font-size: 13.5px; } .am-ajout:disabled { opacity: .4; cursor: default; }
   .am-pied { display: flex; gap: 8px; justify-content: space-between; } .am-pied button { padding: 8px 12px; font-size: 13.5px; }
   body.amenager #commande-cubex { display: none; }
+  /* bouton posé dans la scène, au-dessus de l'équipement choisi (suit l'équipement à l'écran) */
+  #am-flottant { position: fixed; left: 0; top: 0; z-index: 12; padding: 8px 14px; font-size: 14px; white-space: nowrap; background: #b0301f; color: #fff; border: 2px solid #000; box-shadow: 0 4px 14px #000a; will-change: transform; }
+  #am-flottant:hover { background: #d03a26; }
   @media (max-width: 700px) {
     #amenager { top: auto; left: 8px; right: 8px; width: auto; bottom: 30px; height: 46dvh; }
     body.amenager #manette { bottom: calc(46dvh + 40px); }
@@ -139,13 +142,13 @@
 <body>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 28 · 2026-12-02</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 29 · 2026-12-02</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v28</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v29</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -166,6 +169,7 @@
   <button class="sec btn-accueil">Menu</button>
 </div>
 <div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-accueil">Menu</button></div>
+<button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
 <div id="amenager" class="panneau" hidden>
   <div class="am-tete"><b>Aménager la place de travail</b><button id="am-fermer">Terminer</button></div>
   <div id="am-sel" hidden>

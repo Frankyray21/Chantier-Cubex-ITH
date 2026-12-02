@@ -200,6 +200,7 @@ function vise(x, y) {
     majCommande(dt);
     if (renderer.shadowMap.needsUpdate) ch.reveleTout();
     renderer.render(ch.scene, camera);
+    am.majFlottant();
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;

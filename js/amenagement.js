@@ -163,6 +163,7 @@ export class Amenagement {
     $('#am-droite').onclick = () => this.tourne(-15);
     $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); } };
     $('#am-retirer').onclick = () => this.retire(this.sel);
+    this.flottant = $('#am-flottant'); this.flottant.onclick = () => this.retire(this.sel);
     $('#am-desel').onclick = () => this.choisit(null);
     $('#am-origine').onclick = () => this.origine();
     addEventListener('keydown', e => {
@@ -175,7 +176,7 @@ export class Amenagement {
   }
 
   ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); }
-  ferme() { this.actif = false; this.panneau.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; }
+  ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; }
 
   majCatalogue() {
     const z = this.zoneCat; z.replaceChildren();
@@ -204,6 +205,20 @@ export class Amenagement {
     if (!e) { this.cadre.visible = false; return; }
     z.querySelector('b').textContent = TYPE[e.type].nom;
     this.majCadre();
+  }
+  // bouton « Supprimer de la scène » à côté de l'équipement : au-dessus du centre du haut de sa boîte, à chaque image
+  majFlottant() {
+    const f = this.flottant, b = this.cadre.box;
+    if (!this.actif || !this.sel || !this.cadre.visible || b.isEmpty()) { f.hidden = true; return; }
+    const p = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2).project(this.cam);
+    if (p.z > 1 || p.z < -1) { f.hidden = true; return; }
+    f.hidden = false;
+    const w = f.offsetWidth, h = f.offsetHeight, mx = this.panneau.getBoundingClientRect();
+    let x = (p.x + 1) / 2 * innerWidth - w / 2, y = (1 - p.y) / 2 * innerHeight - h - 10;
+    // reste à l'écran et hors du panneau
+    const xmax = (innerWidth > 700 ? mx.left : innerWidth) - w - 8, ymax = (innerWidth > 700 ? innerHeight : mx.top) - h - 8;
+    x = Math.max(8, Math.min(xmax, x)); y = Math.max(56, Math.min(ymax, y));
+    f.style.transform = `translate(${x}px, ${y}px)`;
   }
   majCadre() {
     if (!this.sel) return;
