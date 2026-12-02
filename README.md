@@ -3,13 +3,13 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
-## Démarrage fluide (v31)
+## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés
 en parallèle (compileAsync), textures envoyées à la carte graphique, une passe qui prépare toutes les géométries et
 les ombres, puis quelques images au point de départ jusqu'à un rendu régulier. On entre dans la scène seulement
 quand elle est fluide. Aucune qualité réduite ; les états de visibilité sont remis à l'identique. Mesure dans la
-console : window.__cubex.preparation.
+console : window.__cubex.preparation. v32 : la préparation continue aussi dans un onglet caché.
 
 ## Aménager la place de travail (v28)
 

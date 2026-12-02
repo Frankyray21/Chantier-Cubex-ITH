@@ -48,7 +48,8 @@ function vise(x, y) {
 async function prepareAffichage() {
   const txt = $('#charge-txt'), barre = $('#barre i'), S = ch.scene, t0 = performance.now();
   const etape = (t, p) => { txt.textContent = 'Préparation de l’affichage… ' + t; barre.style.width = Math.round(100 * p) + '%'; };
-  const image = () => new Promise(r => requestAnimationFrame(() => r()));
+  // attend l'image suivante ; si l'onglet est caché (requestAnimationFrame suspendu), le chargement continue quand même
+  const image = () => new Promise(r => { let fait = false; const ok = () => { if (!fait) { fait = true; r(); } }; requestAnimationFrame(ok); setTimeout(ok, 100); });
   ctl.maj(0); ch.reveleTout();
   // 1) shaders : compilés en parallèle par le pilote (KHR_parallel_shader_compile), la page reste vivante
   etape('shaders', 0); await image();
