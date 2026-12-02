@@ -40,6 +40,47 @@ function vise(x, y) {
   return o ? { id: o.userData.acteur, point: h.point } : null;
 }
 
+// ---------- préparation de l'affichage (v31) ----------
+// Sans elle, la première image compilait tous les shaders, envoyait les textures et calculait les ombres d'un coup
+// (≈ 14 s figées sur un portable Iris Xe) et les premières secondes dans la scène restaient saccadées.
+// Tout se fait maintenant derrière l'écran de chargement : on n'entre dans la scène que lorsqu'elle est fluide.
+// Rien n'est modifié dans la scène : les états de visibilité sont remis exactement après la passe de préchauffage.
+async function prepareAffichage() {
+  const txt = $('#charge-txt'), barre = $('#barre i'), S = ch.scene, t0 = performance.now();
+  const etape = (t, p) => { txt.textContent = 'Préparation de l’affichage… ' + t; barre.style.width = Math.round(100 * p) + '%'; };
+  const image = () => new Promise(r => requestAnimationFrame(() => r()));
+  ctl.maj(0); ch.reveleTout();
+  // 1) shaders : compilés en parallèle par le pilote (KHR_parallel_shader_compile), la page reste vivante
+  etape('shaders', 0); await image();
+  await renderer.compileAsync(S, camera).catch(e => console.warn('compileAsync :', e));
+  // 2) textures envoyées à la carte graphique par petits lots
+  const textures = new Set();
+  S.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k in m) { const v = m[k]; if (v?.isTexture && v.image && !v.isRenderTargetTexture) textures.add(v); } });
+  let i = 0;
+  for (const t of textures) { renderer.initTexture(t); if (++i % 12 === 0) { etape(`textures ${i} / ${textures.size}`, 0.2 + 0.4 * i / textures.size); await image(); } }
+  // 3) une passe sans tri ni masque : toutes les géométries (pièces cachées, niveaux de détail proches) et toutes les variantes
+  //    de shaders (ombres comprises) sont prêtes avant qu'elles servent. L'écran de chargement couvre le canevas.
+  etape('géométries et ombres', 0.65); await image();
+  const remis = [];
+  S.traverse(o => { if (o === S || o.isLight || o.isCamera) return; remis.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  try { renderer.shadowMap.needsUpdate = true; renderer.render(S, camera); }
+  finally { for (const [o, v, f] of remis) { o.visible = v; o.frustumCulled = f; } }
+  // 4) images réelles au point de départ jusqu'à ce que le rendu soit régulier (au plus 8 s)
+  majOmbres();
+  const durees = []; let prec = performance.now(); const t4 = prec;
+  for (let n = 0; n < 240; n++) {
+    ch.reveleTout(); renderer.render(S, camera); await image();
+    const t = performance.now(); durees.push(t - prec); prec = t;
+    etape('stabilisation', Math.min(0.98, 0.7 + n / 60 * 0.28));
+    const der = durees.slice(-6);
+    if (n >= 6 && Math.max(...der) < Math.max(40, 1.5 * Math.min(...durees))) break;
+    if (t - t4 > 8000) break;
+  }
+  majOmbres();
+  barre.style.width = '100%';
+  window.__cubex.preparation = { s: +((performance.now() - t0) / 1000).toFixed(1), textures: textures.size, programmes: renderer.info.programs.length };
+}
+
 (async () => {
   const [dangers, etapes] = await Promise.all(['donnees/dangers_ith004.json', 'donnees/etapes_mise_en_place.json'].map(u => fetch(u).then(r => r.json())));
   await ch.construit();
@@ -51,6 +92,7 @@ function vise(x, y) {
   await am.restaure().catch(e => console.warn('aménagement non remis :', e));
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
+  await prepareAffichage();
   $('#chargement').hidden = true; $('#accueil').hidden = false;
 
   // ---------- bandeau d'invite (style « Bandeau ») près de l'objet visé ----------
