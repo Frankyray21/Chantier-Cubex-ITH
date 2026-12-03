@@ -59,31 +59,43 @@ export function boite(o, b = new THREE.Box3()) {
   v(o); return b;
 }
 
-// Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : axe vertical de pivotement de la tourelle,
-// axe du bras (bras au repos), zone balayée par le bras : pivot ± 165°, portée 1,9 m télescope rentré, 119 po (3,02 m) sorti.
-// pivot = position de l'axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
+// Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : pivot ± 165°, portée 1,9 m télescope rentré,
+// 119 po (3,02 m) sorti. pivot = axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
+// Tracé au sol sans texte, couleurs de sécurité : rouge = toujours atteint par le bras (télescope rentré),
+// orange = atteint télescope sorti, bord rayé rouge et blanc = limite de la zone. Rien n'est coloré là où le bras ne va pas
+// (les 30° derrière la tourelle, hors des butées). Axe du bras au repos : tirets blancs ; axe de pivot : cercle jaune et noir.
 function axeRodbot(A) {
   const g = new THREE.Group(); g.name = 'RodBot_Axe_Fonctionnement'; g.userData.horsBoite = true;
-  const y = 0.03, th0 = -A.angle * RAD, th = 2 * A.angle * RAD;
-  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
+  const y = 0.03, th0 = -A.angle * RAD, th = 2 * A.angle * RAD, r00 = 0.32;
+  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
   const sol = (geo, m, h = y) => { const x = new THREE.Mesh(geo, m); x.rotation.x = -Math.PI / 2; x.position.y = h; x.renderOrder = 2; g.add(x); return x; };
-  sol(new THREE.RingGeometry(0.3, A.r1, 96, 1, th0, th), mat(0xe98a2c, 0.16));                 // portée télescope sorti
-  sol(new THREE.RingGeometry(0.3, A.r0, 96, 1, th0, th), mat(0xe98a2c, 0.16), y + 0.002);      // portée télescope rentré (plus foncé)
-  const jaune = mat(0xf2c230, 0.95);
-  sol(new THREE.RingGeometry(A.r1 - 0.05, A.r1, 96, 1, th0, th), jaune, y + 0.004);            // bord de la zone
-  sol(new THREE.RingGeometry(A.r0 - 0.025, A.r0, 96, 1, th0, th), mat(0xf2c230, 0.6), y + 0.004);
-  for (const a of [th0, th0 + th]) {                                                            // bords des butées ± 165°
-    const b = sol(new THREE.PlaneGeometry(A.r1 - 0.3, 0.05), jaune, y + 0.004);
-    b.rotation.z = a; b.position.x = Math.cos(a) * (A.r1 + 0.3) / 2; b.position.z = -Math.sin(a) * (A.r1 + 0.3) / 2;
+  // zones (anneaux qui ne se chevauchent pas)
+  sol(new THREE.RingGeometry(r00, A.r0, 96, 1, th0, th), mat(0xd42a1c, 0.34));
+  sol(new THREE.RingGeometry(A.r0, A.r1, 96, 1, th0, th), mat(0xff8a00, 0.34));
+  // limite rayée rouge et blanc : arc extérieur et deux bords des butées
+  const rouge = [], blanc = [], pas = 0.22, e = 0.07;
+  const n = Math.max(2, Math.round(A.r1 * th / pas));
+  for (let i = 0; i < n; i++) (i % 2 ? blanc : rouge).push(new THREE.RingGeometry(A.r1 - e, A.r1, 4, 1, th0 + th * i / n, th / n));
+  for (const a of [th0, th0 + th]) {
+    const m = Math.max(2, Math.round((A.r1 - r00) / pas));
+    for (let i = 0; i < m; i++) {
+      const l = (A.r1 - r00) / m, r = r00 + l * (i + 0.5), q = new THREE.PlaneGeometry(l, e);
+      q.rotateZ(a); q.translate(Math.cos(a) * r, Math.sin(a) * r, 0);
+      (i % 2 ? blanc : rouge).push(q);
+    }
   }
-  // axe du bras : bande et flèche vers l'avant (+x)
-  const ax = sol(new THREE.PlaneGeometry(A.r1 - 0.35, 0.07), mat(0xffffff, 0.9), y + 0.006); ax.position.x = (A.r1 - 0.35) / 2;
-  const fl = new THREE.Shape([new THREE.Vector2(0, 0.16), new THREE.Vector2(0.3, 0), new THREE.Vector2(0, -0.16)]);
-  const f = sol(new THREE.ShapeGeometry(fl), mat(0xffffff, 0.9), y + 0.006); f.position.x = A.r1 - 0.38;
-  // axe vertical de pivotement de la tourelle
+  const plat = l => mergeGeometries(l.map(x => x.index ? x.toNonIndexed() : x));
+  sol(plat(rouge), mat(0xd42a1c, 1), y + 0.004); sol(plat(blanc), mat(0xf4f4f0, 1), y + 0.004);
+  // axe du bras au repos : tirets blancs
+  const tir = [];
+  for (let x = r00 + 0.05; x < A.r1 - 0.12; x += 0.25) { const q = new THREE.PlaneGeometry(0.14, 0.035); q.translate(x + 0.07, 0, 0); tir.push(q); }
+  sol(plat(tir), mat(0xffffff, 0.9), y + 0.006);
+  // axe de pivotement : cercle jaune et noir au sol, tige jaune verticale
+  const jn = [[], []];
+  for (let i = 0; i < 8; i++) jn[i % 2].push(new THREE.RingGeometry(0.2, r00, 6, 1, i * Math.PI / 4, Math.PI / 4));
+  sol(plat(jn[0]), mat(0xf2c230, 1), y + 0.004); sol(plat(jn[1]), mat(0x111111, 1), y + 0.004);
   const pv = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, A.haut, 8), new THREE.MeshBasicMaterial({ color: 0xf2c230 }));
   pv.position.y = A.haut / 2; g.add(pv);
-  sol(new THREE.RingGeometry(0.22, 0.3, 32), jaune, y + 0.004);
   g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.raycast = () => {}; } });
   g.position.set(A.pivot[0], 0, A.pivot[2]);
   return g;
