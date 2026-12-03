@@ -26,6 +26,8 @@ les éclats 3D se posent exactement sur le maillage du sol (hauteur relevée en 
 
 v41 : poussière de forage grise pâle déposée sur les bosses sèches, creux plus humides et plus foncés (selon le relief).
 
+v42 : gros blocs de 10 à 25 cm dans le cordon de déblais au pied des parois.
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés

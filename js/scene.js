@@ -590,6 +590,19 @@ export class Chantier {
       im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = !this.mobile; im.receiveShadow = true; im.frustumCulled = false; groupe.add(im);
     }
+    // (v42) gros blocs de 10 à 25 cm tombés au pied des parois (écaillage) ou échappés du godet, dans le cordon de déblais
+    const gros = new THREE.InstancedMesh(formes[1], mat, this.mobile ? 40 : 110); let kg = 0;
+    for (let essai = 0; essai < 3000 && kg < gros.count; essai++) {
+      const x = Z.x + 0.8 + rnd() * (Z.z - Z.x - 1.6), z = (rnd() < 0.5 ? -1 : 1) * (1.75 + rnd() * 0.6);
+      const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas), h = data[j * nx + i] / 255 * H_ETENDUE + H_MIN;
+      if (Math.abs(h - this.reliefBrut[j * nx + i]) > 0.01) continue;
+      const t = 0.1 + Math.pow(rnd(), 2) * 0.15;
+      e.set((rnd() - 0.5) * 0.8, rnd() * 6.28, (rnd() - 0.5) * 0.8); q.setFromEuler(e);
+      po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.2, z); sc.set(t, t * (0.8 + rnd() * 0.5), t);
+      gros.setMatrixAt(kg, m4.compose(po, q, sc)); const v = 0.012 + rnd() * 0.03; gros.setColorAt(kg, c.setRGB(v, v, v * 1.03)); kg++;
+    }
+    gros.count = kg; gros.instanceMatrix.needsUpdate = true; if (gros.instanceColor) gros.instanceColor.needsUpdate = true;
+    gros.castShadow = true; gros.receiveShadow = true; gros.frustumCulled = false; groupe.add(gros);
     this.scene.add(groupe); this.eclats3D = groupe;
   }
 
