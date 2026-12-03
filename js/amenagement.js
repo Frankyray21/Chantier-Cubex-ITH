@@ -34,12 +34,10 @@ export const CATALOGUE = [
   { id: 'surcompresseur', nom: 'Surcompresseur R-55 Booster', cat: 'Compresseurs', max: 1, solide: true },
   { id: 'rodbot', nom: 'RodBot LP (manipulateur de tiges)', cat: 'Tiges', max: 1, solide: true, fichier: 'SM_RodBot_LP_v6.glb', creux: true, axe: AXE_RODBOT },
   { id: 'rack', nom: 'Rack à tiges (tiges 3 1/2 po)', cat: 'Tiges', max: 1 },
-  { id: 'tiges_noires', nom: 'Tiges 5 1/2 po (6)', cat: 'Tiges', max: 1 },
   { id: 'chariot', nom: 'Chariot à marteau (marteau 6 po, driver sub)', cat: 'Outillage', max: 1 },
   { id: 'bit6', nom: 'Bit 6 po', cat: 'Outillage', max: 1 },
   { id: 'bit10', nom: 'Bit 10 po', cat: 'Outillage', max: 1 },
   { id: 'cassebit', nom: 'Casse-bit 6 po', cat: 'Outillage', max: 1 },
-  { id: 'marteau4', nom: 'Marteau 4 po', cat: 'Outillage', max: 1 },
   { id: 'chevalet', nom: 'Chevalet, boîte à clés et chiffon', cat: 'Outillage', max: 1 },
   { id: 'chaudiere', nom: 'Chaudière à graisse', cat: 'Produits', max: 3, copie: true },
   { id: 'bidon', nom: 'Bidon d\'huile 20 L', cat: 'Produits', max: 4, copie: true },
@@ -123,12 +121,10 @@ export function prepareEquipements(ch) {
   enveloppe('r55', [ch.acteurs.r55?.objet]);
   enveloppe('surcompresseur', [ch.acteurs.surcompresseur?.objet]);
   enveloppe('rack', [ch.rackTiges]);
-  enveloppe('tiges_noires', parFichier('SM_Tige_5_1_2po_5pi_Noire.glb'));
   enveloppe('chariot', [ch.chariot, ch.chaine, ch.marteau, ch.driverSub]);
   enveloppe('bit6', [ch.bit6]);
   enveloppe('bit10', parFichier('SM_Bit_10po.glb'));
   enveloppe('cassebit', parFichier('SM_CasseBit_6po.glb'));
-  enveloppe('marteau4', parFichier('SM_Marteau_4po.glb'));
   enveloppe('chevalet', [...parFichier('SM_Chevalet_Bois.glb'), ...parFichier('SM_Boite_Cles.glb'), ...parFichier('SM_Chiffon.glb')]);
   enveloppe('chaudiere', parFichier('SM_Chaudiere_Graisse.glb'));
   // le bidon visible près du R-55 (l'autre, caché, sert à l'erreur D01 : il reste un acteur à part)

@@ -30,3 +30,12 @@ remorque R-55 : le patin ouvert (pieces-3d v1, fait sans plans) est remplacé pa
   posé en X 1660, Y -171). Page pieces-3d archivée : https://frankyray21.github.io/pieces-3d/surcompresseur/archive-v1/
 - Nouveau : `modeles/surcompresseur_r55_booster.glb` (pieces-3d v2, X 1660, Y -146), bout arrière vers la foreuse ;
   boyaux au sol retracés vers ses raccords (`outils/routes_boyaux_sol.py`).
+
+## Tiges 5 1/2 po accotées au mur et marteau 4 po au sol (retirés en version 34, 2026-12-03)
+
+François : « il ne doit jamais y avoir de tige accotée au mur, et retire celles au sol ».
+
+- Les 6 tiges 5 1/2 po noires (`modeles/SM_Tige_5_1_2po_5pi_Noire.glb`, X 1385 à 1463, Y 228, appuyées
+  à la paroi, roulis -8°) ne sont plus posées ; retirées aussi du catalogue d'aménagement.
+- Le marteau 4 po couché au sol (`modeles/SM_Marteau_4po.glb`, X 1250, Y 205) n'est plus posé ; retiré du catalogue.
+- Les GLB restent dans `modeles/`. Les seules tiges de la scène sont dans le rack autoportant (js/rack.js) et dans le mât.

@@ -450,7 +450,7 @@ export class Chantier {
       g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.55, 0.44)); });   // jaune délavé, terni par la boue grise
       const r = construitRack(g.scene, { nb: 12, libres: 4, inclinaison: 17 }); r.position.copy(U(952, 266, 0)); this.scene.add(r); this.rackTiges = r;
     }));
-    for (let i = 0; i < 6; i++) taches.push(this.pose('SM_Tige_5_1_2po_5pi_Noire.glb', 1385 + i * 15.6, 228, 0, 0, { roulis: -8 }));
+    // (v34) les 6 tiges 5 1/2 po appuyées à la paroi sont retirées : jamais de tige accotée au mur (archive/LISEZMOI.md)
     taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
     taches.push(this.pose('SM_Chariot_Chaine.glb', 1150, 105, 0, 90).then(o => this.chaine = o));
     taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 13.5, 90).then(o => this.marteau = o));
@@ -458,7 +458,7 @@ export class Chantier {
     taches.push(this.pose('SM_Bit_6po.glb', 1060, 160, 0).then(o => this.bit6 = o));
     taches.push(this.pose('SM_Bit_10po.glb', 1030, 175, 0));
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
-    taches.push(this.pose('SM_Marteau_4po.glb', 1250, 205, 8, 0, { roulis: 90 }));
+    // (v34) le marteau 4 po couché au sol est retiré (archive/LISEZMOI.md)
     await Promise.all(taches);
     this.galerieGeneree();
     await this.boyauxSimules();
