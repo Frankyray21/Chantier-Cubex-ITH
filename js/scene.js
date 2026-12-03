@@ -751,6 +751,8 @@ export class Chantier {
 
   organiseTrainForage() {
     this.acteur('chariot', this.chariot, 'Chariot à marteau');
+    // roues et essieu du chariot : gardés à part de la fusion, ils tournent quand on roule le chariot (chariot.js)
+    for (const n of ['Chariot_Roue_G_pneu', 'Chariot_Cadre_acier-chariot']) this.chariot.getObjectByName(n)?.traverse(o => { if (o.isMesh) o.userData.anime = true; });
     this.acteur('chaine', this.chaine, 'Chaîne du chariot');
     this.acteur('marteau6', this.marteau, 'Marteau 6 po');
     this.acteur('driver_sub', this.driverSub, 'Driver sub 6 po');

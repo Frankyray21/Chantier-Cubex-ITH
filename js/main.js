@@ -4,6 +4,7 @@ import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
 import { Amenagement } from './amenagement.js';
+import { ChariotMarteau } from './chariot.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -91,6 +92,8 @@ async function prepareAffichage() {
   // aménagement de la place de travail (catalogue d'équipements) ; l'aménagement gardé dans ce navigateur est remis
   const am = new Amenagement(ch, ctl, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.am = am;
   await am.restaure().catch(e => console.warn('aménagement non remis :', e));
+  // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)
+  const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
   await prepareAffichage();
@@ -101,7 +104,8 @@ async function prepareAffichage() {
   const bandeau = $('#bandeau');
   const montre = (id, point) => {
     if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager')) { bandeau.hidden = true; survol = null; return; }
-    const invite = jeu.mode === 'amenager' ? 'Glissez pour déplacer'
+    const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
+      : jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(id) ? 'Touchez pour déplacer le chariot'
       : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
       : id === 'cubex' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
     if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
@@ -117,6 +121,7 @@ async function prepareAffichage() {
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
     else if (jeu.mode === 'visite' && v.id === 'cubex') (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)();   // directement sur la foreuse
+    else if (jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(v.id)) chariot.ouvre();   // directement sur le chariot
   };
 
   // ---------- manœuvres de la Cubex (commande du foreur) ----------
@@ -244,6 +249,7 @@ async function prepareAffichage() {
     if (renderer.shadowMap.needsUpdate) ch.reveleTout();
     renderer.render(ch.scene, camera);
     am.majFlottant();
+    chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;

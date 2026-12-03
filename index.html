@@ -128,6 +128,23 @@
   /* bouton posé dans la scène, au-dessus de l'équipement choisi (suit l'équipement à l'écran) */
   #am-flottant { position: fixed; left: 0; top: 0; z-index: 12; padding: 8px 14px; font-size: 14px; white-space: nowrap; background: #b0301f; color: #fff; border: 2px solid #000; box-shadow: 0 4px 14px #000a; will-change: transform; }
   #am-flottant:hover { background: #d03a26; }
+  /* chariot à marteau (v35) : icône au-dessus du chariot, fiche de sécurité */
+  #btn-chariot { position: fixed; left: 0; top: 0; z-index: 12; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--jaune); color: #111; border: 3px solid #111; box-shadow: 0 0 0 2px var(--jaune), 0 4px 14px #000a; will-change: transform; }
+  #btn-chariot svg { width: 28px; height: 28px; }
+  #btn-chariot:hover { background: #ffd54a; }
+  #btn-chariot.actif { background: #111; color: var(--jaune); }
+  #info-chariot { position: fixed; left: 12px; top: calc(62px + env(safe-area-inset-top)); z-index: 11; width: min(360px, calc(100vw - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune); }
+  #info-chariot .ch-tete { display: flex; gap: 10px; align-items: flex-start; }
+  #info-chariot .ch-tete svg { flex: none; width: 34px; height: 30px; }
+  #info-chariot h2 { margin: 0; font-size: 16px; line-height: 1.25; }
+  #info-chariot p { margin: 8px 0 0; font-size: 13.5px; color: var(--doux); }
+  #info-chariot p b { color: var(--texte); }
+  #info-chariot .ch-poids { display: flex; gap: 8px; margin-top: 10px; }
+  #info-chariot .ch-poids div { flex: 1; background: #24282c; border: 1px solid var(--bord); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--doux); }
+  #info-chariot .ch-poids b { display: block; font-size: 17px; color: var(--jaune); }
+  #info-chariot .ch-aide { color: var(--jaune); }
+  #info-chariot .am-boutons { margin-top: 10px; } #ch-fermer { margin-left: auto; }
+  @media (max-width: 600px) { #info-chariot p.ch-src { display: none; } #info-chariot { padding: 10px 12px; } #info-chariot p { font-size: 13px; } }
   @media (max-width: 700px) {
     #amenager { top: auto; left: 8px; right: 8px; width: auto; bottom: 30px; height: 46dvh; }
     body.amenager #manette { bottom: calc(46dvh + 40px); }
@@ -142,13 +159,13 @@
 <body>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 34 · 2026-12-03</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 35 · 2026-12-03</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v33</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v35</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -170,6 +187,16 @@
 </div>
 <div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-accueil">Menu</button></div>
 <button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
+<button id="btn-chariot" hidden aria-pressed="false" title="Déplacer le chariot à marteau" aria-label="Déplacer le chariot à marteau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h3v15.5h11"/><rect x="10" y="5" width="5" height="11" rx="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="20" r="2.4" fill="#f2c230"/></svg></button>
+<div id="info-chariot" class="panneau" hidden role="dialog" aria-labelledby="ch-titre">
+  <div class="ch-tete"><svg viewBox="0 0 34 30" aria-hidden="true"><path d="M17 2 32 28H2Z" fill="#f2c230" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 10v9" stroke="#111" stroke-width="3.2" stroke-linecap="round"/><circle cx="17" cy="23.5" r="1.9" fill="#111"/></svg>
+    <h2 id="ch-titre">Ne jamais déplacer le marteau à bras</h2></div>
+  <div class="ch-poids"><div><b id="ch-poids">211 lb (95,7 kg)</b>marteau 6 po seul</div><div><b>+ 13 lb</b>driver sub</div></div>
+  <p>Trop lourd pour le dos et les épaules, et il écrase pieds et mains s'il tombe. Le marteau 6 po se transporte <b>toujours avec le chariot conçu à cet effet</b>, chaîne attachée. Le porter à bras : seulement en dernier recours, <b>à deux travailleurs</b>.</p>
+  <p class="ch-src">PRO-OP-ITH-016 ; PRO-OP-ITH-004, point 23.</p>
+  <p class="ch-aide">Glissez le chariot au sol : il bascule sur ses roues, le marteau reste attaché.</p>
+  <div class="am-boutons"><button id="ch-gauche" class="sec" title="Tourner de 15°">⟲ 15°</button><button id="ch-droite" class="sec" title="Tourner de 15°">⟳ 15°</button><button id="ch-fermer">Terminé</button></div>
+</div>
 <div id="amenager" class="panneau" hidden>
   <div class="am-tete"><b>Aménager la place de travail</b><button id="am-fermer">Terminer</button></div>
   <div id="am-sel" hidden>

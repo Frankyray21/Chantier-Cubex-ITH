@@ -122,6 +122,14 @@ export function prepareEquipements(ch) {
   enveloppe('surcompresseur', [ch.acteurs.surcompresseur?.objet]);
   enveloppe('rack', [ch.rackTiges]);
   enveloppe('chariot', [ch.chariot, ch.chaine, ch.marteau, ch.driverSub]);
+  // bascule du chariot (chariot.js) : groupe à l'identité entre l'enveloppe et ses pièces ; il pivote autour de l'essieu
+  // quand on roule le chariot, et le marteau, le driver sub et la chaîne basculent avec lui
+  const ec = ch.equipements.find(x => x.id === 'chariot');
+  if (ec) {
+    const b = new THREE.Group(); b.name = 'Chariot_Bascule'; ec.racine.add(b);
+    for (const o of [...ec.racine.children]) if (o !== b) b.attach(o);
+    ch.chariotBascule = b;
+  }
   enveloppe('bit6', [ch.bit6]);
   enveloppe('bit10', parFichier('SM_Bit_10po.glb'));
   enveloppe('cassebit', parFichier('SM_CasseBit_6po.glb'));
@@ -288,7 +296,11 @@ export class Amenagement {
     for (let o = h.object; o; o = o.parent) if (racines.has(o)) return { e: racines.get(o), point: h.point };
     return null;
   }
-  choisit(e) { this.sel = e; this.majSelection(); }
+  choisit(e) {
+    const avant = this.sel; this.sel = e; this.majSelection();
+    // rappel de sécurité quand on prend le chariot à marteau dans l'aménagement (le poids du marteau, chariot.js)
+    if (e && e !== avant && e.type === 'chariot' && this.actif) this.toast('Marteau 6 po : 211 lb (95,7 kg). Ne jamais le déplacer à bras : toujours avec le chariot, chaîne attachée.', 4200);
+  }
 
   // ---------- glisser au sol ----------
   pointSol(x, y) {
@@ -296,14 +308,16 @@ export class Amenagement {
     return this.ray.ray.intersectPlane(this.sol, new THREE.Vector3());
   }
   saisit(x, y) {
-    if (!this.actif) return false;
+    if (!this.actif && !this.seul) return false;
     const v = this.vise(x, y); if (!v) return false;
+    // visite libre : seul l'équipement ouvert par son icône (chariot à marteau, chariot.js) se déplace
+    if (!this.actif && v.e !== this.seul) return false;
     if (this.sel !== v.e) this.choisit(v.e);
     // plan horizontal à la hauteur du point touché : l'objet reste sous le doigt
     this.sol.constant = -Math.min(v.point.y, 1.2);
     const p = this.pointSol(x, y); if (!p) return false;
-    const boite = boite(v.e.racine);
-    this.prise = { e: v.e, dernier: p, boite, depart: v.e.racine.position.clone(), bouge: false, t: 0 };
+    const bx = boite(v.e.racine);
+    this.prise = { e: v.e, dernier: p, boite: bx, depart: v.e.racine.position.clone(), bouge: false, t: 0 };
     return true;
   }
   glisse(x, y) {
@@ -314,6 +328,7 @@ export class Amenagement {
     P.dernier.copy(p);
     const r = P.e.racine; r.position.add(d); P.boite.translate(d);
     const c = this.borne(P.boite); r.position.add(c); P.boite.translate(c);
+    this.onBouge?.(P.e, d.add(c));
     P.bouge = true;
     this.cadre.box.copy(P.boite).expandByScalar(0.03);
     this.majBoyaux(P.e);   // les boyaux suivent la machine en temps réel
