@@ -11,6 +11,10 @@ float fbm(vec3 p){ float a=0.5, s=0.0; for(int k=0;k<4;k++){ s+=a*n3(p); p=p*2.0
 vec2 cel(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); float d=8.0; float id=0.0;
   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(h1(vec3(i+g,1.3)), h1(vec3(i+g,7.1))); vec2 r=g+o-f; float e=dot(r,r); if(e<d){ d=e; id=h1(vec3(i+g,3.7)); } }
   return vec2(sqrt(d), id); }
+// distance au bord de cellule (F2 - F1) : fissures de croûte de boue séchée
+float bord(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); float d1=8.0, d2=8.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(h1(vec3(i+g,1.3)), h1(vec3(i+g,7.1))); vec2 r=g+o-f; float e=dot(r,r); if(e<d1){ d2=d1; d1=e; } else if(e<d2) d2=e; }
+  return sqrt(d2)-sqrt(d1); }
 `;
 
 // k : facteur d'albédo (les valeurs d'Unreal sont pour un éclairage beaucoup plus fort)
@@ -21,30 +25,52 @@ export function materiauSol(mode = 0, k = 2.6) {
       .replace('#include <common>', '#include <common>\nattribute vec2 uv1;\nattribute vec2 uv2;\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDonnees = vec3(uv1, uv2.x);\nvNm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\n' + BRUIT)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\nfloat solH = 0.0;\n' + BRUIT)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   // repère Unreal : x, y horizontaux (m), z vertical
   vec3 P = vec3(vMonde.x, vMonde.z, vMonde.y); vec2 p = P.xy;
   float wet = clamp(vDonnees.x,0.0,1.0), cut = clamp(vDonnees.y,0.0,1.0), sl = clamp(vDonnees.z,0.0,1.0);
   vec3 col; float rug;
   ${mode === 0 ? `
+  // ---- relief (m) : ondulation, boue étalée, ornières de chenilles et de pneus, fissures ----
   float v = fbm(vec3(p*2.2, 1.0));
-  vec3 base = vec3(0.024, 0.0235, 0.023) * mix(0.75, 1.25, v);
-  vec3 fines = vec3(0.045, 0.046, 0.047) * mix(0.8, 1.2, fbm(vec3(p*7.0, 2.0)));
-  vec3 boue = vec3(0.055, 0.055, 0.053) * mix(0.9, 1.1, fbm(vec3(p*1.5, 3.0)));
+  vec2 q = p + vec2(fbm(vec3(p*0.9, 21.0)), fbm(vec3(p*0.9, 23.0)))*0.8;      // déformation : boue poussée, étalée
+  float bourr = fbm(vec3(q*vec2(3.0, 7.0), 2.5));                              // bourrelets de boue plastique
+  // chenilles (Cubex) : 2 bandes de 0,40 m, crampons tous les 0,17 m ; pneus (tracteur) : 2 bandes de 0,35 m, chevrons
+  float ych = abs(abs(p.y + 0.15 + 0.08*sin(p.x*0.35)) - 0.78);
+  float bandeC = smoothstep(0.22, 0.17, ych) * smoothstep(0.25, 0.45, fbm(vec3(p*0.5, 31.0)));
+  float crampon = smoothstep(0.35, 0.5, abs(fract(p.x/0.17) - 0.5));
+  float ypn = abs(abs(p.y - 0.25 + 0.15*sin(p.x*0.21 + 1.0)) - 1.05);
+  float bandeP = smoothstep(0.19, 0.14, ypn) * smoothstep(0.3, 0.5, fbm(vec3(p*0.4, 37.0)));
+  float chevron = smoothstep(0.3, 0.45, abs(fract((p.x + ypn*1.4)/0.11) - 0.5));
+  float trace = max(bandeC, bandeP);
+  // croûte séchée fissurée là où la boue a séché (peu mouillé, beaucoup de fines)
+  float sec = clamp(cut*1.2 + sl*0.6 - wet*1.1, 0.0, 1.0) * smoothstep(0.4, 0.65, fbm(vec3(p*0.7, 41.0)));
+  float fis = (1.0 - smoothstep(0.0, 0.035, bord(q*9.0))) * sec;
+  float H = 0.03*v + 0.035*bourr*(0.4 + sl + cut) + 0.012*fbm(vec3(q*14.0, 6.0))
+          - 0.04*bandeC*(0.5 + 0.5*crampon) - 0.025*bandeP*(0.5 + 0.5*chevron)
+          - 0.01*fis;
+  // ---- couleurs : résidus de forage gris pâle, roche foncée, boue grise ----
+  vec3 base = vec3(0.030, 0.0295, 0.029) * mix(0.75, 1.25, v);                   // roc concassé compacté
+  vec3 fines = vec3(0.060, 0.061, 0.062) * mix(0.8, 1.2, fbm(vec3(p*7.0, 2.0))); // poussière de forage, gris pâle
+  vec3 boue = vec3(0.050, 0.050, 0.048) * mix(0.75, 1.25, bourr);                 // boue de forage grise
   float brun = smoothstep(0.55, 0.8, fbm(vec3(p*0.6, 9.0)));
   base = mix(base, base*vec3(1.15,1.0,0.82), brun*0.6);
-  col = mix(base, fines, cut*0.85);
+  col = mix(base, fines, clamp(cut*0.9 + 0.25*smoothstep(0.4,0.7,fbm(vec3(p*0.35, 13.0))), 0.0, 1.0));
   vec2 v1 = cel(p*38.0);
-  float cail = smoothstep(0.36, 0.2, v1.x) * step(0.7 - 0.4*cut, v1.y) * smoothstep(0.3,0.6,fbm(vec3(p*6.0,4.0)));
-  col = mix(col, col*mix(0.7, 1.25, v1.y), cail*0.3*(1.0-sl));
+  float cail = smoothstep(0.36, 0.2, v1.x) * step(0.65 - 0.4*cut, v1.y) * smoothstep(0.3,0.6,fbm(vec3(p*6.0,4.0)));
+  col = mix(col, col*mix(0.55, 1.3, v1.y), cail*0.45*(1.0-sl));
   col = mix(col, boue, sl);
-  float w = clamp(max(wet, sl*0.85) + (fbm(vec3(p*1.2, 5.0))-0.5)*0.9 + 0.12, 0.0, 1.0);
+  col = mix(col, col*0.78, trace*0.5);                    // ornières : boue tassée, plus foncée
+  col = mix(col, col*0.45, fis);                           // fissures
+  // eau : flaques dans les creux (ornières, autour des collets) ; miroir quasi parfait
+  float w = clamp(max(wet, sl*0.85) + (fbm(vec3(p*1.2, 5.0))-0.5)*0.9 + 0.1 + trace*0.25, 0.0, 1.0);
+  float flaque = smoothstep(0.80, 0.86, w*0.8 + (0.02 - H)*9.0 + trace*0.15) * clamp(sl + wet + trace*0.8, 0.0, 1.0);
   col *= mix(1.0, 0.6, w);
-  rug = mix(0.95, 0.5, w);
-  float miroir = smoothstep(0.62, 0.72, fbm(vec3(p*1.8, 11.0))) * clamp(sl + wet*0.6, 0.0, 1.0);
-  rug = mix(rug, 0.3, miroir); col *= mix(1.0, 0.8, miroir);
-  rug = clamp(rug * mix(0.85, 1.15, n3(vec3(p*120.0, 0.0))), 0.0, 1.0);` : mode === 1 ? `
+  rug = mix(0.95, 0.45, w);
+  rug = clamp(rug * mix(0.85, 1.15, n3(vec3(p*120.0, 0.0))), 0.0, 1.0);
+  rug = mix(rug, 0.06, flaque); col = mix(col, vec3(0.040, 0.040, 0.038), flaque*0.7);   // eau grise chargée de fines
+  solH = H * (1.0 - flaque);` : mode === 1 ? `
   vec3 p3 = P;
   float id = h1(floor(P*25.0) + 0.37);
   float v = fbm(p3*60.0);
@@ -59,7 +85,15 @@ export function materiauSol(mode = 0, k = 2.6) {
   col = mix(vec3(0.012), vec3(0.002), d) * mix(0.7, 1.3, fbm(P*40.0));
   rug = 0.75;`}
   diffuseColor.rgb = col * ${k.toFixed(2)};
-  roughnessFactor = rug;`);
+  roughnessFactor = rug;`)
+      // relief du sol par dérivées écran (bump), estompé au loin pour éviter le scintillement
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+    vec2 dH = vec2(dFdx(solH), dFdy(solH)) * (1.0 - smoothstep(6.0, 14.0, length(vViewPosition)));
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+    normal = normalize(abs(det)*normal - sign(det)*(dH.x*r1 + dH.y*r2));
+  }`);
   };
   m.customProgramCacheKey = () => 'sol' + mode;
   return m;
