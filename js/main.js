@@ -246,7 +246,7 @@ async function prepareAffichage() {
     else ctl.maj(dt);
     ch.maj(dt);
     majCommande(dt);
-    if (renderer.shadowMap.needsUpdate) ch.reveleTout();
+    if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); }   // un objet a bougé : le sol se remet plat dessous
     renderer.render(ch.scene, camera);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);

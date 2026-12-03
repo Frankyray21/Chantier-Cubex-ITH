@@ -3,6 +3,16 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Sol du chantier de forage (v36)
+
+Sol d'après les photos et vidéos de terrain (js/sol.js, tout calculé dans le shader, aucun fichier de plus) :
+résidus de forage gris pâle, éclats de roc anguleux (le marteau ITH fracasse la roche, il ne la gruge pas comme le
+forage au diamant), boue grise autour des collets, eau grise laiteuse dans les creux et les ornières, croûte fissurée,
+ornières des chenilles de la Cubex et des pneus de la chargeuse-navette. Dénivelé : seule la chargeuse-navette nettoie
+le chantier (pas de niveleuse), donc le sol ondule, un cordon de déblais longe les parois, la lame du godet laisse des
+bourrelets et des tas. Le relief est mis à zéro sous et autour de tout ce qui touche le sol (masque vu de dessus,
+Chantier.majReliefSol, refait quand un objet bouge). Chaque trou déjà foré porte un cône à l'envers, base à ras du sol.
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés

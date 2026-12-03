@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { materiauSol } from './sol.js';
+import { materiauSol, RELIEF } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
@@ -343,6 +343,7 @@ export class Chantier {
     for (const n of ['Sol_Chantier', 'Sol_Collets', 'Sol_Eclats']) {
       const o = (await this.charge(n + '.glb')).scene; o.name = n;
       o.traverse(m => { if (m.isMesh) { m.material = mats[m.material.name] || mats.sol; m.castShadow = n === 'Sol_Eclats'; m.receiveShadow = true; } });
+      o.userData.sansRelief = true;   // le sol lui-même ne compte pas dans le masque du dénivelé
       this.scene.add(o);
     }
   }
@@ -415,6 +416,7 @@ export class Chantier {
     for (const n of ['Galerie_Roc', 'Galerie_Grillage', 'Galerie_Soutenement']) gal.getObjectByName(n)?.removeFromParent();
     S.add(gal);
     const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
+    gal.userData.sansRelief = gal2.userData.sansRelief = true;
     for (const g of [gal, gal2]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; this.occultants.push(o); if (o.material) this.assombrit(o.material, 0.8); } });
 
     const taches = [];
@@ -472,9 +474,65 @@ export class Chantier {
     await this.organiseTravailleurs();
     this.organiseTrainForage();
     prepareEquipements(this);   // équipements déplaçables (amenagement.js) : avant la fusion et memorise()
+    this.majReliefSol();        // dénivelé du sol, plat sous tout ce qui est posé (v36)
     this.fusionneDecor();
     if (this.mobile) this.prepareDistance();
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
+  }
+
+  // ---------- dénivelé du sol (v36) : masque vu de dessus ----------
+  // Chaque sommet (ou la boîte, pour un maillage animé) de ce qui touche le sol (< 35 cm) marque sa case de 5 cm ;
+  // le relief est nul jusqu'à 10 cm de ces cases et complet à 70 cm. Les objets cachés comptent aussi : les parties
+  // (erreurs, transport) les montent ou les déplacent. Refait après chaque déplacement (main.js, avec les ombres).
+  majReliefSol() {
+    const t0 = performance.now(), Z = RELIEF.uMasqueZone.value, pas = 0.05;
+    const nx = Math.round((Z.z - Z.x) / pas), nz = Math.round((Z.w - Z.y) / pas);
+    const pris = new Uint8Array(nx * nz), v = new THREE.Vector3(), b = new THREE.Box3();
+    let marque = (x, z) => { const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas); if (i >= 0 && j >= 0 && i < nx && j < nz) pris[j * nx + i] = 1; };
+    const boite = (bb) => { for (let x = bb.min.x; x <= bb.max.x + pas; x += pas) for (let z = bb.min.z; z <= bb.max.z + pas; z += pas) marque(Math.min(x, bb.max.x), Math.min(z, bb.max.z)); };
+    this.scene.updateMatrixWorld(true);
+    // empreinte de chaque maillage gardée en cache tant qu'il n'a pas bougé (un glisser ne refait que l'objet déplacé)
+    const cache = this.empreintes || (this.empreintes = new Map()), vus = new Set();
+    const parcours = (o) => {
+      if (o.userData.sansRelief) return;
+      if (o.isMesh && o.geometry?.attributes?.position) {
+        vus.add(o);
+        const cle = o.isSkinnedMesh ? Math.random() : o.matrixWorld.elements.join(',');   // maillage animé : toujours refait (sa boîte suffit)
+        let e = cache.get(o);
+        if (!e || e.cle !== cle) {
+          const cases = new Set(); const m0 = marque;
+          marque = (x, z) => { const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas); if (i >= 0 && j >= 0 && i < nx && j < nz) cases.add(j * nx + i); };
+          b.setFromObject(o);
+          if (!b.isEmpty() && b.min.y < 0.35 && b.max.x - b.min.x < 30) {
+            const pos = o.geometry.attributes.position;
+            if (o.isSkinnedMesh || o.isInstancedMesh || pos.count > 400000) boite(b);
+            else for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); if (v.y < 0.35) marque(v.x, v.z); }
+          }
+          marque = m0; e = { cle, cases: Int32Array.from(cases) }; cache.set(o, e);
+        }
+        for (const k of e.cases) pris[k] = 1;
+      }
+      for (const c of o.children) parcours(c);
+    };
+    parcours(this.scene);
+    for (const o of cache.keys()) if (!vus.has(o)) cache.delete(o);
+    // distance (m) à la case prise la plus proche : chanfrein en deux passes
+    const D = new Float32Array(nx * nz), INF = 1e6, d1 = pas, d2 = pas * Math.SQRT2;
+    for (let k = 0; k < D.length; k++) D[k] = pris[k] ? 0 : INF;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let d = D[k];
+      if (i > 0) d = Math.min(d, D[k - 1] + d1); if (j > 0) { d = Math.min(d, D[k - nx] + d1); if (i > 0) d = Math.min(d, D[k - nx - 1] + d2); if (i < nx - 1) d = Math.min(d, D[k - nx + 1] + d2); } D[k] = d; }
+    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let d = D[k];
+      if (i < nx - 1) d = Math.min(d, D[k + 1] + d1); if (j < nz - 1) { d = Math.min(d, D[k + nx] + d1); if (i < nx - 1) d = Math.min(d, D[k + nx + 1] + d2); if (i > 0) d = Math.min(d, D[k + nx - 1] + d2); } D[k] = d; }
+    const data = new Uint8Array(nx * nz);
+    for (let k = 0; k < D.length; k++) { const t = Math.min(1, Math.max(0, (D[k] - 0.1) / 0.6)); data[k] = Math.round(255 * t * t * (3 - 2 * t)); }
+    let tex = RELIEF.uMasque.value;
+    if (!tex || tex.image.width !== nx) {
+      tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
+      tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      RELIEF.uMasque.value = tex;
+    } else tex.image.data.set(data);
+    tex.needsUpdate = true; RELIEF.uRelief.value = 1;
+    this.reliefMs = +(performance.now() - t0).toFixed(0);
   }
 
   // ---------- roc, treillis et boulons de la galerie (js/galerie.js) ----------
@@ -490,7 +548,7 @@ export class Chantier {
       if (b.min.z < -2.3 || b.max.z > 2.3) ancres.push(b);
     });
     const g = construitGalerie({ pas: this.mobile ? 0.09 : 0.07, ancres });
-    this.galerie = g; this.scene.add(g.groupe);
+    this.galerie = g; this.scene.add(g.groupe); g.groupe.userData.sansRelief = true;
     this.occultants.push(g.roc);
     this.assombrit(g.roc.material, 1);
   }
@@ -679,6 +737,20 @@ export class Chantier {
     this.trouCone = trou(690, 120);
     this.acteur('cone', this.place(s('SM_SEC_P04_Cone_Collet_1'), 690, 120, 0), 'Cône rouge au collet du trou descendant');
     this.acteur('trou_descendant', this.trouCone, 'Collet du trou descendant', { cible: true });
+    // (v36) trous déjà forés du sol généré (Sol_Collets, x, z en m) : chacun marqué d'un cône posé à l'envers, pointe dans
+    // le trou, la base carrée à ras du sol (rien ne dépasse : pas de risque de trébucher). Le trou en cours de forage,
+    // sous le mât de la Cubex (7,02 ; -0,41), reste libre.
+    const modeleCone = this.scene.getObjectByName('pivot_SM_SEC_P04_Cone_Collet_1');
+    const matsInv = new Map();   // retourné, on voit l'intérieur du cône : matériau à deux faces (copie, l'acteur garde le sien)
+    const matConeInv = m => { if (!matsInv.has(m)) { const c = m.clone(); c.side = THREE.DoubleSide; matsInv.set(m, c); } return matsInv.get(m); };
+    [[1.91, -2.15], [2.46, -2.15], [3.01, -2.15], [3.56, -2.15], [4.09, -2.15], [7.80, 1.10], [9.30, -1.70], [10.40, -2.05],
+     [11.50, -2.12], [12.60, -2.05], [19.35, 1.15], [20.35, 1.60], [24.58, -0.43], [24.60, 0.65], [24.83, 1.88], [26.05, -0.85],
+     [27.97, -0.80], [27.96, 0.59], [29.34, 0.33], [31.49, -1.67], [31.18, -0.44], [31.49, 0.52], [32.62, -1.94], [32.43, -0.64],
+     [34.76, 1.76], [35.53, -2.00]].forEach(([x, z], i) => {
+      const c = modeleCone.clone(true); c.name = 'Cone_Inverse_' + (i + 1); c.userData = {}; this.scene.add(c);
+      c.position.set(x, 0.008, z); c.rotation.set(Math.PI, i * 0.7, 0);   // retourné : base en haut, à ras du sol
+      c.traverse(m => { m.userData = {}; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
+    });
     const cas = ['SM_SEC_Casing_Rouge_1', 'SM_SEC_Casing_Rouge_2', 'SM_SEC_Casing_Rouge_3'].map(s);
     [[700, 222], [645, 205], [765, 232]].forEach(([X, Y], i) => { this.place(cas[i], X, Y, -13); trou(X, Y, 0.07); });
     this.acteur('casing', cas[0], 'Casing rouge');
