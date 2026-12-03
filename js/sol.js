@@ -154,6 +154,10 @@ export function materiauSol(mode = 0, k = 2.6) {
   // eau de forage : coule du collet en cours de forage vers les creux (carte cuite par Chantier.majReliefSol)
   float eau = texture2D(uEau, clamp((p - uMasqueZone.xy) / (uMasqueZone.zw - uMasqueZone.xy), 0.0, 1.0)).r;
   col = mix(col, col*0.8, botte);
+  // (v41) l'air du marteau souffle une poussière grise pâle qui se dépose sur les bosses sèches ; les creux restent humides et foncés
+  float sechesse = smoothstep(0.03, 0.14, vRelief) * (1.0 - sl) * (1.0 - eau);
+  col = mix(col, fines*1.15, sechesse*0.55*(1.0 - ga*presA*0.5));
+  wet = max(wet, smoothstep(-0.01, -0.06, vRelief)*0.7);
   float w = clamp(max(max(wet, sl*0.85), eau) + (fbm(vec3(p*1.2, 5.0))-0.5)*0.9 + 0.1 + trace*0.25 + botte*0.3, 0.0, 1.0);
   float flaque = smoothstep(0.80, 0.86, w*0.8 + (0.02 - Hs)*9.0 + trace*0.15 - vRelief*6.0) * clamp(sl + wet + trace*0.8, 0.0, 1.0);
   flaque *= 1.0 - smoothstep(0.02, 0.035, H);

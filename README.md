@@ -24,6 +24,8 @@ téléphone), 1 à 7 cm, plus serrés près des collets et au pied des parois, p
 v40 : ornières des pneus de la chargeuse creusées dans le relief (4,5 cm, bourrelet de bord), l'eau s'y accumule ;
 les éclats 3D se posent exactement sur le maillage du sol (hauteur relevée en cases de 10 cm), à demi enfoncés.
 
+v41 : poussière de forage grise pâle déposée sur les bosses sèches, creux plus humides et plus foncés (selon le relief).
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés
