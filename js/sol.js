@@ -47,29 +47,43 @@ export function materiauSol(mode = 0, k = 2.6) {
   // croûte séchée fissurée là où la boue a séché (peu mouillé, beaucoup de fines)
   float sec = clamp(cut*1.2 + sl*0.6 - wet*1.1, 0.0, 1.0) * smoothstep(0.4, 0.65, fbm(vec3(p*0.7, 41.0)));
   float fis = (1.0 - smoothstep(0.0, 0.035, bord(q*9.0))) * sec;
-  float H = 0.03*v + 0.035*bourr*(0.4 + sl + cut) + 0.012*fbm(vec3(q*14.0, 6.0))
+  // gravier de roc fracassé (le marteau ITH fracture la roche : éclats anguleux, pas une boue fine comme au diamant)
+  // cellules de Voronoï = éclats polygonaux ; F2-F1 = biseau entre les éclats
+  float zoneG = clamp(smoothstep(0.45, 0.7, fbm(vec3(p*0.4, 51.0))) + 0.15 - sl*0.9 - cut*0.4, 0.0, 1.0);
+  vec2 qa = p*16.0 + vec2(fbm(vec3(p*5.0, 61.0)))*0.6, qb = p*40.0;
+  float ga = smoothstep(0.0, 0.22, bord(qa)), gb = smoothstep(0.0, 0.25, bord(qb));
+  float ida = cel(qa).y, idb = cel(qb).y;
+  float presA = step(0.92 - zoneG*0.6, ida), presB = step(0.8 - zoneG*0.5, idb);
+  float grav = max(ga*presA, gb*presB*0.6);
+  float Hs = 0.02*v + 0.03*bourr*(0.25 + sl + cut*0.5) + 0.008*fbm(vec3(q*14.0, 6.0))
           - 0.04*bandeC*(0.5 + 0.5*crampon) - 0.025*bandeP*(0.5 + 0.5*chevron)
           - 0.01*fis;
+  float H = Hs + 0.025*ga*presA*(0.5 + 0.5*ida) + 0.008*gb*presB;
   // ---- couleurs : résidus de forage gris pâle, roche foncée, boue grise ----
-  vec3 base = vec3(0.030, 0.0295, 0.029) * mix(0.75, 1.25, v);                   // roc concassé compacté
-  vec3 fines = vec3(0.060, 0.061, 0.062) * mix(0.8, 1.2, fbm(vec3(p*7.0, 2.0))); // poussière de forage, gris pâle
+  vec3 base = vec3(0.034, 0.0335, 0.033) * mix(0.75, 1.25, v);                   // roc concassé compacté
+  vec3 fines = vec3(0.060, 0.061, 0.062) * mix(0.8, 1.2, fbm(vec3(p*7.0, 2.0)));  // sable de forage gris pâle
   vec3 boue = vec3(0.050, 0.050, 0.048) * mix(0.75, 1.25, bourr);                 // boue de forage grise
   float brun = smoothstep(0.55, 0.8, fbm(vec3(p*0.6, 9.0)));
   base = mix(base, base*vec3(1.15,1.0,0.82), brun*0.6);
   col = mix(base, fines, clamp(cut*0.9 + 0.25*smoothstep(0.4,0.7,fbm(vec3(p*0.35, 13.0))), 0.0, 1.0));
-  vec2 v1 = cel(p*38.0);
-  float cail = smoothstep(0.36, 0.2, v1.x) * step(0.65 - 0.4*cut, v1.y) * smoothstep(0.3,0.6,fbm(vec3(p*6.0,4.0)));
-  col = mix(col, col*mix(0.55, 1.3, v1.y), cail*0.45*(1.0-sl));
-  col = mix(col, boue, sl);
+  // éclats : roc foncé à gris moyen, arêtes plus claires (fraîchement cassées), poussiérés de fines
+  vec3 roc = mix(vec3(0.012, 0.0125, 0.013), vec3(0.06, 0.06, 0.062), fract(ida*7.3)) * mix(0.8, 1.2, n3(vec3(qa*3.0, 8.0)));
+  roc = mix(roc, fines*0.9, (1.0 - ga)*0.5 + cut*0.3);
+  vec3 rocB = mix(vec3(0.015), vec3(0.055), idb);
+  col = mix(col, rocB, gb*presB*0.45*(1.0 - ga*presA));
+  col = mix(col, roc, ga*presA);
+  col = mix(col, boue, sl*(1.0 - grav*0.5));
   col = mix(col, col*0.78, trace*0.5);                    // ornières : boue tassée, plus foncée
   col = mix(col, col*0.45, fis);                           // fissures
-  // eau : flaques dans les creux (ornières, autour des collets) ; miroir quasi parfait
+  // eau : flaques laiteuses dans les creux (ornières, autour des collets), les éclats en émergent
   float w = clamp(max(wet, sl*0.85) + (fbm(vec3(p*1.2, 5.0))-0.5)*0.9 + 0.1 + trace*0.25, 0.0, 1.0);
-  float flaque = smoothstep(0.80, 0.86, w*0.8 + (0.02 - H)*9.0 + trace*0.15) * clamp(sl + wet + trace*0.8, 0.0, 1.0);
+  float flaque = smoothstep(0.80, 0.86, w*0.8 + (0.02 - Hs)*9.0 + trace*0.15) * clamp(sl + wet + trace*0.8, 0.0, 1.0);
+  flaque *= 1.0 - smoothstep(0.02, 0.035, H);
   col *= mix(1.0, 0.6, w);
   rug = mix(0.95, 0.45, w);
+  rug = mix(rug, mix(0.75, 0.35, w), ga*presA);
   rug = clamp(rug * mix(0.85, 1.15, n3(vec3(p*120.0, 0.0))), 0.0, 1.0);
-  rug = mix(rug, 0.06, flaque); col = mix(col, vec3(0.040, 0.040, 0.038), flaque*0.7);   // eau grise chargée de fines
+  rug = mix(rug, 0.06, flaque); col = mix(col, vec3(0.042, 0.041, 0.036), flaque*0.8);   // eau grise laiteuse chargée de fines
   solH = H * (1.0 - flaque);` : mode === 1 ? `
   vec3 p3 = P;
   float id = h1(floor(P*25.0) + 0.37);
