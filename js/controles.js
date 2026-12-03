@@ -13,7 +13,7 @@ export class Controles {
     this.onSaisie = null; this.onGlisse = null; this.onLache = null;
     let saisi = null;
     this.mv = new THREE.Vector2();                // manette virtuelle (-1..1)
-    this.bornes = { xmin: -0.05, xmax: 36.7, zmin: -2.35, zmax: 2.35 };
+    this.bornes = { xmin: -0.05, xmax: 36.7, zmin: -2.45, zmax: 2.45 };   // treillis des parois à ±2,7 m
     const ptrs = new Map(); let depart = null, glisse = 0;
     dom.addEventListener('pointerdown', e => {
       if (!this.actif) return;
@@ -66,7 +66,8 @@ export class Controles {
     const n = p.clone().addScaledVector(f, av).addScaledVector(d, cote);
     const B = this.bornes; n.x = Math.min(B.xmax, Math.max(B.xmin, n.x)); n.z = Math.min(B.zmax, Math.max(B.zmin, n.z));
     // glisse le long des machines : on refuse séparément chaque axe qui entre dans une boîte
-    const dedans = (x, z) => this.ch.solides.some(b => x > b.min.x - 0.2 && x < b.max.x + 0.2 && z > b.min.z - 0.2 && z < b.max.z + 0.2 && b.max.y > 0.6);
+    // emprises orientées des machines (solides.js) ; 0,2 m = demi-largeur d'épaules
+    const dedans = (x, z) => this.ch.solides.some(b => b.touche(x, z, 0.2));
     // déjà dans une boîte (une machine posée sur le visiteur, aménagement) : on le laisse en sortir
     const libre = dedans(p.x, p.z);
     if (libre || !dedans(n.x, p.z)) p.x = n.x;

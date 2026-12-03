@@ -14,6 +14,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { poseLigne } from './boyaux_sol.js';
+import { Solide } from './solides.js';
 
 // lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
 const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
@@ -144,7 +145,10 @@ export function prepareEquipements(ch) {
   for (const [id, o] of [['foreur', ch.foreur], ['aide', ch.aide]]) if (o) (o.userData.equipement = id, ch.equipements.push({ id, type: id, racine: o, corps: o, ajoute: false, travailleur: true }));
   // boîtes de collision du joueur déjà créées pour les grosses machines
   for (const e of ch.equipements) {
-    const s = e.corps.userData.solide; if (s) e.solide = s;
+    // l'emprise est posée sur le corps (Cubex) ou sur la machine dans son enveloppe (R-55, surcompresseur) ;
+    // avant la v37, celle des compresseurs n'était pas retrouvée et restait à leur place de départ quand on les déplaçait
+    let s = null; e.corps.traverse(o => { if (!s && o.userData.solide) s = o.userData.solide; });
+    if (s) e.solide = s;
     e.origine = { p: e.racine.position.clone(), q: e.racine.quaternion.clone() };
   }
 }
@@ -437,7 +441,7 @@ export class Amenagement {
     ch.scene.add(g);
     const n = this.liste.filter(x => x.type === type).length;
     const e = { id: `${type}#${n}`, type, racine: g, corps: g, ajoute: true, origine: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
-    if (t.solide) { e.solide = boite(g).expandByScalar(0.05); ch.solides.push(e.solide); }
+    if (t.solide) { e.solide = new Solide().calcule(g, 0.05); ch.solides.push(e.solide); }
     this.liste.push(e);
     this.majOmbres();
     return e;
@@ -458,7 +462,7 @@ export class Amenagement {
     const ch = this.ch;
     for (const x of e ? [e] : this.liste) {
       const r = x.racine; r.updateMatrixWorld(true);
-      if (x.solide) { if (r.visible) boite(x.corps, x.solide).expandByScalar(0.05); else x.solide.makeEmpty(); }
+      if (x.solide) { if (r.visible) x.solide.remet(); else x.solide.vide(); }   // l'emprise suit la machine (repère)
       // travailleur : sa nouvelle place devient celle que les modes du jeu remettent (restaure)
       const ei = ch.etatInitial.get(r); if (ei) { ei.p.copy(r.position); ei.q.copy(r.quaternion); ei.v = r.visible; }
       if (x.type === 'cubex' && ch.mat0) ch.mat.copy(ch.mat0).applyMatrix4(r.matrixWorld);
@@ -514,7 +518,7 @@ export class Amenagement {
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
   origine() {
     for (const e of this.liste.filter(x => x.ajoute)) {
-      e.racine.removeFromParent(); e.solide?.makeEmpty();
+      e.racine.removeFromParent(); e.solide?.vide();
       this.liste.splice(this.liste.indexOf(e), 1);
     }
     for (const e of this.liste) { e.racine.position.copy(e.origine.p); e.racine.quaternion.copy(e.origine.q); e.racine.visible = true; }

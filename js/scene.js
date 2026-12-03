@@ -11,6 +11,7 @@ import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
 import { prepareEquipements } from './amenagement.js';
+import { Solide } from './solides.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -62,7 +63,7 @@ export class Chantier {
     this.scene.background = new THREE.Color(0x050506);
     this.scene.fog = new THREE.Fog(0x050506, 26, 48);   // obscurité au loin (noir, pas un voile)
     this.acteurs = {};          // id → { objet, nom, pick: [Object3D] }
-    this.solides = [];          // boîtes de collision du joueur (Box3 monde)
+    this.solides = [];          // obstacles du visiteur à pied (Solide, voir solides.js)
     this.pickables = [];        // objets testés au clic
     this.occultants = [];       // objets qui bloquent le clic (galerie, grosses machines)
     this.etatInitial = new Map();
@@ -437,8 +438,9 @@ export class Chantier {
     // ---------- décor ----------
     for (let i = 0; i < 6; i++) taches.push(this.pose('gaine.glb', -20 + 600 * i, -160, 390));
     for (let i = 0; i < 6; i++) taches.push(this.pose('gaine.glb', 3620 - 600 * i, -160, 390, 180));
-    taches.push(this.pose('roche_a.glb', -22, 130, 0, 90));
-    taches.push(this.pose('roche_b.glb', 2650, 262, 0));
+    // tas de roche : on ne marche pas dedans (seule la partie au-dessus du genou fait obstacle)
+    taches.push(this.pose('roche_a.glb', -22, 130, 0, 90).then(o => this.solide(o)));
+    taches.push(this.pose('roche_b.glb', 2650, 262, 0).then(o => this.solide(o)));
     taches.push(this.pose('SM_Chevalet_Bois.glb', 840, 190, 0));
     taches.push(this.pose('SM_Boite_Cles.glb', 840, 190, 90.5));
     taches.push(this.pose('SM_Chiffon.glb', 815, 191, 57));
@@ -682,7 +684,8 @@ export class Chantier {
 
   assombrit(m, f) { for (const x of [].concat(m)) if (x.color) x.color.multiplyScalar(f); }
 
-  solide(o, marge = 0) { const b = new THREE.Box3().setFromObject(o).expandByScalar(marge); this.solides.push(b); return b; }
+  // emprise au sol (boîte orientée dans le repère de l'objet, voir solides.js)
+  solide(o, marge = 0) { const b = new Solide().calcule(o, marge); this.solides.push(b); return b; }
 
   // Pièces retirées de la scène mais gardées en archive : le nœud reste dans le GLB (rien n'est supprimé du modèle),
   // il est seulement détaché au chargement, avant la galerie (pour que la paroi ne garde pas d'ancre plate à sa place).

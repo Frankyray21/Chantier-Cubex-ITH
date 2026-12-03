@@ -36,3 +36,9 @@ toujours avec le chariot, chaîne attachée (PRO-OP-ITH-016 ; port à bras seule
 point 23) — et permet de glisser le chariot au sol. Pendant qu'on le roule, il bascule de 24° sur ses roues (le marteau,
 le driver sub et la chaîne basculent avec lui) et les roues tournent ; lâché, il se repose sur sa plaque. Sa place est gardée
 comme le reste de l'aménagement.
+
+Collisions à pied (v37, js/solides.js) : chaque machine a une emprise au sol orientée, dans son propre repère, qui
+la suit quand on la déplace ou la tourne (aménagement) et disparaît quand on la retire. Avant la v37, celles du R-55 et
+du surcompresseur restaient à leur place de départ (mur invisible) et ne suivaient pas la machine. Seules les parties
+entre 0,45 m et 1,9 m comptent. Le visiteur peut longer les parois jusqu'à 0,25 m du treillis (couloir de 0,85 m entre
+le R-55 et la paroi) ; les tas de roche font obstacle.
