@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { materiauSol, RELIEF, reliefBrut, H_MIN, H_ETENDUE } from './sol.js';
+import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
@@ -545,7 +545,45 @@ export class Chantier {
     } else tex.image.data.set(data);
     tex.needsUpdate = true; RELIEF.uRelief.value = 1;
     if (!RELIEF.uEau.value) RELIEF.uEau.value = this.carteEau(nx, nz, pas, Z);
+    if (!this.eclats3D) this.semeEclats(data, nx, nz, pas, Z);
     this.reliefMs = +(performance.now() - t0).toFixed(0);
+  }
+
+  // ---------- éclats de roc en 3D (v39) ----------
+  // Le marteau ITH fracasse la roche : éclats anguleux de 1 à 9 cm, plus serrés près des collets et dans le cordon
+  // de déblais au pied des parois, posés sur le relief (même hauteur que le sol), jamais sous un objet posé.
+  semeEclats(data, nx, nz, pas, Z) {
+    let alea = 12345; const rnd = () => (alea = (alea * 16807) % 2147483647) / 2147483647;
+    const formes = [0, 1, 2, 3].map(k => {   // 4 éclats anguleux : icosaèdres cabossés, aplatis
+      const g = new THREE.IcosahedronGeometry(1, 0); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (0.7 + rnd() * 0.6), p.getY(i) * (0.35 + rnd() * 0.3), p.getZ(i) * (0.7 + rnd() * 0.6));
+      g.computeVertexNormals(); g.translate(0, 0.25, 0); return g;
+    });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, envMapIntensity: 0.25 });
+    const n = this.mobile ? 1600 : 5200, parForme = Math.ceil(n / formes.length);
+    const groupe = new THREE.Group(); groupe.name = 'Eclats_3D'; groupe.userData.sansRelief = true;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), po = new THREE.Vector3(), c = new THREE.Color();
+    const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];
+    for (const g of formes) {
+      const im = new THREE.InstancedMesh(g, mat, parForme); let k = 0, essais = 0;
+      while (k < parForme && essais++ < parForme * 40) {
+        const x = Z.x + 0.8 + rnd() * (Z.z - Z.x - 1.6), z = -2.45 + rnd() * 4.9;
+        const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas), mval = data[j * nx + i];
+        const brut = this.reliefBrut[j * nx + i], h = mval / 255 * H_ETENDUE + H_MIN;
+        if (Math.abs(h - brut) > 0.01 && brut > 0.02) continue;   // zone aplanie sous un objet : pas d'éclat
+        const pres = collets.reduce((a, [cx, cz]) => Math.max(a, 1 - Math.hypot(x - cx, z - cz) / 2.2), 0) * 0.8 + Math.max(0, (Math.abs(z) - 1.6) / 0.9) * 0.6 + 0.12;
+        if (rnd() > pres) continue;
+        const t = 0.008 + Math.pow(rnd(), 3) * 0.06;   // surtout de petits éclats, quelques gros
+        e.set((rnd() - 0.5) * 0.6, rnd() * 6.28, (rnd() - 0.5) * 0.6); q.setFromEuler(e);
+        po.set(x, hauteurSol(x, z) + 0.075 - t * 0.12, z); sc.set(t, t, t);
+        im.setMatrixAt(k, m4.compose(po, q, sc));
+        const v = 0.012 + Math.pow(rnd(), 1.6) * 0.06; im.setColorAt(k, c.setRGB(v, v, v * 1.03));   // roc gris foncé, quelques éclats poussiéreux plus clairs
+        k++;
+      }
+      im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.castShadow = !this.mobile; im.receiveShadow = true; im.frustumCulled = false; groupe.add(im);
+    }
+    this.scene.add(groupe); this.eclats3D = groupe;
   }
 
   // ---------- eau de forage (v37) ----------

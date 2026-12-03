@@ -18,6 +18,9 @@ monte sur les tas et descend dans les creux. L'eau de forage sort du collet en c
 filets et s'accumule en flaque au point bas (Chantier.carteEau). Traces de bottes crantées dans la boue autour de la
 foreuse et de la console. L'ancien sol de galerie.glb est descendu de 15 cm pour ne plus percer dans les creux.
 
+v39 : éclats de roc en 3D (Chantier.semeEclats, 4 formes anguleuses en InstancedMesh, 5 200 sur ordinateur, 1 600 sur
+téléphone), 1 à 7 cm, plus serrés près des collets et au pied des parois, posés sur le relief, jamais sous un objet.
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés
