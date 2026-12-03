@@ -56,6 +56,9 @@ export function reliefBrut(x, y) {
   h += 0.03 * ss(0.55, 0.8, rfbm(x * 1.6 + 11, y * 1.6 + 11));                                        // mottes, éclats tassés
   h += 0.16 * ss(0.62, 0.85, rfbm(x * 0.35 + 21, y * 0.6 + 21));                                      // tas de déblais échappés du godet
   h -= 0.05 * ss(0.6, 0.85, rfbm(x * 0.5 + 31, y * 0.5 + 31)) * (1 - paroi);                          // creux où l'eau de forage s'accumule
+  // (v40) ornières des pneus de la chargeuse-navette, creusées dans le sol (mêmes bandes que le shader) avec bourrelet de bord
+  const ypn = Math.abs(Math.abs(y + 0.25 * Math.sin(x * 0.13 + 0.7)) - 1.05), usure = 0.6 + 0.4 * rfbm(x * 0.4 + 37, 37);
+  h += (-0.045 * ss(0.32, 0.18, ypn) + 0.018 * Math.exp(-((ypn - 0.36) ** 2) / 0.004)) * usure * (1 - paroi);
   return h;
 }
 // hauteur du sol (m) sous un point (x, z) : même carte que le vertex shader (interpolation bilinéaire)

@@ -21,6 +21,9 @@ foreuse et de la console. L'ancien sol de galerie.glb est descendu de 15 cm pour
 v39 : éclats de roc en 3D (Chantier.semeEclats, 4 formes anguleuses en InstancedMesh, 5 200 sur ordinateur, 1 600 sur
 téléphone), 1 à 7 cm, plus serrés près des collets et au pied des parois, posés sur le relief, jamais sous un objet.
 
+v40 : ornières des pneus de la chargeuse creusées dans le relief (4,5 cm, bourrelet de bord), l'eau s'y accumule ;
+les éclats 3D se posent exactement sur le maillage du sol (hauteur relevée en cases de 10 cm), à demi enfoncés.
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés

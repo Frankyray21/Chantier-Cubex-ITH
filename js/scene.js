@@ -564,6 +564,13 @@ export class Chantier {
     const groupe = new THREE.Group(); groupe.name = 'Eclats_3D'; groupe.userData.sansRelief = true;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), po = new THREE.Vector3(), c = new THREE.Color();
     const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];
+    // hauteur du maillage Sol_Chantier lui-même (avant relief), en cases de 10 cm : les éclats s'y posent exactement
+    const base = new Float32Array(Math.ceil((Z.z - Z.x) / 0.1) * Math.ceil((Z.w - Z.y) / 0.1)).fill(NaN), bnx = Math.ceil((Z.z - Z.x) / 0.1);
+    const solM = this.scene.getObjectByName('Sol_Chantier'), vv = new THREE.Vector3();
+    solM?.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { vv.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const bi = Math.floor((vv.x - Z.x) / 0.1), bj = Math.floor((vv.z - Z.y) / 0.1);
+        if (bi >= 0 && bj >= 0 && bi < bnx) { const k = bj * bnx + bi; base[k] = isNaN(base[k]) ? vv.y : Math.max(base[k], vv.y); } } });
+    const solBase = (x, z) => { const v = base[Math.floor((z - Z.y) / 0.1) * bnx + Math.floor((x - Z.x) / 0.1)]; return isNaN(v) ? 0.075 : v; };
     for (const g of formes) {
       const im = new THREE.InstancedMesh(g, mat, parForme); let k = 0, essais = 0;
       while (k < parForme && essais++ < parForme * 40) {
@@ -575,7 +582,7 @@ export class Chantier {
         if (rnd() > pres) continue;
         const t = 0.008 + Math.pow(rnd(), 3) * 0.06;   // surtout de petits éclats, quelques gros
         e.set((rnd() - 0.5) * 0.6, rnd() * 6.28, (rnd() - 0.5) * 0.6); q.setFromEuler(e);
-        po.set(x, hauteurSol(x, z) + 0.075 - t * 0.12, z); sc.set(t, t, t);
+        po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.15, z); sc.set(t, t, t);   // à demi enfoncé dans les fines
         im.setMatrixAt(k, m4.compose(po, q, sc));
         const v = 0.012 + Math.pow(rnd(), 1.6) * 0.06; im.setColorAt(k, c.setRGB(v, v, v * 1.03));   // roc gris foncé, quelques éclats poussiéreux plus clairs
         k++;
