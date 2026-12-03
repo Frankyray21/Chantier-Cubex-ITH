@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { materiauSol, RELIEF } from './sol.js';
+import { materiauSol, RELIEF, reliefBrut, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
@@ -415,6 +415,8 @@ export class Chantier {
     // Le roc, le treillis et les boulons sont générés (js/galerie.js) une fois les objets posés.
     const gal = (await this.charge('galerie.glb')).scene;
     for (const n of ['Galerie_Roc', 'Galerie_Grillage', 'Galerie_Soutenement']) gal.getObjectByName(n)?.removeFromParent();
+    // (v38) l'ancien sol de galerie.glb, caché sous le sol généré, est descendu de 15 cm : il ne perce plus dans les creux du dénivelé
+    { const gs = gal.getObjectByName('Galerie_Sol'); if (gs) gs.position.y -= 0.15; }
     S.add(gal);
     const gal2 = gal.clone(); gal2.position.x = 36.5; gal2.scale.x = -1; S.add(gal2);
     gal.userData.sansRelief = gal2.userData.sansRelief = true;
@@ -526,7 +528,15 @@ export class Chantier {
     for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let d = D[k];
       if (i < nx - 1) d = Math.min(d, D[k + 1] + d1); if (j < nz - 1) { d = Math.min(d, D[k + nx] + d1); if (i < nx - 1) d = Math.min(d, D[k + nx + 1] + d2); if (i > 0) d = Math.min(d, D[k + nx - 1] + d2); } D[k] = d; }
     const data = new Uint8Array(nx * nz);
-    for (let k = 0; k < D.length; k++) { const t = Math.min(1, Math.max(0, (D[k] - 0.1) / 0.6)); data[k] = Math.round(255 * t * t * (3 - 2 * t)); }
+    // relief brut calculé une fois (centre de chaque case), puis multiplié par le masque
+    if (!this.reliefBrut || this.reliefBrut.length !== nx * nz) {
+      this.reliefBrut = new Float32Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) this.reliefBrut[j * nx + i] = reliefBrut(Z.x + (i + 0.5) * pas, Z.y + (j + 0.5) * pas);
+    }
+    for (let k = 0; k < D.length; k++) {
+      let t = Math.min(1, Math.max(0, (D[k] - 0.1) / 0.6)); t = t * t * (3 - 2 * t);
+      data[k] = Math.round(255 * Math.min(1, Math.max(0, (this.reliefBrut[k] * t - H_MIN) / H_ETENDUE)));
+    }
     let tex = RELIEF.uMasque.value;
     if (!tex || tex.image.width !== nx) {
       tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
@@ -534,7 +544,37 @@ export class Chantier {
       RELIEF.uMasque.value = tex;
     } else tex.image.data.set(data);
     tex.needsUpdate = true; RELIEF.uRelief.value = 1;
+    if (!RELIEF.uEau.value) RELIEF.uEau.value = this.carteEau(nx, nz, pas, Z);
     this.reliefMs = +(performance.now() - t0).toFixed(0);
+  }
+
+  // ---------- eau de forage (v37) ----------
+  // L'eau et l'air du marteau ressortent au collet du trou en cours de forage (sous le mât) : l'eau chargée de fines
+  // descend la pente du sol (relief brut) en serpentant, se perd en filets et s'accumule en flaque au point bas.
+  carteEau(nx, nz, pas, Z) {
+    const E = new Float32Array(nx * nz), R = this.reliefBrut;
+    const h = (x, z) => { const i = Math.min(nx - 1, Math.max(0, Math.floor((x - Z.x) / pas))), j = Math.min(nz - 1, Math.max(0, Math.floor((z - Z.y) / pas))); return R[j * nx + i]; };
+    const tache = (x, z, r, a) => {   // disque doux de rayon r (m), intensité a
+      const i0 = Math.floor((x - r - Z.x) / pas), i1 = Math.ceil((x + r - Z.x) / pas), j0 = Math.floor((z - r - Z.y) / pas), j1 = Math.ceil((z + r - Z.y) / pas);
+      for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) {
+        const d = Math.hypot(Z.x + (i + 0.5) * pas - x, Z.y + (j + 0.5) * pas - z) / r; if (d < 1) E[j * nx + i] = Math.max(E[j * nx + i], a * (1 - d * d)); }
+    };
+    let alea = 7; const rnd = () => (alea = (alea * 16807) % 2147483647) / 2147483647;
+    tache(7.02, -0.41, 0.75, 1);            // collet : flaque de boue autour du tube
+    for (const dep of [0.3, 2.1, 4.0]) {   // trois filets partent du collet
+      let x = 7.02 + Math.cos(dep) * 0.5, z = -0.41 + Math.sin(dep) * 0.5, dx = Math.cos(dep), dz = Math.sin(dep);
+      for (let k = 0; k < 220; k++) {
+        const g = 0.1, gx = (h(x + g, z) - h(x - g, z)) / (2 * g), gz = (h(x, z + g) - h(x, z - g)) / (2 * g);
+        dx = dx * 0.85 - gx * 3 + (rnd() - 0.5) * 0.25; dz = dz * 0.85 - gz * 3 + (rnd() - 0.5) * 0.25;
+        const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
+        x += dx * 0.04; z = Math.max(-2.1, Math.min(2.1, z + dz * 0.04));
+        tache(x, z, 0.07 + 0.08 * Math.sin(k * 0.21) ** 2, 0.85 - k / 600);
+        if (Math.hypot(gx, gz) < 0.004 && k > 60) { tache(x, z, 0.5 + rnd() * 0.4, 0.9); break; }   // point bas : flaque
+      }
+    }
+    const data = new Uint8Array(nx * nz); for (let k = 0; k < E.length; k++) data[k] = Math.round(255 * Math.min(1, E[k]));
+    const t = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
+    t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
   // ---------- roc, treillis et boulons de la galerie (js/galerie.js) ----------

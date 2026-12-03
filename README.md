@@ -13,6 +13,11 @@ le chantier (pas de niveleuse), donc le sol ondule, un cordon de déblais longe 
 bourrelets et des tas. Le relief est mis à zéro sous et autour de tout ce qui touche le sol (masque vu de dessus,
 Chantier.majReliefSol, refait quand un objet bouge). Chaque trou déjà foré porte un cône à l'envers, base à ras du sol.
 
+v38 : la hauteur du sol est cuite dans une carte (5 cm) lue par le vertex shader ET par la marche du visiteur, qui
+monte sur les tas et descend dans les creux. L'eau de forage sort du collet en cours de forage, descend la pente en
+filets et s'accumule en flaque au point bas (Chantier.carteEau). Traces de bottes crantées dans la boue autour de la
+foreuse et de la console. L'ancien sol de galerie.glb est descendu de 15 cm pour ne plus percer dans les creux.
+
 ## Démarrage fluide (v31, v32)
 
 Après le téléchargement, l'écran de chargement prépare l'affichage (js/main.js, prepareAffichage) : shaders compilés

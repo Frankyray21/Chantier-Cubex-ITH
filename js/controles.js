@@ -1,6 +1,7 @@
 // controles.js : visite à la 1re personne. Souris : glisser pour regarder, molette pour avancer ; flèches du clavier aussi.
 // Tactile : un doigt glisse pour regarder, manette virtuelle en bas à gauche pour marcher. Un clic ou une tape sans glisser = choisir.
 import * as THREE from '../vendor/three.module.min.js';
+import { hauteurSol } from './sol.js';
 
 export class Controles {
   constructor(camera, dom, ch) {
@@ -59,7 +60,7 @@ export class Controles {
     zone.addEventListener('pointerup', lache); zone.addEventListener('pointercancel', lache);
   }
 
-  place(x, z, lacet, tangage = -0.08) { this.cam.position.set(x, this.oeil, z); this.lacet = lacet; this.tangage = tangage; }
+  place(x, z, lacet, tangage = -0.08) { this.solY = undefined; this.cam.position.set(x, this.oeil, z); this.lacet = lacet; this.tangage = tangage; }
 
   avance(av, cote) {
     const p = this.cam.position, f = new THREE.Vector3(-Math.sin(this.lacet), 0, -Math.cos(this.lacet)), d = new THREE.Vector3(-f.z, 0, f.x);
@@ -88,7 +89,10 @@ export class Controles {
       this.lacet += tour * dt * 1.6;
       if (av || co) this.avance(av * this.vitesse * dt, co * this.vitesse * dt);
     }
-    this.cam.position.y = this.oeil;
+    // (v37) le visiteur suit le dénivelé du sol : il monte sur les tas de déblais et descend dans les creux (lissé)
+    const hs = hauteurSol(this.cam.position.x, this.cam.position.z);
+    this.solY = this.solY === undefined ? hs : this.solY + (hs - this.solY) * Math.min(1, dt * 8);
+    this.cam.position.y = this.oeil + this.solY;
     this.cam.rotation.set(this.tangage, this.lacet, 0, 'YXZ');
   }
 }
