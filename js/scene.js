@@ -12,6 +12,7 @@ import { construitGalerie } from './galerie.js';
 import { construitRack } from './rack.js';
 import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
+import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -380,6 +381,26 @@ export class Chantier {
     }
   }
 
+  // Place de travail type « Typical Cubex Work Place 2 » (dessin M.R.I.) : le long de la paroi +Y, après le R-55 rapproché du mât :
+  // conteneur rouge, palette de barils, coffre à outils ITH ; au front, derrière le panier de la Cubex : support grillagé.
+  async poseRangee() {
+    const S = this.scene;
+    const pose = (o, X, Y, lacet) => { o.position.copy(U(X, Y, 0)); o.rotation.y = -lacet * RAD; o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); S.add(o); this.solide(o, 0.04); return o; };
+    this.conteneurRouge = pose(conteneur(), 1755, 212, 180);
+    this.acteur('conteneur', this.conteneurRouge, "Conteneur d'entreposage", { cible: false });
+    this.paletteBarils = pose(paletteBarils(), 1915, 197, 180);
+    this.acteur('palette_barils', this.paletteBarils, "Palette de rétention et barils d'huile", { cible: false });
+    const cof = (await this.charge('coffre_ith.glb')).scene; cof.name = 'Coffre_ITH';
+    this.coffreITH = pose(cof, 2061, 210, 180);
+    this.acteur('coffre_ith', this.coffreITH, 'Coffre à outils', { cible: false });
+    // panneau de grillage : pied au sol, centré
+    const pan = (await this.charge('panneau_grillage.glb')).scene;
+    const b = new THREE.Box3().setFromObject(pan), c = b.getCenter(new THREE.Vector3());
+    const panneau = new THREE.Group(); pan.position.set(-c.x, -b.min.y, -c.z); panneau.add(pan);
+    this.supportGrillage = pose(supportGrillage(panneau, 7), 55, 180, 90);
+    this.acteur('support_grillage', this.supportGrillage, 'Support de panneaux de grillage', { cible: false });
+  }
+
   // sort un nœud de son lot en gardant sa place monde, dans un pivot posé au bas-centre de sa boîte
   extrait(noeud) {
     this.scene.updateMatrixWorld(true);
@@ -458,10 +479,10 @@ export class Chantier {
     taches.push(this.detailsCubex());
     taches.push(this.solGenere());
     taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); o.userData.solide = this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
-    taches.push(this.pose('r55.glb', 1608, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
+    taches.push(this.pose('r55.glb', 1408, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
     // Surcompresseur R-55 Booster sur son chariot (pieces-3d v2, manuel CUBEX/MRI R-55 Booster Reciprocating F03-F05) :
     // bout arrière (sortie HP et entrée BP) vers la foreuse, timon vers le fond de la galerie. L'ancien patin ouvert est dans archive/.
-    taches.push(this.pose('surcompresseur_r55_booster.glb', 1660, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
+    taches.push(this.pose('surcompresseur_r55_booster.glb', 1460, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
@@ -478,7 +499,7 @@ export class Chantier {
     taches.push(this.pose('SM_Boite_Cles.glb', 840, 190, 90.5));
     taches.push(this.pose('SM_Chiffon.glb', 815, 191, 57));
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
-    taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1462, -232, 0));
+    taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1760, -232, 0));
     // ---------- train de forage ----------
     // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29 ; cadre refait en v27) : 12 tiges 3 1/2 po jaunes usées,
     // inclinées à 17°, appuyées sur le dossier du rack ; origine 8 cm devant le treillis (z 2,74) : rien ne touche la paroi,
@@ -497,6 +518,7 @@ export class Chantier {
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
     // (v34) le marteau 4 po couché au sol est retiré (archive/LISEZMOI.md)
     await Promise.all(taches);
+    await this.poseRangee();
     this.galerieGeneree();
     await this.boyauxSimules();
     // gaines : version détaillée près du visiteur (plis du conduit), allégée ailleurs
@@ -968,7 +990,7 @@ export class Chantier {
     const mt = this.marteau.clone(); mt.position.set(this.mat.x, -0.55, this.mat.z); mt.rotation.set(0, 0, 0); mt.visible = false;
     this.scene.add(mt); this.marteauTete = mt; this.acteur('marteau_tete', mt, 'Marteau 6 po au collet');
     // bidon d'huile entre le R-55 et le ruban (variante de D01), caché au départ
-    const bid = this.scene.children.find(o => o.userData.fichier === 'SM_Bidon_Huile_20L.glb' && o.position.distanceTo(U(1462, -232)) < 0.01);
+    const bid = this.scene.children.find(o => o.userData.fichier === 'SM_Bidon_Huile_20L.glb' && o.position.distanceTo(U(1760, -232)) < 0.01);
     const b2 = bid.clone(); b2.position.copy(U(2050, -60, 0)); b2.visible = false; this.scene.add(b2);
     this.bidonEntree = b2; this.acteur('bidon_entree', b2, 'Bidon d\'huile 20 L');
   }
