@@ -3,6 +3,28 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Arrosage des cuttings (v46)
+
+Les foreurs arrosent entre chaque tige : ils nettoient la foreuse et chassent les cuttings du collet. En visite libre, le
+boyau d'arrosage (1 po, 15 m) est lové au pied de la paroi, vissé à son piquage sur le réseau d'eau ; la pastille jaune le
+met en main, « Ouvrir l'eau » (ou Espace) ouvre la vanne de la lance, « Poser le boyau » le laisse où l'on est.
+
+- `js/lavage.js` : cœur de simulation sans dépendance. Le sol autour de la Cubex (9,2 × 5,2 m) est découpé en cases de
+  2,5 cm (4 cm sur téléphone) : sol dur, couche de cuttings, eau, gravier en suspension. L'eau coule sur le relief du sol,
+  le jet arrache et chasse le gravier devant lui, l'eau le porte tant qu'elle va vite et le redépose où elle ralentit, le
+  gravier sec s'éboule à son angle de talus. Rien n'apparaît ni ne disparaît : `sim.bilan()` donne total = apports.
+- `js/rendu-lavage.js` : couche de gravier posée par-dessus le sol du jeu, eau laiteuse, jet de la lance, gerbe de forage.
+- `js/arrosage.js` : lien avec le jeu. Le bourrelet de cuttings du trou en cours (17 L), qui faisait partie du sol fixe,
+  devient la couche lavable ; le collet est ramené sous la tige (il était 17 cm à côté) ; tout objet à moins de 7,5 cm du
+  sol barre l'eau (patins des chenilles, pieds des tables) ; le jet s'arrête sur la machine et son eau retombe au sol ;
+  le sol mouillé fonce puis sèche en un quart d'heure ; boyau en corde simulée (il se déroule, contourne les machines).
+- Forage (« Piloter la Cubex ») : toute la roche forée ressort au collet, foisonnée (trou de 6 ½ po : 50 L par tige de
+  5 pi). 55 % retombent en couronne au bord du trou, le reste est soufflé jusqu'à 2,8 m du côté ouvert des tables ;
+  mouillés et sans poussière si l'eau est ouverte.
+- Essais du calcul : `node --test essais/lavage.test.mjs` (15 essais : conservation, obstacles, talus, bords, budget).
+- À confirmer sur le terrain : type de lance et piquage du boyau d'arrosage, part des cuttings qui reste au collet,
+  où les foreurs poussent le matériel en arrosant.
+
 ## Remontée des tiges, révision complète (v44)
 
 - Mécanique unique pour les manœuvres jouées (bouton) et le pilotage : les mâchoires des tables prennent la coche juste

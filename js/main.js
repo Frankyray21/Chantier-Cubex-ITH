@@ -6,6 +6,7 @@ import { Jeu } from './jeu.js';
 import { Amenagement } from './amenagement.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
+import { Arrosage } from './arrosage.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -100,6 +101,9 @@ async function prepareAffichage() {
   // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
   const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
   window.__cubex.pil = pil;
+  // arrosage (v46) : bourrelet de cuttings lavable au collet du trou en cours, eau qui coule sur le sol, boyau d'arrosage
+  const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile }); window.__cubex.arro = arro;
+  await arro.prepare().catch(e => console.warn('arrosage non préparé :', e));
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
   await prepareAffichage();
@@ -282,15 +286,23 @@ async function prepareAffichage() {
   if (params.get('partie')) { jeu.demarreReperer(params.get('partie').split(',')); }
 
   const horloge = new THREE.Clock();
-  renderer.setAnimationLoop(() => {
+  let fondVu = null;   // fond du trou à l'image précédente (pilotage)
+  const boucle = () => {
     const dt = Math.min(horloge.getDelta(), 0.05);
     if (window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     else if (window.__vueDessus) { camera.position.set(9, 26, 0.01); camera.lookAt(9, 0, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
     else ctl.maj(dt);
+    arro.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     ch.maj(dt);
     majCommande(dt);
     pil?.maj(dt, jeu.mode === 'pilote' && ctl.actif);
-    if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); }   // un objet a bougé : le sol se remet plat dessous
+    {   // forage (pilotage) : la roche forée depuis l'image précédente ressort au collet, soufflée par l'air du marteau
+      const P = ch.pilote, f = P?.prend ? P.s.fond : null;
+      if (f !== null && fondVu !== null && P.fore && f < fondVu) { const A = ch.animCubex.axe(); arro.forage(fondVu - f, A.x, A.z, P.s.eau, Math.min(1, (fondVu - f) / (0.012 * dt)), dt); }
+      else arro.forage(0);
+      fondVu = f;
+    }
+    if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); arro.solChange(); }   // un objet a bougé : le sol se remet plat dessous
     renderer.render(ch.scene, camera);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
@@ -299,6 +311,8 @@ async function prepareAffichage() {
       if (p.z > 1) bandeau.hidden = true;
       else bandeau.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px)`;
     }
-  });
+  };
+  renderer.setAnimationLoop(boucle);
+  window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
 })().catch(e => { console.error(e); $('#charge-txt').textContent = 'Erreur de chargement : ' + e.message; });

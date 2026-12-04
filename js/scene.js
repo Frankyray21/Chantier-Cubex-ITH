@@ -13,6 +13,7 @@ import { construitRack } from './rack.js';
 import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
+import { degageCollet, TROU, LOVE } from './arrosage.js';
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -372,13 +373,16 @@ export class Chantier {
   // Sol du chantier généré pour Unreal (Sol_Chantier, Sol_Collets, Sol_Eclats) : il recouvre la cuvette
   // de la galerie, à z ≈ 0 comme la base de tous les objets posés.
   async solGenere() {
-    const mats = { sol: materiauSol(0), eclats: materiauSol(1), trou: materiauSol(2) };
+    const mats = { sol: materiauSol(0), eclats: materiauSol(1), trou: materiauSol(2) }, racines = {};
     for (const n of ['Sol_Chantier', 'Sol_Collets', 'Sol_Eclats']) {
       const o = (await this.charge(n + '.glb')).scene; o.name = n;
       o.traverse(m => { if (m.isMesh) { m.material = mats[m.material.name] || mats.sol; m.castShadow = n === 'Sol_Eclats'; m.receiveShadow = true; } });
       o.userData.sansRelief = true;   // le sol lui-même ne compte pas dans le masque du dénivelé
-      this.scene.add(o);
+      this.scene.add(o); racines[n] = o;
     }
+    // (v46) le collet du trou en cours de forage vient sous la tige (il était 17 cm à côté) ; son bourrelet de cuttings
+    // sort du sol fixe et devient la couche lavable au boyau (arrosage.js)
+    this.bourrelet = degageCollet(racines);
   }
 
   // Place de travail type « Typical Cubex Work Place 2 » (dessin M.R.I.) : le long de la paroi +Y, après le R-55 rapproché du mât :
@@ -617,7 +621,7 @@ export class Chantier {
     const n = this.mobile ? 1600 : 5200, parForme = Math.ceil(n / formes.length);
     const groupe = new THREE.Group(); groupe.name = 'Eclats_3D'; groupe.userData.sansRelief = true;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), po = new THREE.Vector3(), c = new THREE.Color();
-    const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];
+    const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];   // densité des éclats : inchangée, pour qu'ils restent où ils étaient
     // hauteur du maillage Sol_Chantier lui-même (avant relief), en cases de 10 cm : les éclats s'y posent exactement
     const base = new Float32Array(Math.ceil((Z.z - Z.x) / 0.1) * Math.ceil((Z.w - Z.y) / 0.1)).fill(NaN), bnx = Math.ceil((Z.z - Z.x) / 0.1);
     const solM = this.scene.getObjectByName('Sol_Chantier'), vv = new THREE.Vector3();
@@ -637,8 +641,11 @@ export class Chantier {
         const t = 0.008 + Math.pow(rnd(), 3) * 0.06;   // surtout de petits éclats, quelques gros
         e.set((rnd() - 0.5) * 0.6, rnd() * 6.28, (rnd() - 0.5) * 0.6); q.setFromEuler(e);
         po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.15, z); sc.set(t, t, t);   // à demi enfoncé dans les fines
-        im.setMatrixAt(k, m4.compose(po, q, sc));
-        const v = 0.012 + Math.pow(rnd(), 1.6) * 0.06; im.setColorAt(k, c.setRGB(v, v, v * 1.03));   // roc gris foncé, quelques éclats poussiéreux plus clairs
+        const v = 0.012 + Math.pow(rnd(), 1.6) * 0.06;   // roc gris foncé, quelques éclats poussiéreux plus clairs
+        // (v46) rien au-dessus de la bouche du trou en cours ni sous le boyau d'arrosage lové (tirages faits quand même :
+        // les autres éclats restent où ils étaient)
+        if (Math.hypot(x - TROU.x, z - TROU.z) < 0.15 || Math.hypot(x - LOVE.x, z - LOVE.z) < LOVE.r) continue;
+        im.setMatrixAt(k, m4.compose(po, q, sc)); im.setColorAt(k, c.setRGB(v, v, v * 1.03));
         k++;
       }
       im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
@@ -653,7 +660,9 @@ export class Chantier {
       const t = 0.1 + Math.pow(rnd(), 2) * 0.15;
       e.set((rnd() - 0.5) * 0.8, rnd() * 6.28, (rnd() - 0.5) * 0.8); q.setFromEuler(e);
       po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.2, z); sc.set(t, t * (0.8 + rnd() * 0.5), t);
-      gros.setMatrixAt(kg, m4.compose(po, q, sc)); const v = 0.012 + rnd() * 0.03; gros.setColorAt(kg, c.setRGB(v, v, v * 1.03)); kg++;
+      const v = 0.012 + rnd() * 0.03;
+      if (Math.hypot(x - LOVE.x, z - LOVE.z) < LOVE.r + 0.2) continue;   // (v46) pas de bloc sous le boyau d'arrosage lové
+      gros.setMatrixAt(kg, m4.compose(po, q, sc)); gros.setColorAt(kg, c.setRGB(v, v, v * 1.03)); kg++;
     }
     gros.count = kg; gros.instanceMatrix.needsUpdate = true; if (gros.instanceColor) gros.instanceColor.needsUpdate = true;
     gros.castShadow = true; gros.receiveShadow = true; gros.frustumCulled = false; groupe.add(gros);
@@ -672,9 +681,9 @@ export class Chantier {
         const d = Math.hypot(Z.x + (i + 0.5) * pas - x, Z.y + (j + 0.5) * pas - z) / r; if (d < 1) E[j * nx + i] = Math.max(E[j * nx + i], a * (1 - d * d)); }
     };
     let alea = 7; const rnd = () => (alea = (alea * 16807) % 2147483647) / 2147483647;
-    tache(7.02, -0.41, 0.75, 1);            // collet : flaque de boue autour du tube
+    tache(TROU.x, TROU.z, 0.75, 1);            // collet : flaque de boue autour du tube
     for (const dep of [0.3, 2.1, 4.0]) {   // trois filets partent du collet
-      let x = 7.02 + Math.cos(dep) * 0.5, z = -0.41 + Math.sin(dep) * 0.5, dx = Math.cos(dep), dz = Math.sin(dep);
+      let x = TROU.x + Math.cos(dep) * 0.5, z = TROU.z + Math.sin(dep) * 0.5, dx = Math.cos(dep), dz = Math.sin(dep);
       for (let k = 0; k < 220; k++) {
         const g = 0.1, gx = (h(x + g, z) - h(x - g, z)) / (2 * g), gz = (h(x, z + g) - h(x, z - g)) / (2 * g);
         dx = dx * 0.85 - gx * 3 + (rnd() - 0.5) * 0.25; dz = dz * 0.85 - gz * 3 + (rnd() - 0.5) * 0.25;

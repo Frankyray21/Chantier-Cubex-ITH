@@ -28,6 +28,9 @@ export const RELIEF = {
   uMasqueZone: { value: new THREE.Vector4(-0.5, -3.0, 37.5, 3.0) },   // xmin, zmin, xmax, zmax (m, repère three)
   uRelief: { value: 0 },                              // 0 tant que la carte n'est pas prête
   uEau: { value: null },                             // eau de forage qui coule du collet vers les creux (v37)
+  // (v46) arrosage : état de la simulation de lavage (arrosage.js) — canal bleu = sol mouillé par le boyau, 0 sec … 1 détrempé
+  uLavEtat: { value: null },
+  uLavZone: { value: new THREE.Vector4(0, 0, 0, 0) },  // x0, z0, 1/largeur, 1/profondeur de la zone simulée (0 : pas encore prête)
 };
 // La carte de hauteur est calculée une fois sur le processeur (5 cm) puis multipliée par le masque : le vertex shader
 // et la marche du visiteur (hauteurSol) lisent exactement la même hauteur. Codage : octet → -0,10 à +0,50 m.
@@ -90,11 +93,15 @@ export function materiauSol(mode = 0, k = 2.6) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += hr / length(modelMatrix[1].xyz);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDonnees = vec3(uv1, uv2.x);\nvNm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\nvarying float vRelief;\nuniform sampler2D uEau;\nuniform vec4 uMasqueZone;\nfloat solH = 0.0;\n' + BRUIT)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\nvarying float vRelief;\nuniform sampler2D uEau;\nuniform vec4 uMasqueZone;\nuniform sampler2D uLavEtat;\nuniform vec4 uLavZone;\nfloat solH = 0.0;\n' + BRUIT)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   // repère Unreal : x, y horizontaux (m), z vertical
   vec3 P = vec3(vMonde.x, vMonde.z, vMonde.y); vec2 p = P.xy;
   float wet = clamp(vDonnees.x,0.0,1.0), cut = clamp(vDonnees.y,0.0,1.0), sl = clamp(vDonnees.z,0.0,1.0);
+  // (v46) sol arrosé au boyau : mouillé là où l'eau de la simulation est passée (il sèche lentement)
+  float arrose = 0.0;
+  { vec2 ul = (p - uLavZone.xy) * uLavZone.zw; if (uLavZone.z > 0.0 && ul.x > 0.0 && ul.y > 0.0 && ul.x < 1.0 && ul.y < 1.0) arrose = texture2D(uLavEtat, ul).b; }
+  wet = max(wet, arrose * 0.85);
   vec3 col; float rug;
   ${mode === 0 ? `
   // ---- relief (m) : ondulation, boue étalée, ornières de chenilles et de pneus, fissures ----
