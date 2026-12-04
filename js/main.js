@@ -8,6 +8,8 @@ import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 
 const $ = s => document.querySelector(s);
+// espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
+const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const params = new URLSearchParams(location.search);
 // qualité auto : « mobile » sur écran tactile / téléphone, forçable par ?qualite=mobile|haute
 const mobile = params.has('qualite') ? params.get('qualite') === 'mobile'
@@ -111,7 +113,8 @@ async function prepareAffichage() {
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
       : jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(id) ? 'Touchez pour déplacer le chariot'
       : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
-      : id === 'cubex' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
+      : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
+      : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
     if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
@@ -134,14 +137,28 @@ async function prepareAffichage() {
   const ac = ch.animCubex, cmd = $('#commande-cubex'), btnDev = $('#btn-devisser'), txt = cmd.querySelector('.etape');
   const cubexPrete = () => !!ac?.prochaine();
   let cle = null, ombreT = 0;
-  const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = titre; txt.replaceChildren(b, texte); };
+  const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = fr(titre); txt.replaceChildren(b, fr(texte)); txt.classList.remove('ouverte'); };
+  // texte de l'étape : tronqué sur téléphone, déplié d'une touche
+  txt.onclick = () => txt.classList.toggle('ouverte');
+  // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige,
+  // et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
+  const empechement = p => {
+    if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Équipements ».';
+    if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Équipements ».';
+    if (!p.aide) {
+      const A = ac.axe(), proche = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(A.clone().setY(0)) < 1.5);
+      if (proche) return `${proche[1]} est à moins de 1,5 m du mât : déplacez-le avant de lancer « ${p.bouton} ».`;
+    }
+    return null;
+  };
   function lanceDevissage() {
-    const p = ac?.prochaine(); if (!p || (p.visiteSeule && jeu.mode !== 'visite')) return;
+    const p = ac?.prochaine(); if (!p || jeu.mode !== 'visite') return;
+    const e = empechement(p); if (e) { jeu.toast(e, 4200); return; }
     if (!ac.lance()) return;
     const messages = {
-      'Dévisser la tige': 'Le foreur lance le dévissage du joint ; personne à moins de 1,5 m du mât.',
-      'Sortir la tige': 'Le foreur redescend la tige du haut dans la table ; l\'aide-foreur attend à plus de 1,5 m du mât.',
-      'Tige suivante': 'Le foreur descend la tête sur la tige restée dans les tables pour remonter le train.',
+      'Dévisser la tige': 'Le foreur ferme les tables et dévisse le joint ; personne à moins de 1,5 m du mât.',
+      'Sortir la tige': 'Le foreur met la foreuse au neutre ; l\'aide-foreur s\'approche pour dévisser la tige à la main.',
+      'Tige suivante': 'Le foreur descend la tête sur la tige restée dans les tables pour remonter le train ; personne à moins de 1,5 m du mât.',
     };
     jeu.toast(messages[p.bouton] || p.bouton, 3200);
   }
@@ -150,14 +167,19 @@ async function prepareAffichage() {
   const rc = ch.repliCubex, btnRepli = $('#btn-repli');
   if (!rc) btnRepli.hidden = true;
   function lanceRepli() {
-    if (!rc || ac?.enCours() || !rc.lance()) return;
+    if (!rc || ac?.enCours()) return;
+    const pres = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(ac.axe().setY(0)) < 1.5);
+    if (pres) { jeu.toast(`${pres[1]} est à moins de 1,5 m du mât : déplacez-le avant de bouger le mât.`, 4200); return; }
+    if (!rc.lance()) return;
     jeu.toast(rc.replie() && rc.etape() === rc.ETAPES[0] ? 'Le foreur relève le mât ; personne à moins de 1,5 m du mât.'
       : 'Le foreur replie le mât pour le transport ; personne à moins de 1,5 m du mât.', 3200);
   }
   btnRepli.onclick = lanceRepli;
   function majCommande(dt) {
     if (!ac) return;
-    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer') && am.presents('cubex').length) || !!ch.pilote?.prend;
+    // les manœuvres se jouent en visite libre seulement (en Repérer, les erreurs mises en scène restent telles quelles)
+    cmd.hidden = !(ctl.actif && jeu.mode === 'visite' && am.presents('cubex').length) || !!ch.pilote?.prend;
+    $('#btn-equipements').disabled = ac.enCours() || !!rc?.enCours();
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;
@@ -167,8 +189,11 @@ async function prepareAffichage() {
     }
     if (rc) {
       // Départ en transport : seul le repli / dépliage est offert (trou vide). Départ en forage : seul le cycle de tiges.
-      btnRepli.hidden = !rc.transport; btnDev.hidden = rc.transport;
-      btnRepli.disabled = ac.enCours(); btnRepli.textContent = rc.replie() ? 'Déplier le mât' : 'Replier le mât';
+      const tr = !!rc.transport, txtR = rc.replie() ? 'Déplier le mât' : 'Replier le mât';   // le DOM n'est touché que s'il change
+      if (btnRepli.hidden !== !tr) btnRepli.hidden = !tr;
+      if (btnDev.hidden !== tr) btnDev.hidden = tr;
+      if (btnRepli.disabled !== ac.enCours()) btnRepli.disabled = ac.enCours();
+      if (btnRepli.textContent !== txtR) btnRepli.textContent = txtR;
     }
     if (rc?.replie()) {
       const k = 'replie';
@@ -195,22 +220,23 @@ async function prepareAffichage() {
       if ((ombreT += dt) > 0.25) { ombreT = 0; majOmbres(); }   // les ombres du mât et de l'aide suivent le mouvement
       return;
     }
-    const p = ac.prochaine(), d = ac.derniere(), bloque = p && p.visiteSeule && jeu.mode !== 'visite';
-    const k = `${p?.bouton}|${d?.fait}|${bloque}`;
+    const p = ac.prochaine(), d = ac.derniere(), manque = p ? empechement(p) : null;
+    const k = `${p?.bouton}|${d?.fait}|${manque}`;
     if (k === cle) return;
     if (cle && cle.startsWith('run')) majOmbres();   // fin d'une manœuvre : ombres à jour
     cle = k;
-    btnDev.disabled = !p || bloque;
-    btnDev.textContent = p ? p.bouton : d.fait;
-    if (bloque) ecrit(d.fait, `« ${p.bouton} » se joue en visite libre (l'aide-foreur participe à la manœuvre).`);
+    btnDev.disabled = !p;
+    btnDev.textContent = p ? p.bouton : d?.fait === 'Tige au rack' ? 'Rack plein' : (d?.fait || 'Terminé');
+    if (manque) ecrit(d ? d.fait : 'Fin du forage', manque);
+    else if (!p && d) ecrit('Rack plein', 'Toutes les places du rack à tiges sont prises : la remontée du train s\'arrête ici.');
     else if (d) { const e = d.ETAPES.at(-1); ecrit(e.titre, e.texte); }
-    else txt.textContent = 'Cubex : rotation arrêtée, joint sous les tables.';
+    else ecrit('Fin du forage', 'Rotation arrêtée, joint du saver sub juste au-dessus des tables. Le foreur peut dévisser la tige.');
   }
 
   // ---------- boutons ----------
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) {
-      jeu.toast('Le cycle de tiges est commencé : revenez au menu après la manœuvre ou rechargez la page pour partir en transport.', 4200);
+      jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Rechargez la page pour partir en transport.', 4200);
       return;
     }
     $('#hud-visite .pastille').textContent = transport ? 'Visite libre : Cubex en position de transport' : 'Visite libre : chantier conforme';
@@ -219,6 +245,7 @@ async function prepareAffichage() {
   $('#btn-visite').onclick = () => visite(false);
   // aménager : visite libre + catalogue ; « Terminer » revient à la visite libre
   const amenager = () => {
+    if (ac?.enCours() || rc?.enCours()) { jeu.toast('Manœuvre en cours : attendez qu\'elle finisse pour aménager la place.', 3200); return; }
     if (jeu.mode !== 'visite' || !$('#accueil').hidden) visite(false);
     jeu.mode = 'amenager'; $('#hud-visite').hidden = true; bandeau.hidden = true; am.ouvre();
   };

@@ -864,7 +864,7 @@ export function F15(api) {
   // 24 — Barres de guidage (sur les flancs), acier nu poli par le chariot
   for (const s of [1, -1]) {
     P('24', fuse(S,
-      box(2.6, 0.05, 0.05, 'steel', { r: 0.005, pos: [1.5, 0.115, s * 0.2] }),
+      box(2.76, 0.05, 0.05, 'steel', { r: 0.005, pos: [1.42, 0.115, s * 0.2] }),   // (jeu v43) jusqu'au-dessus des tables : le chariot descend jusqu'à la tige tenue
       cyl(0.0065, 0.002, 'charcoal', { seg: 16, pos: [2.765, 0.1395, s * 0.2] }),
     ), [0, 0.3, s * 0.12]);
   }
@@ -933,7 +933,7 @@ export function F15(api) {
       t.push(prismX(m([[0.236, 0.2], [0.26, 0.2], [0.33, 0.232], [0.33, 0.288], [0.278, 0.33], [0.236, 0.33]]), -0.16 + dx - 0.0075, -0.16 + dx + 0.0075, red));
       t.push(ring(0.028, 0.012, 0.015, red, { axis: 'x', pos: [-0.16 + dx, 0.26, s * 0.33] }));
     }
-    for (const x of [-0.3, -0.07]) {
+    for (const x of [-0.31, -0.041]) {
       t.push(at(box(0.05, 0.04, 0.06, red), [x, 0.7, s * 0.268]));
       t.push(cyl(0.022, 0.035, red, { pos: [x, 0.7375, s * 0.28] }));
     }
@@ -959,15 +959,19 @@ export function F15(api) {
       cyl(0.02, 0.035, material, { pos: [(x0 + x1) / 2, 0.7375, s * 0.1] }),
     ));
   };
-  P('1', insert(1, -0.35, -0.25, 0.052, 'castIron', true), onTable(1, [0, 0.3, 0.02]));
-  P('2', insert(-1, -0.35, -0.25, 0.075, 'castIron', true), onTable(-1, [0, 0.3, -0.02]));
-  P('3', insert(1, -0.11, -0.03, 0.05, 'grey'), onTable(1, [0, 0.3, 0.02]));
-  P('4', insert(-1, -0.11, -0.03, 0.072, 'grey'), onTable(-1, [0, 0.3, -0.02]));
+  // (jeu v43) Mâchoires en haut des tables, juste sous le flasque du dessus : elles prennent la coche (méplats à
+  // 3 po) de la tige tenue, dont l'épaulement et le filet dépassent au-dessus de la table, à portée du saver sub
+  // (comme sur la vidéo de chantier V1 : la table basse serre la pièce juste sous le joint). Centreurs en bas.
+  // Les deux moitiés sont à la cote de la tige de 3 1/2 po : mâchoires sur les méplats, centreurs au jeu près.
+  P('1', insert(1, -0.09, 0.008, 0.0395, 'castIron', true), onTable(1, [0, 0.3, 0.02]));
+  P('2', insert(-1, -0.09, 0.008, 0.0395, 'castIron', true), onTable(-1, [0, 0.3, -0.02]));
+  P('3', insert(1, -0.35, -0.27, 0.0465, 'grey'), onTable(1, [0, 0.3, 0.02]));
+  P('4', insert(-1, -0.35, -0.27, 0.0465, 'grey'), onTable(-1, [0, 0.3, -0.02]));
 
   // Vérins de mâchoires (6) et de centreurs (8) couchés sur les tables,
   // axes 5 / 10 (courts) et 7 (longs), bagues 9 et 11.
   for (const s of [1, -1]) {
-    for (const [ref, xc] of [['6', -0.3], ['8', -0.07]]) {
+    for (const [ref, xc] of [['6', -0.041], ['8', -0.31]]) {   // vérins des mâchoires (haut) et des centreurs (bas)
       const c = along(ram(S, 0.18, 0.04, { material: 'black', pin: 'y', ext: 0.35, ports: false }), s > 0 ? '-z' : 'z');
       c.position.set(xc, 0.765, s * 0.28);
       P(ref, tilt(s, c), onTable(s, [0, 0.5, s * 0.05]));

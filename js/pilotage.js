@@ -9,22 +9,20 @@
 // commandes. Simulation continue : rien n'apparaît ni ne disparaît ; chaque tige garde sa place.
 //
 // Train de tiges (repère du mât, X le long du mât) : tiges de 5 pi du bas (0) vers le haut. Chaque joint vissé garde son
-// engagement e (tours, 0 à 15 ; filet 2 3/8 API REG, 5 filets au pouce). Une tige reste à sa place tant que rien ne la porte :
+// engagement e (tours, 0 à TOURS = 7, filet conique ; 5 filets au pouce ; mêmes valeurs que cycle.js). Une tige reste à sa place tant que rien ne la porte :
 // elle pend à la tête (saver sub vissé), elle est prise par les slips (coche à la table), ou elle repose sur ce qu'il y a dessous.
 import * as THREE from '../vendor/three.module.min.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { FRAME } from './p3d/models/cubex-mri-5200/frame.js';
 import { EXT_FORAGE, EXT_TRANSPORT } from './p3d/models/cubex-mri-5200/general.js';
 import { BASCULE_TRANSPORT } from './p3d/anim/cubex-transport.js';
-import { outils, L_TIGE } from './cycle.js';
+import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { sortieTige } from './manoeuvre.js';
 import { PROFIL } from './galerie.js';
 import { hauteurSol } from './sol.js';
 
-const PAS = 25.4 / 5 / 1000;       // pas du filet (m par tour)
-const TOURS = 15;                  // tours d'un joint vissé à fond
 const SAVER_BAS = 0.304;           // bout du saver sub sous l'axe de la tête (F18)
-const X_TABLE = -0.205;            // haut de la tige (coche, méplats sous la boîte) quand les slips la prennent
+const X_TABLE = X_JOINT;           // haut de la tige quand les slips la prennent (coche dans les mâchoires du haut des tables, v43)
 const TOL_COCHE = 0.035;           // les slips trouvent la coche à ± 3,5 cm
 const DX_MIN = -1.36, DX_MAX = 1.42;   // course du chariot (tête) sur le mât, depuis sa pose du modèle
 const V_LENTE = 0.12, V_RAPIDE = 0.4;  // avance (m/s) : SLOW FEED (joystick), FAST FEED (boutons)
@@ -131,7 +129,7 @@ export class Pilotage {
     s.bascule = bascule; s.extension = extension; s.transport = transport;
     const rod = g => ({ g, mesh: g.children[0], spin: g.children[0].rotation.y, x: g.position.x });
     if (!transport) {
-      // départ (cubex-mat.js, t = 0) : tige jaune vissée au saver sub et à la tige noire, joint 45 cm sous la table
+      // départ (fin du forage, cycle.js) : tige du haut vissée au saver sub, joint du saver sub juste au-dessus des tables
       const bas = rod(A.bas), haut = rod(A.haut.parent);
       // la suite du train est déjà dans le trou, vissée sous la tige noire
       const dessous = [];
@@ -463,10 +461,11 @@ export class Pilotage {
   }
   envoieAide() {
     const pourquoi = this.aidePeut(); if (pourquoi) return pourquoi;
-    const n = this.tiges.length, t = this.tiges[n - 1], REPOS = 0.06, DEGAGE = 0.22;
-    const o = { G: t.g, mesh: t.mesh, joint: t.x - REPOS - DEGAGE, xh0: t.x, ang0: this.s.ang - CASSE * 2 * Math.PI, spin0: t.spin };
+    const n = this.tiges.length, t = this.tiges[n - 1];
+    // la tête reste où le foreur l'a laissée ; l'aide dévisse à la main les tours qui restent au saver sub
+    const o = { G: t.g, mesh: t.mesh, xh0: t.x, dx: this.s.dx, ang: this.s.ang, spin0: t.spin, tours: this.saver.e };
     const M = sortieTige(this.ch, this.anim, o);
-    this.aideM = { M, t: M.ETAPES[3].t, tige: t };
+    this.aideM = { M, t: M.ETAPES[1].t, tige: t };   // la foreuse est déjà au neutre : l'aide s'approche
     this.onEvenement?.('aide');
     return null;
   }
@@ -513,7 +512,7 @@ export class Pilotage {
     }
     // foreur : mains aux commandes
     const f = this.ch.foreur, w = lisse(this.mains || 0);
-    if (f && Math.abs(w - (f.userData.wLeviers ?? -1)) > 0.02) { f.userData.wLeviers = w; this.ch.posture(f, 'debout', null, 'mains', w); }
+    if (f && Math.abs(w - (f.userData.wLeviers ?? -1)) > 0.02) { f.userData.wLeviers = w; this.ch.poseForeur(w); }
   }
 
   bouge() { return this.prend && (Math.abs(this.s.v) > 1e-4 || Math.abs(this.s.w) > 1e-3 || !!this.aideM || this.cmd.boutons.size > 0 || Math.abs(this.cmd.joyG) + Math.abs(this.cmd.joyD) > 0.05); }

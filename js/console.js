@@ -4,6 +4,7 @@
 // bas de part et d'autre du clavier 12 boutons. Les décalques du clavier 12 ont deux bandes : rouge = mise en place (SET-UP),
 // noire = forage (Drilling). La console se replie pour dégager la vue.
 import { FONCTIONS } from './pilotage.js';
+import { TOURS } from './cycle.js';
 
 const CSS = `
 #console-ip67 { position: fixed; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 14; width: 820px; transform-origin: 50% 100%;
@@ -395,8 +396,8 @@ export class ConsoleIP67 {
     } else if (this.page === 'train') {
       const n = p.tiges.length;
       h += ligne('Tiges dans le trou', n ? String(n) : '0');
-      h += ligne('Saver sub', p.saver.e > 0 ? `vissé ${f(p.saver.e, 1)} / 15 tours${p.saver.casse ? ' · CASSÉ' : ''}` : 'libre', p.saver.casse ? 'al' : '');
-      for (let i = n - 2; i >= Math.max(0, n - 4); i--) h += ligne(`Joint ${i + 1}/${i + 2}`, p.joints[i].e > 0 ? `vissé ${f(p.joints[i].e, 1)} / 15${p.joints[i].casse ? ' · cassé' : ''}` : 'dévissé', p.joints[i].e > 0 ? '' : 'ok');
+      h += ligne('Saver sub', p.saver.e > 0 ? `vissé ${f(p.saver.e, 1)} / ${TOURS} tours${p.saver.casse ? ' · CASSÉ' : ''}` : 'libre', p.saver.casse ? 'al' : '');
+      for (let i = n - 2; i >= Math.max(0, n - 4); i--) h += ligne(`Joint ${i + 1}/${i + 2}`, p.joints[i].e > 0 ? `vissé ${f(p.joints[i].e, 1)} / ${TOURS}${p.joints[i].casse ? ' · cassé' : ''}` : 'dévissé', p.joints[i].e > 0 ? '' : 'ok');
       h += ligne('Prise des slips', p.tenue >= 0 ? `tige ${p.tenue + 1} (coche)` : '—');
       h += ligne('Rack', `${this.p.ch.rackTiges?.userData.prochain ?? 0} / ${this.p.ch.rackTiges?.userData.capacite ?? 0} places prises`);
     } else if (this.page === 'alarmes') {

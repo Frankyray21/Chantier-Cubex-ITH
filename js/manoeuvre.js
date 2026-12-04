@@ -1,69 +1,99 @@
-// manoeuvre.js : suite du dévissage — sortir la tige du haut du mât et la ranger au rack.
-// Ordre (François, 2026-11-29) : la tige du haut redescend jusqu'à ce que sa coche (méplats du bas de la tige)
-// se rende dans la table, qui la retient ; la tête « casse » le joint du saver sub (coup de rotation inverse, le filet
-// se décolle, moins d'un tour) ; la tête relève la tige, encore vissée, hors de la table ; la foreuse est mise au neutre
-// (PRO-OP-ITH-004, point 22 : gear box relevé et arrêté avant de manipuler les tiges). L'aide-foreur, resté à plus de
-// 1,5 m du mât pendant les mouvements (point 15), s'approche, finit de dévisser la tige À LA MAIN sous la tête,
-// puis la porte au rack à tiges.
-// Simulation continue : la tige retirée reste au rack, la tige du bas reste prise dans les tables, la tête reste en haut.
+// manoeuvre.js : « Sortir la tige » — la tige du haut pend au saver sub, joint déjà cassé par la machine (cycle.js).
+// Ordre (François, 2026-11-29) : la machine casse le joint en premier, l'aide-foreur finit de dévisser À LA MAIN, puis il
+// amène la tige au rack. Ici : le foreur arrête la rotation et met la foreuse au neutre (PRO-OP-ITH-004, point 22 : gear
+// box relevé et arrêté avant de manipuler les tiges) ; l'aide, resté à plus de 1,5 m du mât (point 15), s'approche,
+// dévisse la tige à deux mains par quarts de tour, la sort de la boîte du saver sub en la descendant tout droit, recule,
+// la porte debout contre lui jusqu'au rack, pose son pied dans le bac et la bascule contre les traverses.
+// Simulation continue : la tête reste en haut, la tige du bas reste dans les tables, la tige rangée devient une pièce du
+// rack (elle suit le rack si on le déplace).
 import * as THREE from '../vendor/three.module.min.js';
-import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
-import { TIGE } from './p3d/models/train-forage-ith/forme.js';
+import { hauteurSol } from './sol.js';
+import { outils, leviers, TOURS, CASSE, PAS } from './cycle.js';
 
-const L_TIGE = TIGE.longueurs[5] / 1000;
-const SAVER_BAS = 0.304;               // bout du saver sub sous l'axe de la tête (comme cubex-mat.js)
-const PAS = 25.4 / 5 / 1000;           // filet 5 au pouce
-const CASSE = 0.4;                      // coup de rotation qui casse le joint du saver sub (tours)
-const TOURS_MAIN = 6;                   // tours faits à la main par l'aide pour libérer la tige
-const REPOS = 0.06;                     // la tige du haut repose sur la tige du bas, filet non vissé (m au-dessus du joint)
-const DEGAGE = 0.22;                    // la tête relève la tige : sa coche sort de la table
-const VITESSE = 1.0;                    // marche (m/s)
+const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
+const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
+const V_VIDE = 1.0, V_CHARGE = 0.6;     // marche (m/s) : à vide, avec la tige de 20 kg
+const ACC = 0.8;                        // accélération et freinage de la marche (m/s²)
+const R_MAIN = 0.058;                   // de l'axe de la tige au point de prise de la main (rayon 44,5 mm + gant)
 
 export const ETAPES_SORTIE = [
-  { d: 4, titre: 'Redescendre la tige', texte: 'La tête redescend la tige du haut : sa coche se rend dans la table, qui la retient. Le bout repose sur la tige du bas.' },
-  { d: 2.5, titre: 'Casser la tige', texte: 'Coup de rotation à gauche : la table retient la tige par sa coche, le joint du saver sub se décolle. La tige reste vissée.' },
-  { d: 3, titre: 'Dégager la coche, neutre', texte: 'La tête relève la tige, encore vissée, hors de la table. Le foreur arrête la rotation et met la foreuse au neutre (PRO-OP-ITH-004, point 22).' },
-  { d: 0, titre: 'L\'aide approche', texte: 'Plus rien ne bouge : l\'aide-foreur, resté à plus de 1,5 m du mât, s\'approche de la tige suspendue.' },
-  { d: 6, titre: 'Dévisser à la main', texte: 'Le joint cassé, l\'aide tourne la tige à deux mains sous la tête jusqu\'à ce que le filet se libère ; il en retient le poids.' },
-  { d: 2.5, titre: 'Sortir la tige', texte: 'Filet libre : l\'aide abaisse un peu la tige pour dégager le saver sub et recule d\'un pas, la tige debout contre lui.' },
+  { d: 1.5, titre: 'Neutre', texte: 'Le foreur arrête la rotation et met la foreuse au neutre (PRO-OP-ITH-004, point 22). Plus rien ne bouge au mât.' },
+  { d: 0, titre: 'L\'aide approche', texte: 'L\'aide-foreur, resté à plus de 1,5 m du mât pendant les mouvements, s\'approche de la tige suspendue au saver sub.' },
+  { d: 0, titre: 'Dévisser à la main', texte: 'Le joint du saver sub ne tient plus serré (cassé par la machine, ou vissé sans serrer) : l\'aide tourne la tige à gauche, à deux mains, par quarts de tour, jusqu\'à ce que le filet se libère. Il en retient le poids.' },
+  { d: 3, titre: 'Sortir la tige', texte: 'Filet libre : l\'aide descend la tige tout droit pour sortir la broche de la boîte du saver sub, puis recule d\'un pas, la tige debout contre lui.' },
   { d: 0, titre: 'Porter au rack', texte: 'La tige (5 pi, environ 20 kg) est portée debout contre le corps, à deux mains, à pas lents jusqu\'au rack.' },
-  { d: 3, titre: 'Ranger la tige', texte: 'L\'aide pose le pied de la tige dans le bac, puis la pousse contre la paroi dans un emplacement libre.' },
-  { d: 1.5, titre: 'Tige rangée', texte: 'La tige du bas reste prise dans les tables, prête pour la suite.' },
+  { d: 3.5, titre: 'Ranger la tige', texte: 'L\'aide fléchit les genoux pour poser le pied de la tige dans le bac, puis la bascule contre les traverses du rack, dans un emplacement libre.' },
+  { d: 2, titre: 'Tige rangée', texte: 'L\'aide lâche la tige, recule et se retourne vers le mât. La tige du bas reste prise dans les tables.' },
 ];
 
 const lisse = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const lin = k => Math.min(1, Math.max(0, k));
+const Y = new THREE.Vector3(0, 1, 0);
+const yawDe = d => Math.atan2(d.x, d.z);
+const avantDe = y => new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
+const ecartAngle = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 /**
- * ch : le chantier (travailleurs, rack, scène) ; anim : rendu de animerMat ; fin : etat(DUREE) de cubex-mat.js.
- * Rend { ETAPES, DUREE, poser(t) } ; poser est déterministe (t en s depuis le début de la sortie).
+ * Trajet à pied de P à Q : pivot sur place en piétinant (un pas par 45°), marche à vitesse v avec accélération et
+ * freinage, pivot final vers y1. recule : marche à reculons (le regard reste y0). Rend { D, en(t) }.
  */
-// o : { G (groupe de la tige du haut, origine au pied, axe Y), mesh (la tige, tourne sur son axe Y), joint (épaulement
-// de la tige du bas, repère du mât), xh0 (pied de la tige du haut au départ), ang0 (angle du saver sub), spin0 (angle de la tige) }
-export function sortieTige(ch, anim, o) {
-  const { rodY, carriageX: cx } = MAST;
-  const { chariot, saver, fut } = anim.corps;
-  const { G, mesh: haut } = o;
-  const xb = o.joint, xh0 = o.xh0, xhR = xb + REPOS;
-  const dxDe = xh => xh + L_TIGE + SAVER_BAS - cx;
-  const dx0 = dxDe(xh0), dxR = dxDe(xhR), dxB = dxR + CASSE * PAS, dxH = dxB + DEGAGE;
-  const a0 = o.ang0, s0 = o.spin0, AX = new THREE.Vector3(1, 0, 0);
-  const tete = (dx, ang) => {
-    for (const { p, base } of chariot) p.position.copy(base).addScaledVector(AX, dx);
-    fut.position.set(cx + dx, 0, 0);
-    if (saver) saver.rotation.x = ang;
+export function trajet(P, Q, y0, y1, v, recule = false) {
+  const d = Q.clone().sub(P).setY(0), L = d.length(), cap = recule || L < 0.05 ? y0 : yawDe(d);
+  const w = v < 0.8 ? 1.2 : 1.8;                                 // vitesse de pivot (rad/s), plus lente chargé
+  const a1 = ecartAngle(y0, cap), a2 = ecartAngle(cap, y1);
+  const t1 = Math.abs(a1) > 0.02 ? Math.max(0.35, Math.abs(a1) / w) : 0, t3 = Math.abs(a2) > 0.02 ? Math.max(0.35, Math.abs(a2) / w) : 0;
+  const ta = Math.min(v / ACC, Math.sqrt(L / ACC)), vm = ACC * ta, t2 = L < 1e-3 ? 0 : 2 * ta + Math.max(0, L - vm * ta) / vm;
+  const D = t1 + t2 + t3;
+  const lpas = v < 0.8 ? 0.5 : 0.62;                             // longueur d'un pas (m)
+  const pas1 = Math.abs(a1) / (Math.PI / 4) * Math.PI, pas2 = L / lpas * Math.PI;
+  const s = (t) => {                                             // distance parcourue à t dans la phase de marche
+    if (t <= 0) return 0; if (t >= t2) return L;
+    if (t < ta) return 0.5 * ACC * t * t;
+    if (t > t2 - ta) { const r = t2 - t; return L - 0.5 * ACC * r * r; }
+    return 0.5 * ACC * ta * ta + vm * (t - ta);
   };
+  function en(t) {
+    const pos = new THREE.Vector3(), out = { pos, yaw: y0, pas: null, amp: 0 };
+    if (t < t1) {                                                // pivot de départ : petits pas sur place
+      const u = lisse(t / t1); out.yaw = y0 + a1 * u; pos.copy(P);
+      out.pas = pas1 * u; out.amp = 0.45 * Math.sin(Math.PI * Math.min(1, t / t1));
+    } else if (t < t1 + t2) {
+      const tt = t - t1, x = s(tt); pos.copy(P).addScaledVector(d, L > 0 ? x / L : 0); out.yaw = cap;
+      out.pas = pas1 + (recule ? -1 : 1) * x / lpas * Math.PI;
+      const vit = tt < ta ? ACC * tt : tt > t2 - ta ? ACC * (t2 - tt) : vm;
+      out.amp = Math.min(1, vit / 0.6 + 0.15) * Math.min(1, tt / 0.25, (t2 - tt) / 0.25 + 0.2);
+    } else {
+      const u = t3 ? lisse((t - t1 - t2) / t3) : 1; pos.copy(Q); out.yaw = cap + a2 * u;
+      out.pas = pas1 + pas2 + Math.abs(a2) / (Math.PI / 4) * Math.PI * u;
+      out.amp = t3 ? 0.45 * Math.sin(Math.PI * Math.min(1, (t - t1 - t2) / t3)) : 0;
+    }
+    pos.y = hauteurSol(pos.x, pos.z);
+    return out;
+  }
+  return { D, en };
+}
 
-  // repères au sol (monde), calculés avec la tige en place au repos (puis remise où elle est)
-  const avant = G.position.clone();
-  G.position.set(xhR, rodY, 0); G.parent.updateMatrixWorld(true);
-  const pied = G.getWorldPosition(new THREE.Vector3());   // pied de la tige posée sur la tige du bas
-  G.position.copy(avant); G.parent.updateMatrixWorld(true);
+/**
+ * ch : le chantier (travailleurs, rack, scène) ; anim : rendu de animerMat.
+ * o : { G (groupe de la tige du haut, origine au pied, axe Y), mesh (la tige, tourne sur son axe Y), xh0 (pied de la tige,
+ * repère du mât), dx, ang (tête : course et angle du saver sub), spin0 (angle propre de la tige), tours (filet qui reste
+ * vissé au saver sub, à dévisser à la main ; par défaut TOURS - CASSE) }.
+ * Rend { ETAPES, DUREE, poser(t, seulMachine), fin } ; poser est déterministe (t en s depuis le début de la sortie).
+ */
+export function sortieTige(ch, anim, o) {
+  const O = outils(anim);
+  const { G, mesh: haut } = o;
+  const xh0 = o.xh0, s0 = o.spin0, mast = G.parent, TOURS_MAIN = o.tours ?? TOURS - CASSE;
+
+  // repères au sol (monde) : axe de la tige suspendue, sens de la foreuse et du rack (suivent leur orientation)
+  mast.updateMatrixWorld(true);
+  const pied = mast.localToWorld(new THREE.Vector3(xh0, G.position.y, G.position.z));
   const axe = pied.clone().setY(0);
-  const aide = ch.aide, S = aide.position.clone(), yS = aide.rotation.y;   // l'aide attend à sa place (loin du mât)
-  const Y = new THREE.Vector3(0, 1, 0);
-  const yawDe = d => Math.atan2(d.x, d.z);
-  const avantDe = y => new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
+  // côté libre du mât : à l'opposé de la machine (origine de la foreuse), comme à la pose d'origine (aide vers +x)
+  const centreCubex = (ch.cubex || mast).getWorldPosition(new THREE.Vector3()).setY(0);
+  const libre = axe.clone().sub(centreCubex).setY(0); if (libre.lengthSq() < 1e-6) libre.set(1, 0, 0); libre.normalize();
+  const yMat = yawDe(libre.clone().negate());                    // face au mât, dos au côté libre
+  const aide = ch.aide, S = aide.position.clone(), yS = aide.rotation.y;
   // où tombent les mains (prise) dans une posture, dans le repère de l'aide (avant, côté, hauteur)
   const mesure = (nom) => {
     const p0 = aide.position.clone(), y0 = aide.rotation.y, n0 = aide.userData.posture;
@@ -72,137 +102,160 @@ export function sortieTige(ch, anim, o) {
     aide.position.copy(p0); aide.rotation.set(0, y0, 0); ch.posture(aide, n0 || 'debout');
     return { av: m.z, cote: m.x, h: m.y };
   };
-  const mMains = mesure('mains'), mPorte = mesure('porte');
+  const mPorte = mesure('porte');
   // place l'aide pour que ses mains (posture m) tombent sur un axe vertical, regard selon yaw
-  const devant = (cible, yaw, m) => { const f = avantDe(yaw), r = new THREE.Vector3(f.z, 0, -f.x);
-    return cible.clone().setY(0).addScaledVector(f, -m.av).addScaledVector(r, -m.cote); };
-  const yTige = yawDe(axe.clone().sub(S).setY(0));        // face à la tige en arrivant
-  const yMat = -Math.PI / 2;                              // face au mât (vers -x), côté libre
-  const A = devant(axe, yMat, mPorte);                     // mains sur la tige suspendue
-  const A2 = A.clone().addScaledVector(avantDe(yMat), -0.45);   // un pas en arrière, tige libérée
+  const devant = (cible, yaw, m, recul = 0) => { const f = avantDe(yaw), r = new THREE.Vector3(f.z, 0, -f.x);
+    const p = cible.clone().setY(0).addScaledVector(f, -m.av - recul).addScaledVector(r, -m.cote); p.y = hauteurSol(p.x, p.z); return p; };
+  const A = devant(axe, yMat, mPorte, 0.04);                      // devant la tige suspendue, mains dessus
+  const A2 = A.clone().addScaledVector(avantDe(yMat), -0.5); A2.y = hauteurSol(A2.x, A2.z);
   const rack = ch.rackTiges; rack.updateMatrixWorld(true);
-  const slot = rack.userData.emplacement(rack.userData.prochain++);   // emplacement réservé pour cette tige
-  const qSlot = new THREE.Quaternion().setFromEuler(slot.rotation).premultiply(rack.getWorldQuaternion(new THREE.Quaternion()));
-  const pSlot = slot.position.clone().applyMatrix4(rack.matrixWorld);
-  const yRack = 0;                                         // face à la paroi (+z)
-  const R = devant(pSlot, yRack, mPorte).addScaledVector(avantDe(yRack), -0.12);   // tige tenue juste au-dessus du bac
-  const R2 = R.clone().addScaledVector(avantDe(yRack), -0.75);
-  const BAISSE = 0.08;                                     // la tige libérée descend sous le saver sub
+  const iSlot = rack.userData.prochain++;                        // emplacement réservé pour cette tige
+  const slot = rack.userData.emplacement(iSlot);                 // pose locale (repère du rack)
+  const qSlot = new THREE.Quaternion(), pSlot = new THREE.Vector3();
+  const majSlot = () => { rack.updateMatrixWorld(true); qSlot.setFromEuler(slot.rotation).premultiply(rack.getWorldQuaternion(new THREE.Quaternion())); pSlot.copy(slot.position).applyMatrix4(rack.matrixWorld); };
+  majSlot();
+  const fR = new THREE.Vector3(0, 0, 1).applyQuaternion(rack.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+  const yRack = yawDe(fR);                                       // face au dossier du rack (côté paroi)
+  const R = devant(pSlot, yRack, mPorte, 0.1);                   // tige tenue juste au-dessus du bac
+  const R2 = R.clone().addScaledVector(avantDe(yRack), -0.8); R2.y = hauteurSol(R2.x, R2.z);
+  const yFin = yawDe(axe.clone().sub(R2).setY(0));               // il finit tourné vers le mât
 
-  // durées des marches selon les distances (avec la tige : plus lent)
+  // trajets et durées
+  const T1 = trajet(S, A, yS, yMat, V_VIDE), T2 = trajet(A, A2, yMat, yMat, 0.5, true);
+  const T3 = trajet(A2, R, yMat, yRack, V_CHARGE), T4 = trajet(R, R2, yRack, yFin, 0.5, true);
   const ET = ETAPES_SORTIE.map(e => ({ ...e }));
-  ET[3].d = S.distanceTo(A) / VITESSE + 1.0;
-  ET[6].d = A2.distanceTo(R) / (VITESSE * 0.8) + 1.0;
+  ET[1].d = T1.D + 0.3;
+  ET[2].d = Math.max(1, Math.round(TOURS_MAIN * 4)) * QUART;
+  ET[4].d = T3.D + 0.2;
+  ET[6].d = Math.max(2, T4.D + 0.8);
   let t0 = 0; for (const e of ET) { e.t = t0; t0 += e.d; }
   const DUREE = t0;
   const k = (t, i) => (t - ET[i].t) / ET[i].d;
 
-  const angle = (a, b, u) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * u; };
-  // trajet P→Q (u de 0 à 1, déjà lissé) : l'aide pivote d'abord de y0 vers le sens de la marche, marche, puis pivote vers y1.
-  // Les pas suivent la distance parcourue ; à l'arrêt les pieds se rejoignent.
-  const marche = (o, P, Q, u, nom, y0, y1, recule = false, vers = null, w = 0) => {
-    const d = Q.clone().sub(P), yp = recule ? y0 : yawDe(d);
-    const tour = 0.18, yaw = u < tour ? angle(y0, yp, lisse(u / tour)) : u > 1 - tour ? angle(yp, y1, lisse((u - 1 + tour) / tour)) : yp;
-    const v = lisse(Math.min(1, Math.max(0, (u - tour * 0.6) / (1 - tour * 1.2))));
-    o.position.lerpVectors(P, Q, v); o.rotation.set(0, yaw, 0);
-    const dist = d.length() * v, pas = v > 0 && v < 1 ? (recule ? -1 : 1) * dist / 0.6 * Math.PI : null;
-    ch.posture(o, nom, pas, vers, w);
+  // rotation à la main : quarts de tour (tourner 70 % du temps, reprendre 30 %) ; rend [tours faits, angle des mains]
+  const n4 = Math.max(1, Math.round(TOURS_MAIN * 4));
+  const spin = (u) => {
+    const x = u * n4, i = Math.min(n4 - 1, Math.floor(x)), f = Math.min(1, x - i);
+    const tourne = lisse(Math.min(1, f / 0.7)), main = f < 0.7 ? tourne : 1 - lisse((f - 0.7) / 0.3);
+    return [Math.min(TOURS_MAIN, (i + tourne) / n4 * TOURS_MAIN), main * Math.PI / 2];
   };
 
-  // tige tenue debout contre l'aide : l'axe passe par ses mains, le haut un peu écarté du visage
-  const qVert = new THREE.Quaternion(), qa = new THREE.Quaternion(), pa = new THREE.Vector3();
-  let prisH = 0;                                            // hauteur de la prise le long de la tige (depuis son pied)
+  // tige tenue debout contre l'aide : l'axe passe par la prise, le haut un peu penché vers l'avant (≈ 6°)
+  let prisH = 0;                                                 // hauteur de la prise le long de la tige (depuis son pied)
+  const qVert = new THREE.Quaternion(), qa = new THREE.Quaternion(), pa = new THREE.Vector3(), pPend = new THREE.Vector3();
+  const qR = new THREE.Quaternion(), pR = new THREE.Vector3();
   const tenue = (q, p) => {
     const lat = new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, aide.rotation.y);
-    q.setFromAxisAngle(lat, 0.1);                           // haut de la tige penché vers l'avant (≈ 6°)
+    q.setFromAxisAngle(lat, 0.1);
     const ax = Y.clone().applyQuaternion(q), m = ch.prise(aide);
     p.copy(m).addScaledVector(ax, -prisH);
+  };
+  // mains sur la tige : la gauche au-dessus, la droite en dessous, de part et d'autre de l'axe (angle phi autour de l'axe)
+  const vT = new THREE.Vector3(), cG = new THREE.Vector3(), cD = new THREE.Vector3();
+  const mainsSurTige = (poids = 1, phi = 0) => {
+    G.updateMatrixWorld(true);
+    const ax = Y.clone().applyQuaternion(G.getWorldQuaternion(qa.clone())), base = G.getWorldPosition(vT.clone());
+    const cote = ch.coteGauche(aide);                            // de l'épaule droite vers l'épaule gauche (horizontal)
+    const vers = aide.position.clone().sub(base).setY(0).normalize();   // de la tige vers l'aide
+    const off = (c, a) => c.clone().applyAxisAngle(ax, a).multiplyScalar(R_MAIN).addScaledVector(vers, 0.012);
+    cG.copy(base).addScaledVector(ax, prisH + 0.11).add(off(cote, phi));
+    cD.copy(base).addScaledVector(ax, prisH - 0.09).add(off(cote.clone().negate(), phi));
+    ch.mainsSur(aide, cG, cD, poids);
   };
   let detachee = false;
   const detache = () => {
     if (detachee) return; detachee = true;
-    G.parent.updateMatrixWorld(true); ch.scene.attach(G);   // la tige quitte le mât : elle vit désormais dans la scène
+    mast.updateMatrixWorld(true); ch.scene.attach(G);            // la tige quitte le mât : elle vit désormais dans la scène
     G.getWorldQuaternion(qVert); G.getWorldPosition(pPend);
   };
-  const pPend = new THREE.Vector3();                       // tige suspendue au saver sub, au moment où l'aide la libère
+  // la tige devient une pièce du rack : elle suit le rack (déplacé, tourné ou retiré à l'aménagement)
+  const range = () => {
+    detache();
+    if (G.parent !== rack) rack.attach(G);
+    G.position.copy(slot.position); G.quaternion.setFromEuler(slot.rotation);
+  };
+  const poseAide = (tr, t, nom, vers = null, w = 0) => {
+    const e = tr.en(t); aide.position.copy(e.pos); aide.rotation.set(0, e.yaw, 0);
+    ch.posture(aide, nom, e.pas, vers, w, e.amp);
+  };
+  const fixe = (P, yaw) => { aide.position.copy(P); aide.rotation.set(0, yaw, 0); };
 
-  // seulMachine : séquence terminée, on ne repose que la tête et la tige (les travailleurs restent libres pour les autres modes)
   function poser(t, seulMachine = false) {
-    // ---- machine ----
-    let xh = xh0, dx = dx0, ang = a0, tourne = 0;
-    if (t < ET[1].t) { const u = lisse(k(t, 0)); xh = xh0 + (xhR - xh0) * u; dx = dxDe(xh); }
-    else if (t < ET[2].t) {   // coup sec : la tête force à gauche, le filet décolle d'un coup puis la rotation s'arrête
-      const u = k(t, 1), v = u < 0.35 ? 0 : lisse((u - 0.35) / 0.3);
-      xh = xhR; dx = dxR + (dxB - dxR) * v; ang = a0 + v * CASSE * Math.PI * 2;
-    } else {
-      ang = a0 + CASSE * Math.PI * 2;
-      dx = dxB + DEGAGE * lisse(k(t, 2));
-      // la tige, encore vissée, suit la tête ; à la main, elle descend du pas du filet à chaque tour
-      tourne = t < ET[4].t ? 0 : TOURS_MAIN * spin(lin(k(t, 4)));
-      xh = xhR + (dx - dxB) - tourne * PAS;
-    }
-    tete(dx, ang);
-    haut.rotation.y = s0 - tourne * Math.PI * 2;        // la tige tourne sur elle-même (dévissage à la main)
-    if (!detachee) G.position.set(xh, rodY, 0);
-    if (seulMachine) { detache(); G.quaternion.copy(qSlot); G.position.copy(pSlot); return; }
-    // ---- foreur : il prend les leviers au début, les lâche une fois la foreuse au neutre ----
-    const wf = lisse(t / 0.7) * (1 - lisse((t - ET[3].t + 0.2) / 0.7));
-    if (Math.abs(wf - (ch.foreur.userData.wLeviers ?? -1)) > 1e-3) { ch.foreur.userData.wLeviers = wf; ch.posture(ch.foreur, 'debout', null, 'mains', wf); }
-    // ---- aide-foreur ----
-    if (t < ET[3].t) { if (aide.userData.enMarche !== false) { aide.userData.enMarche = false; ch.posture(aide, 'debout'); } return; }
+    // ---- machine : la tête ne bouge plus ; la tige pend au saver sub et descend du pas du filet quand on la dévisse
+    O.tete(o.dx, o.ang);
+    const [tours, phi] = t < ET[2].t ? [0, 0] : t < ET[3].t ? spin(lin(k(t, 2))) : [TOURS_MAIN, 0];
+    haut.rotation.y = s0 + tours * Math.PI * 2;                  // à gauche, comme la tête au dévissage
+    if (seulMachine) { range(); return; }
+    if (!detachee) G.position.set(xh0 - tours * PAS, G.position.y, G.position.z);
+    // ---- foreur : il met la foreuse au neutre (mains aux commandes), puis les lâche
+    leviers(ch, Math.min(t, ET[0].d), ET[0].d);
+    // ---- aide-foreur
+    if (t < ET[1].t) { if (aide.userData.enMarche !== false) { aide.userData.enMarche = false; ch.posture(aide, 'debout'); } return; }
     aide.userData.enMarche = true;
-    if (t < ET[4].t) { marche(aide, S, A, lin(k(t, 3)), 'debout', yS, yMat, false, 'porte', lisse((k(t, 3) - 0.8) / 0.2)); return; }
-    if (t < ET[5].t) {   // tourne la tige à deux mains : petites prises successives (poignets), le corps reste en place
-      const u = lin(k(t, 4)), prises = TOURS_MAIN * 3;
-      aide.position.copy(A); aide.rotation.set(0, yMat, 0);
-      ch.posture(aide, 'porte', null, 'mains', 0.12 + 0.1 * Math.abs(Math.sin(Math.PI * prises * u)));
+    if (t < ET[2].t) {                                            // approche, puis les mains se posent sur la tige
+      const tt = t - ET[1].t, u = lin((tt - T1.D + 0.7) / 0.9);
+      poseAide(T1, Math.min(tt, T1.D), 'debout', 'porte', lisse(u));
+      if (prisH === 0) { G.updateMatrixWorld(true); }
+      prisH = Math.max(0.25, ch.prise(aide).y - G.getWorldPosition(vT).y);
+      if (u > 0) mainsSurTige(lisse(u));
       return;
     }
-    if (t < ET[6].t) {   // filet libre : abaisse la tige sous le saver sub et recule d'un pas
-      const u = lin(k(t, 5));
+    if (t < ET[3].t) {                                            // tourne la tige à deux mains, par quarts de tour
+      fixe(A, yMat); ch.posture(aide, 'porte');
+      mainsSurTige(1, phi);
+      return;
+    }
+    if (t < ET[4].t) {                                            // descend la tige tout droit (broche hors de la boîte), puis recule
+      const u = k(t, 3);
+      if (u < 0.35) {
+        fixe(A, yMat); ch.posture(aide, 'porte', null, 'mains', 0.15 * lisse(u / 0.35));
+        G.position.set(xh0 - TOURS_MAIN * PAS - SORT * lisse(u / 0.35), G.position.y, G.position.z);
+        mainsSurTige(1);
+        return;
+      }
       detache();
-      if (prisH === 0) {   // hauteur de la prise le long de la tige, au moment où il la prend en charge
-        G.updateMatrixWorld(true); prisH = Math.max(0.2, ch.prise(aide).y - G.position.y + BAISSE);
+      if (u < 0.55) {                                             // la tige se redresse contre lui
+        const w = lisse((u - 0.35) / 0.2);
+        fixe(A, yMat); ch.posture(aide, 'porte', null, 'mains', 0.15 * (1 - w));
+        tenue(qa, pa); G.quaternion.slerpQuaternions(qVert, qa, w); G.position.lerpVectors(pPend, pa, w);
+        mainsSurTige(1);
+        return;
       }
-      marche(aide, A, A2, lisse((u - 0.3) / 0.7), 'porte', yMat, yMat, true);
-      tenue(qa, pa);
-      const w = lisse(u / 0.4);
-      G.quaternion.slerpQuaternions(qVert, qa, w);
-      G.position.lerpVectors(pPend, pa, w);
-      return;
-    }
-    if (t < ET[7].t) {   // porte la tige debout jusqu'au rack
-      marche(aide, A2, R, lin(k(t, 6)), 'porte', yMat, yRack);
+      poseAide(T2, (u - 0.55) / 0.45 * T2.D, 'porte');
       tenue(qa, pa); G.quaternion.copy(qa); G.position.copy(pa);
+      mainsSurTige(1);
       return;
     }
-    if (t < ET[8].t) {   // pose le pied de la tige dans le bac, puis l'appuie vers la paroi
-      const u = k(t, 7);
-      aide.position.copy(R); aide.rotation.set(0, yRack, 0);
-      if (u < 0.4) {
-        const v = lisse(u / 0.4);
-        ch.posture(aide, 'porte', null, 'mains', v * 0.35);
-        tenue(qa, pa);
-        G.quaternion.slerpQuaternions(qa, qVert, v); G.position.lerpVectors(pa, pSlot, v);
+    if (t < ET[5].t) {                                            // porte la tige debout jusqu'au rack
+      poseAide(T3, Math.min(t - ET[4].t, T3.D), 'porte');
+      tenue(qa, pa); G.quaternion.copy(qa); G.position.copy(pa);
+      mainsSurTige(1);
+      return;
+    }
+    majSlot();
+    if (t < ET[6].t) {                                            // fléchit, pose le pied dans le bac, puis bascule la tige
+      const u = k(t, 5);
+      fixe(R, yRack); ch.posture(aide, 'porte'); tenue(qR, pR);   // la tige telle qu'il l'a portée jusqu'ici
+      if (u < 0.45) {
+        const v = lisse(u / 0.45);
+        ch.posture(aide, { porte: 1 - 0.42 * v, accroupi: 0.42 * v });
+        G.quaternion.slerpQuaternions(qR, qVert, v); G.position.lerpVectors(pR, pSlot, v);
       } else {
-        const v = lisse((u - 0.4) / 0.6);
-        ch.posture(aide, 'porte', null, 'pousse', 0.35 + 0.65 * v);
-        G.position.copy(pSlot); G.quaternion.slerpQuaternions(qVert, qSlot, v);   // pivote sur son pied
+        const v = lisse((u - 0.45) / 0.55);
+        ch.posture(aide, { porte: 0.58 * (1 - v), pousse: 0.58 * v, accroupi: 0.42 });
+        G.position.copy(pSlot); G.quaternion.slerpQuaternions(qVert, qSlot, v);   // pivote sur son pied jusqu'aux traverses
       }
+      mainsSurTige(1);
       return;
     }
-    // recule d'un pas : la tige reste au rack
-    G.quaternion.copy(qSlot); G.position.copy(pSlot);
-    const u = lin(k(t, 8));
-    marche(aide, R, R2, u, 'pousse', yRack, yRack, true, 'debout', lisse(u / 0.5));
-    if (u >= 1) aide.userData.enMarche = false;
+    // lâche la tige, recule et se tourne vers le mât : la tige est au rack
+    range();
+    const tt = t - ET[6].t, w = lisse(tt / 0.6), e = T4.en(Math.min(Math.max(0, tt - 0.6), T4.D));
+    aide.position.copy(e.pos); aide.rotation.set(0, e.yaw, 0);
+    ch.posture(aide, { pousse: 0.58 * (1 - w), accroupi: 0.42 * (1 - w), debout: w }, e.pas, null, 0, e.amp);
+    if (w < 1) mainsSurTige(1 - w);
+    if (tt >= T4.D + 0.6) aide.userData.enMarche = false;
   }
 
-  // rotation à la main : à-coups d'un quart de tour (prise, rotation, reprise), en accélérant quand le filet se libère
-  function spin(u) {
-    const n = TOURS_MAIN * 4, x = u * n, i = Math.floor(x), f = x - i;
-    return Math.min(1, (i + lisse(Math.min(1, f / 0.7))) / n);
-  }
-
-  return { ETAPES: ET, DUREE, poser, fin: { dx: dxH, ang: a0 + CASSE * Math.PI * 2 } };
+  return { ETAPES: ET, DUREE, poser, fin: { dx: o.dx, ang: o.ang } };
 }

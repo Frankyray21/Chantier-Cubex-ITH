@@ -109,9 +109,10 @@ export class Chantier {
     this.total += 1;
     const { buildProcedural } = await import('./p3d/viewer/assembly.js');
     const { default: plans } = await import('./p3d/models/cubex-mri-5200/index.js');
-    const { animerMat, DUREE, ETAPES, etat } = await import('./p3d/anim/cubex-mat.js');
+    const { animerMat } = await import('./p3d/anim/cubex-mat.js');
+    const { MAST } = await import('./p3d/models/cubex-mri-5200/mast.js');
     const { sortieTige } = await import('./manoeuvre.js');
-    const { remonteTrain, devisseJoint } = await import('./cycle.js');
+    const { premierDevissage, remonteTrain, devisseJoint, outils, DX_PARC, TOURS, CASSE, X_JOINT } = await import('./cycle.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const R = await import('./p3d/anim/cubex-transport.js');
     const { Pilotage } = await import('./pilotage.js');
@@ -163,69 +164,76 @@ export class Chantier {
       const T_FORAGE = R.ETAPES[3].t + 1;
       const rep = { t: T_FORAGE, cible: T_FORAGE, enCours: false };
       const ch = anim.corps.chariot[0], q = new THREE.Quaternion(), d = new THREE.Vector3();
-      // Manœuvres lancées par le joueur, l'une après l'autre : dévisser le joint (cubex-mat.js), sortir la tige du haut
-      // et la ranger au rack (manoeuvre.js), puis tige après tige (cycle.js) : tige suivante, dévisser, sortir…
-      // jusqu'à ce que le rack soit plein. Simulation : chaque manœuvre se joue une fois et la machine garde son état.
-      const fin = etat(DUREE);
-      const ETAPES0 = ETAPES.map(e => ({ ...e }));
+      // Manœuvres lancées par le joueur, l'une après l'autre (v43, révision complète) : « Dévisser la tige » (cycle.js :
+      // les tables prennent la coche de la tige du haut, la tête casse le saver sub, remonte le train d'une tige et dévisse
+      // le joint tige sur tige), « Sortir la tige » (manoeuvre.js : l'aide dévisse à la main et la range au rack), puis tige
+      // après tige : « Tige suivante », « Dévisser la tige », « Sortir la tige »… jusqu'au rack plein.
+      // Simulation : chaque manœuvre se joue une fois et la machine garde son état.
       const rodDe = g => ({ g, mesh: g.children[0], spin: g.children[0].rotation.y });
-      // état du train entre deux manœuvres (repère du mât) : joint aux tables, tige prise dans les tables, tête
-      const cyc = { joint: fin.joint, bas: rodDe(anim.corps.bas), haut: null, dx: 0, ang: fin.angle, xh: 0, spin: 0 };
+      // modèle intact d'une tige du train, pris à la construction : les tiges suivantes du trou en sont des copies
+      const modeleTige = anim.corps.bas.clone();
+      const O = outils(anim);
+      const r1 = rodDe(anim.corps.haut.parent), r2 = rodDe(anim.corps.bas);
+      // état du train entre deux manœuvres (repère du mât) : tige pendue au saver sub (haut), tige prise dans les tables
+      // (bas), tête (dx, ang), pied et rotation propre de la tige du haut, tours de filet à dévisser à la main
+      const cyc = { haut: r1, bas: r2, dx: 0, ang: 0, xh: 0, spin: 0, reste: TOURS - CASSE };
       const rack = () => this.rackTiges?.userData;
-      const sortie = (premiere) => ({ bouton: 'Sortir la tige', fait: 'Tige au rack', ETAPES: null, DUREE: 0, poser: null, visiteSeule: true, aide: true,
-        cree: (M) => {
-          const o = premiere
-            ? { G: anim.corps.haut.parent, mesh: anim.corps.haut, joint: fin.joint, xh0: fin.joint + fin.ecart, ang0: fin.angle, spin0: fin.angle }
-            : { G: cyc.haut.g, mesh: cyc.haut.mesh, joint: cyc.joint, xh0: cyc.xh, ang0: cyc.ang, spin0: cyc.spin };
-          Object.assign(M, sortieTige(this, anim, o)); cyc.dx = M.fin.dx; cyc.ang = M.fin.ang;
-        } });
-      const remonte = () => ({ bouton: 'Tige suivante', fait: 'Train remonté', ETAPES: null, DUREE: 0, poser: null, visiteSeule: false,
-        cree: (M) => {
-          // la tige suivante était déjà dans le trou, vissée sous la tige du bas (cachée sous le plancher)
-          const g = anim.corps.bas.clone(); anim.corps.bas.parent.add(g);
+      const rackLibre = () => { const r = rack(); return !!r && r.prochain < r.capacite; };
+      const vide = (bouton, fait, opts = {}) => ({ bouton, fait, ETAPES: null, DUREE: 0, poser: null, visiteSeule: false, ...opts });
+      const sortie = () => vide('Sortir la tige', 'Tige au rack', { visiteSeule: true, aide: true,
+        cree: M => Object.assign(M, sortieTige(this, anim, { G: cyc.haut.g, mesh: cyc.haut.mesh, xh0: cyc.xh, dx: cyc.dx, ang: cyc.ang, spin0: cyc.spin, tours: cyc.reste })) });
+      const remonte = () => vide('Tige suivante', 'Train remonté', {
+        cree: M => {
+          // la tige suivante était déjà dans le trou, vissée sous la tige prise dans les tables (sous le plancher)
+          const g = modeleTige.clone(); anim.extra.add(g);
+          g.rotation.set(0, 0, -Math.PI / 2); g.children[0].rotation.y = 0;
           g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.anime = true; } });
           const dessous = rodDe(g);
           Object.assign(M, remonteTrain(this, anim, { ...cyc }, dessous));
           cyc.haut = cyc.bas; cyc.bas = dessous; cyc.dx = M.fin.dx; cyc.ang = M.fin.ang;
         } });
-      const devisse = () => ({ bouton: 'Dévisser la tige', fait: 'Tige dévissée', ETAPES: null, DUREE: 0, poser: null, visiteSeule: false,
-        cree: (M) => {
-          Object.assign(M, devisseJoint(this, anim, { ...cyc }, { ...cyc.haut }, { ...cyc.bas }));
-          cyc.dx = M.fin.dx; cyc.ang = M.fin.ang; cyc.xh = M.fin.xh; cyc.spin = M.fin.spin;
+      const devisse = () => vide('Dévisser la tige', 'Tige dévissée', {
+        cree: M => {
+          Object.assign(M, devisseJoint(this, anim, { ...cyc }, cyc.haut, cyc.bas));
+          Object.assign(cyc, { dx: M.fin.dx, ang: M.fin.ang, xh: M.fin.xh, spin: M.fin.spin, reste: TOURS });   // saver sub vissé sans serrer
         } });
-      const man = [
-        { bouton: 'Dévisser la tige', fait: 'Tige dévissée', ETAPES: ETAPES0, DUREE, poser: t => anim.poser(t), visiteSeule: false },
-        sortie(true),
-      ];
+      const man = [vide('Dévisser la tige', 'Tige dévissée', premierDevissage(this, anim, r1, r2))];
+      Object.assign(cyc, { dx: man[0].fin.dx, ang: man[0].fin.ang, xh: man[0].fin.xh, spin: man[0].fin.spin });
       // manœuvre qui suit la i-ième (créée à la demande) ; null quand le rack est plein
       const suivante = i => {
         if (man[i + 1]) return man[i + 1];
         const b = man[i].bouton;
-        const n = b === 'Sortir la tige' ? (rack() && rack().prochain < rack().capacite ? remonte() : null)
-          : b === 'Tige suivante' ? devisse() : b === 'Dévisser la tige' ? sortie(false) : null;
+        const n = b === 'Sortir la tige' ? (rackLibre() ? remonte() : null)
+          : b === 'Tige suivante' ? devisse() : b === 'Dévisser la tige' ? sortie() : null;
         if (n) man.push(n);
         return n;
       };
+      // D09, D10 (Repérer) : la tête tourne, l'aide est trop près ; la rotation s'ajoute à l'état du train
+      let tourneD = 0;
       let m = 0, t = 0, enCours = false;
       const fait = i => i < m || (i === m && t >= man[i].DUREE && man[i].poser !== null);
       const pose = (dt) => {
         // v43 : la console a été prise (piloter.js) : la machine suit ses commandes, plus les manœuvres jouées
         if (this.pilote?.prend) { this.pilote.pas(dt); suit(); return; }
+        let derniere = false;
         if (enCours) {
           t = Math.min(t + dt, man[m].DUREE);
-          if (t >= man[m].DUREE) {
-            enCours = false;
-            // l'aide garde sa nouvelle place : c'est elle que les autres modes remettent (restaure)
-            if (man[m].aide) this.aide.traverse(o => { const e = this.etatInitial.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
+          if (t >= man[m].DUREE) { enCours = false; derniere = true; }
+        }
+        if (this.repliCubex?.transport) { O.tete(DX_PARC, 0); O.tables(1); }   // mât couché, trou vide : tête garée
+        else {
+          // chaque manœuvre terminée dans l'ordre (elle repose ce qui lui appartient), puis celle en cours ;
+          // hors manœuvre, seule la machine est reposée (les postures des modes Repérer et Aménager restent)
+          for (let i = 0; i < m; i++) man[i].poser(man[i].DUREE, true);
+          man[m].poser(t, !enCours && !derniere);
+          if (this.tigeRotation?.visible && !enCours) {
+            tourneD += dt * 9;
+            if (anim.corps.saver) anim.corps.saver.rotation.x += tourneD;
+            if (m === 0 && t === 0) for (const r of [r1, r2]) r.mesh.rotation.y += tourneD;   // le train pend à la tête
           }
         }
-        if (m === 0) anim.poser(t);
-        else {
-          // état de départ, puis chaque manœuvre terminée dans l'ordre (elle repose ce qui lui appartient), puis la manœuvre en cours
-          anim.poser(DUREE);
-          for (let i = 1; i < m; i++) man[i].poser(man[i].DUREE, true);
-          man[m].poser(t, !enCours && fait(m));
-        }
+        // l'aide garde sa nouvelle place : c'est elle que les autres modes remettent (restaure)
+        if (derniere && man[m].aide) this.aide.traverse(o => { const e = this.etatInitial.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
         // Repli du mât : bascule et extension, puis déplacement du mât depuis sa pose de forage.
         if (rep.enCours) { rep.t = Math.min(rep.t + dt, rep.cible); if (rep.t >= rep.cible) rep.enCours = false; }
         repli.poser(R.etat(rep.t));
@@ -288,11 +296,18 @@ export class Chantier {
         get ETAPES() { return man[m].ETAPES; },
         temps: () => t,
         enCours: () => enCours,
+        // axe du trou au ras des tables (monde) : sert à la règle des 1,5 m autour du mât
+        axe: () => { mat14.updateWorldMatrix(true, false); return mat14.localToWorld(new THREE.Vector3(X_JOINT, MAST.rodY, 0)); },
         fini: () => fait(m) && !suivante(m),
         etape: () => etapeDe(man[m], t),
         // manœuvre que le bouton lance ensuite (null : en cours ou tout est fait)
         prochaine: () => { if (enCours) return null; return fait(m) ? suivante(m) : man[m]; },
         derniere: () => man[fait(m) ? m : m - 1] || null,
+        // fin immédiate de la manœuvre en cours (retour au menu, mode Repérer) : tout se pose dans son état final
+        termine: () => {
+          if (enCours) { t = man[m].DUREE; pose(0); }
+          if (rep.enCours) { rep.t = rep.cible; pose(0); }
+        },
         lance: () => {
           if (enCours || rep.enCours || this.repliCubex.transport || this.pilote?.prend) return false;   // départ en transport : trou vide, rien à dévisser
           if (fait(m)) { if (!suivante(m)) return false; m += 1; t = 0; man[m].cree?.(man[m]); }
@@ -478,7 +493,7 @@ export class Chantier {
     taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 13.5, 90).then(o => this.marteau = o));
     taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 135.5, 90).then(o => this.driverSub = o));
     taches.push(this.pose('SM_Bit_6po.glb', 1060, 160, 0).then(o => this.bit6 = o));
-    taches.push(this.pose('SM_Bit_10po.glb', 1030, 175, 0));
+    taches.push(this.pose('SM_Bit_10po.glb', 1068, 205, 0));
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
     // (v34) le marteau 4 po couché au sol est retiré (archive/LISEZMOI.md)
     await Promise.all(taches);
@@ -495,6 +510,7 @@ export class Chantier {
     this.organiseTrainForage();
     prepareEquipements(this);   // équipements déplaçables (amenagement.js) : avant la fusion et memorise()
     this.majReliefSol();        // dénivelé du sol, plat sous tout ce qui est posé (v36)
+    this.asseoirTravailleurs();
     this.fusionneDecor();
     if (this.mobile) this.prepareDistance();
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
@@ -917,9 +933,11 @@ export class Chantier {
     this.mat = U(625, -38, 0);
     const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 16), new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.5, metalness: 0.7 }));
     const bande = new THREE.Mesh(new THREE.BoxGeometry(0.01, 1.4, 0.02), new THREE.MeshStandardMaterial({ color: 0xd6b31a })); bande.position.x = 0.045; tige.add(bande);
-    tige.position.copy(this.mat).add(new THREE.Vector3(0, 0.7, 0)); S.add(tige); this.tigeRotation = tige; tige.visible = false;
+    // (v44) plus de tige factice dans le vérin d'avance : visible, ce drapeau fait tourner la vraie tête et le vrai train
+    // (cubexDetaillee) ; l'objet, sans rendu, reste sur l'axe du trou pour les scénarios D09 et D10
+    tige.material.visible = bande.material.visible = false;
+    tige.position.copy(this.animCubex?.axe() || this.mat).add(new THREE.Vector3(0, 0.7, 0)); S.add(tige); this.tigeRotation = tige; tige.visible = false;
     this.acteur('tige_rotation', tige, 'Tige en rotation au mât', { cible: false });
-    this.anim.push(dt => { if (tige.visible) tige.rotation.y += dt * 9; });
     // flaque (D02) : eau sombre et brillante
     const fl = new THREE.Mesh(new THREE.CircleGeometry(0.75, 40), new THREE.MeshPhysicalMaterial({ color: 0x2b2a26, roughness: 0.08, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.7, envMapIntensity: 4 }));
     fl.rotation.x = -Math.PI / 2; fl.scale.set(1.8, 0.75, 1); fl.position.copy(U(1130, -195, 1.5)); fl.visible = false; S.add(fl);
@@ -999,6 +1017,10 @@ export class Chantier {
     modele.traverse(m => { if (m.isSkinnedMesh && /Semelle/.test(m.material?.name || '')) { m.computeBoundingBox(); bas = Math.min(bas, o.worldToLocal(m.boundingBox.min.clone().applyMatrix4(m.matrixWorld)).y); } });
     o.userData.leve = isFinite(bas) ? -bas : 0;
     this.posture(o, 'debout');
+    // enveloppe fixe, élargie pour toutes les postures (plus de calcul par sommet à chaque survol pendant la marche)
+    modele.traverse(m => { if (m.isSkinnedMesh) { m.computeBoundingSphere(); m.boundingSphere.radius *= 1.6; } });
+    // posé sur le relief (posture) : le sol ne s'aplanit plus sous lui
+    o.userData.sansRelief = true;
     return o;
   }
 
@@ -1029,8 +1051,11 @@ export class Chantier {
     this.acteur('foreur', this.foreur, 'Foreur');
     this.acteur('aide_foreur', this.aide, 'Aide-foreur');
     this.placeTravailleur(this.foreur, 385, 215, this.mat);
+    this.placeForeur();   // derrière la console, face aux commandes
     this.placeTravailleur(this.aide, 1215, 0, U(1150, 105));
   }
+  // après le calcul du relief (majReliefSol) : chaque travailleur reprend la hauteur du sol sous lui
+  asseoirTravailleurs() { for (const o of [this.foreur, this.aide]) if (o) this.posture(o, o.userData.posture || 'debout'); }
 
   // place un travailleur au sol (X, Y) et le tourne vers un point (Vector3)
   placeTravailleur(o, X, Y, vers, Z = 0) {
@@ -1039,31 +1064,35 @@ export class Chantier {
   }
 
   // postures des travailleurs (os du squelette, angles autour des axes du travailleur : X latéral, Z vers l'avant) :
-  // debout (bras le long du corps), mains (penché, bras tendus), porte (avant-bras devant, charge), accroupi.
-  // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le sol.
-  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js).
+  // debout (bras le long du corps), mains (penché, bras tendus), porte (avant-bras devant, charge), accroupi, pousse.
+  // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le
+  // sol, et le travailleur est posé sur le relief du sol (hauteurSol : il ne creuse plus le sol sous lui).
+  // nom : une posture, ou un mélange { posture: poids } (poids de somme 1).
+  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js) ; amp : ampleur du pas.
   // vers, w (facultatifs) : mélange progressif vers une autre posture (w de 0 à 1) pour des gestes sans saut.
-  posture(o, nom, pas = null, vers = null, w = 0) {
+  posture(o, nom, pas = null, vers = null, w = 0, amp = 1) {
     const { modele, os, repos } = o.userData;
-    o.userData.posture = w >= 1 && vers ? vers : nom;
+    const poids = typeof nom === 'string' ? { [nom]: vers ? 1 - w : 1 } : { ...nom };
+    if (typeof nom === 'string' && vers) poids[vers] = (poids[vers] || 0) + w;
+    o.userData.posture = Object.entries(poids).sort((a, b) => b[1] - a[1])[0][0];
     for (const [b, q] of repos) b.quaternion.copy(q);
     modele.position.set(0, 0, 0);
+    if (o.parent === this.scene) o.position.y = hauteurSol(o.position.x, o.position.z);
     o.updateMatrixWorld(true);
     const qo = o.getWorldQuaternion(new THREE.Quaternion());
     const AXES = { X: new THREE.Vector3(1, 0, 0).applyQuaternion(qo), Z: new THREE.Vector3(0, 0, 1).applyQuaternion(qo) };
     const r = (n, axe, a) => { const b = os[n]; if (!b || !a) return; b.parent.updateWorldMatrix(true, false);
       const P = b.parent.getWorldQuaternion(new THREE.Quaternion());
       b.quaternion.premultiply(P.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(AXES[axe], a)).multiply(P)); b.updateMatrixWorld(true); };
-    // angles des postures, mélangés terme à terme
-    const A = POSTURES[nom] || [], B = vers ? (POSTURES[vers] || []) : [];
-    const cles = [...new Set([...A, ...B].map(([n, x]) => n + '|' + x))];
-    const val = (L, k) => { const e = L.find(([n, x]) => n + '|' + x === k); return e ? e[2] : 0; };
-    for (const k of cles) { const [n, x] = k.split('|'), v = val(A, k) * (1 - (vers ? w : 0)) + (vers ? val(B, k) * w : 0); r(n, x, v); }
-    if (pas !== null) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
-      const sn = Math.sin(pas), bras = (vers ? (nom === 'debout' ? 1 - w : 0) + (vers === 'debout' ? w : 0) : nom === 'debout' ? 1 : 0.25);
+    // angles des postures, mélangés terme à terme (dans l'ordre de la première posture qui les nomme)
+    const angles = new Map();
+    for (const [n, p] of Object.entries(poids)) if (p) for (const [b, x, a] of POSTURES[n] || []) angles.set(b + '|' + x, (angles.get(b + '|' + x) || 0) + a * p);
+    for (const [k, v] of angles) { const [n, x] = k.split('|'); r(n, x, v); }
+    if (pas !== null && amp > 0) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
+      const sn = Math.sin(pas) * amp, cs = Math.cos(pas) * amp, d = poids.debout || 0, bras = d + 0.25 * (1 - d);
       r('thigh_l', 'X', -0.34 * sn); r('thigh_r', 'X', 0.34 * sn);
-      r('calf_l', 'X', 0.55 * Math.max(0, Math.cos(pas))); r('calf_r', 'X', 0.55 * Math.max(0, -Math.cos(pas)));
-      r('foot_l', 'X', -0.15 * Math.max(0, Math.cos(pas))); r('foot_r', 'X', -0.15 * Math.max(0, -Math.cos(pas)));
+      r('calf_l', 'X', 0.55 * Math.max(0, cs)); r('calf_r', 'X', 0.55 * Math.max(0, -cs));
+      r('foot_l', 'X', -0.15 * Math.max(0, cs)); r('foot_r', 'X', -0.15 * Math.max(0, -cs));
       r('upperarm_l', 'X', 0.26 * sn * bras); r('upperarm_r', 'X', -0.26 * sn * bras);
     }
     o.updateMatrixWorld(true);
@@ -1073,7 +1102,95 @@ export class Chantier {
       modele.position.y = -d / o.scale.y + o.userData.leve;
     }
     o.updateMatrixWorld(true);
-    modele.traverse(m => { if (m.isSkinnedMesh) m.boundingSphere = null; });   // clic : enveloppe recalculée dans la nouvelle posture
+  }
+
+  // de l'épaule droite vers l'épaule gauche du travailleur (horizontal, monde)
+  coteGauche(o) {
+    o.updateMatrixWorld(true); const os = o.userData.os;
+    return os.upperarm_l.getWorldPosition(new THREE.Vector3()).sub(os.upperarm_r.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+  }
+
+  // mains posées sur deux points (monde) : IK à deux os (bras, avant-bras) pour chaque bras, le majeur sur sa cible ;
+  // le coude part de la posture, poussé vers l'extérieur et vers le bas. poids : 0 (posture seule) à 1 (mains sur les cibles).
+  mainsSur(o, cG, cD, poids = 1) {
+    if (!(poids > 0)) return;
+    const os = o.userData.os, gauche = this.coteGauche(o);
+    const v = () => new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+    const tourne = (b, de, vers) => {   // tourne l'os b (monde) pour amener la direction de en vers
+      if (de.lengthSq() < 1e-10 || vers.lengthSq() < 1e-10) return;
+      qa.setFromUnitVectors(de.normalize(), vers.normalize());
+      b.getWorldQuaternion(qb).premultiply(qa);
+      b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(qb));
+      b.updateMatrixWorld(true);
+    };
+    for (const [c, s] of [[cG, 'l'], [cD, 'r']]) {
+      const B = os['upperarm_' + s], A = os['lowerarm_' + s], H = os['middle_01_' + s] || os['hand_' + s];
+      if (!B || !A || !H) continue;
+      o.updateMatrixWorld(true);
+      const T = H.getWorldPosition(v()).lerp(c, Math.min(1, poids));
+      const ext = gauche.clone().multiplyScalar(s === 'l' ? 0.7 : -0.7).add(new THREE.Vector3(0, -1, 0)).normalize();
+      for (let it = 0; it < 3; it++) {
+        o.updateMatrixWorld(true);
+        const S = B.getWorldPosition(v()), E = A.getWorldPosition(v()), P = H.getWorldPosition(v());
+        const a = S.distanceTo(E), b = E.distanceTo(P), n = T.clone().sub(S);
+        const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, n.length())); n.normalize();
+        const pole = E.clone().sub(S); pole.addScaledVector(n, -pole.dot(n));
+        const pref = ext.clone().addScaledVector(n, -ext.dot(n));
+        if (pole.lengthSq() > 1e-8) pole.normalize(); pole.add(pref.normalize()).addScaledVector(n, -pole.dot(n));
+        if (pole.lengthSq() < 1e-8) pole.copy(pref); pole.normalize();
+        const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+        const E2 = S.clone().addScaledVector(n, x).addScaledVector(pole, h);
+        tourne(B, E.clone().sub(S), E2.sub(S));
+        o.updateMatrixWorld(true);
+        const E3 = A.getWorldPosition(v()), P3 = H.getWorldPosition(v());
+        tourne(A, P3.sub(E3), T.clone().sub(E3));
+      }
+    }
+    o.updateMatrixWorld(true);
+  }
+
+  // dessus de la console (pièce 7), dans le repère de la console : boîte des pièces du dessus, côté opérateur vers -x
+  dessusConsole() {
+    if (this._dessus !== undefined) return this._dessus;
+    const con = this.consoleGLB; this._dessus = null; if (!con) return null;
+    con.updateMatrixWorld(true);
+    const inv = con.matrixWorld.clone().invert(), B = new THREE.Box3(), b = new THREE.Box3(), M4 = new THREE.Matrix4();
+    const ref = o => { while (o && o !== con) { if (o.userData.partRef) return o.userData.partRef; o = o.parent; } return null; };
+    con.traverse(o => {
+      if (!o.isMesh || ref(o) !== '7') return;
+      o.geometry.computeBoundingBox();
+      if (b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).min.y < 0.8) return;   // pièces du dessus seulement
+      B.union(b.copy(o.geometry.boundingBox).applyMatrix4(M4.multiplyMatrices(inv, o.matrixWorld)));
+    });
+    if (!B.isEmpty()) this._dessus = B;
+    return this._dessus;
+  }
+  // prises des mains du foreur sur les commandes (monde) : bord du dessus côté opérateur, de part et d'autre du milieu
+  prisesConsole() {
+    const B = this.dessusConsole(); if (!B) return null;
+    const con = this.consoleGLB; con.updateMatrixWorld(true);
+    const x = B.min.x + 0.07, y = B.min.y + 0.6 * (B.max.y - B.min.y), zc = (B.min.z + B.max.z) / 2;
+    const p = z => new THREE.Vector3(x, y, z).applyMatrix4(con.matrixWorld);
+    return { g: p(zc - 0.12), d: p(zc + 0.12), avant: new THREE.Vector3(1, 0, 0).transformDirection(con.matrixWorld).setY(0).normalize() };
+  }
+  // place le foreur debout derrière la console, face aux commandes (au chargement, et quand la Cubex est déplacée)
+  placeForeur() {
+    const f = this.foreur, P = this.prisesConsole(); if (!f || !P) return;
+    const yaw = Math.atan2(P.avant.x, P.avant.z);
+    f.position.set(0, 0, 0); f.rotation.set(0, yaw, 0); this.posture(f, 'mains');
+    const m = this.prise(f), mil = P.g.clone().add(P.d).multiplyScalar(0.5);
+    f.position.set(mil.x - m.x, 0, mil.z - m.z);
+    this.posture(f, 'debout'); f.userData.wLeviers = 0;
+  }
+  // le foreur aux commandes : penché, les mains sur la console (w de 0 à 1) ; trop loin de la console, la posture seule
+  poseForeur(w) {
+    const f = this.foreur; if (!f) return;
+    this.posture(f, 'debout', null, 'mains', w);
+    const P = this.prisesConsole(); if (!P || w <= 0) return;
+    const mil = P.g.clone().add(P.d).multiplyScalar(0.5);
+    if (mil.setY(0).distanceTo(f.position.clone().setY(0)) > 1.0) return;
+    const gauche = this.coteGauche(f), aGauche = P.g.clone().sub(P.d).dot(gauche) > 0;
+    this.mainsSur(f, aGauche ? P.g : P.d, aGauche ? P.d : P.g, w);
   }
 
   // ---------- boyaux du mât simulés (js/boyaux.js) ----------
@@ -1092,7 +1209,7 @@ export class Chantier {
     const sc = this.suitChariot, p0 = sc.position.clone();
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
     // le boyau d'air 2 po finit au pied du mât : ce bout suit le mât (repli pour le transport)
-    const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { air: this.suitMat } });
+    const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { A: this.cubex, B: this.cubex, air: this.suitMat } });
     sys.stabilise(2.5);
     sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
     if (haut) this.relieEmboutsTete(haut, mats.Embout);
@@ -1106,9 +1223,11 @@ export class Chantier {
     this.boyaux = { sys, rendus };
     // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
-    let calme = 0;
+    let calme = 0, cleCubex = '';
     this.anim.push(dt => {
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge();
+      // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent
+      const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '';
+      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex; cleCubex = cle;
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);

@@ -7,8 +7,10 @@
 //   4. le joint libéré, la tête soulève la tige du haut.
 // Pièces et mouvements : manuel de la Cubex (tables à charnières et vérins F15, chariot et vérin d'avance
 // F14 / F16, saver sub F18). Ordre des opérations : PRO-OP-ITH-004 et vidéos de chantier (tables qui
-// s'ouvrent en deux, V1). Durées raccourcies pour la lecture ; le reste du travail (dévisser la tige du
-// saver sub, la sortir du mât) n'est pas animé.
+// s'ouvrent en deux, V1). Durées raccourcies pour la lecture.
+// Dans le jeu (v43), la séquence jouée est celle de cycle.js (casser le saver sub en premier, remonter le train,
+// dévisser le joint tige sur tige) puis manoeuvre.js (dévissage à la main et rangement au rack) ; ce fichier
+// fournit le train de tiges, le fût du vérin d'avance et les constantes communes.
 //
 // Repère du mât (F14) : X le long du mât (0 au pied, vers la tête), axe des tiges en y = MAST.rodY, z = 0.
 import * as THREE from 'three';
@@ -17,15 +19,17 @@ import { MAST } from '../models/cubex-mri-5200/mast.js';
 import { pieces } from '../models/train-forage-ith/index.js';
 import { TIGE } from '../models/train-forage-ith/forme.js';
 
-const OPEN = 0.7; // ouverture des tables sur leurs charnières (rad), comme dans le modèle F15
-const L_TIGE = TIGE.longueurs[5] / 1000; // tiges de 5 pi (m)
-const SAVER_BAS = 0.304; // bout du saver sub sous l'axe de la tête (F18, m)
-// Filet des tiges de 3 1/2 po : 2 3/8 API REG, 5 filets au pouce ; environ 15 tours pour dégager le joint.
-const PAS = 25.4 / 5 / 1000;
-const TOURS = 15;
-// Joint (épaulement de la tige du bas) placé pour que les méplats de la tige du bas soient dans les slip
-// plates (x de -0,35 à -0,25 dans F15) ; les centreurs guident la tige du haut.
-const X_JOINT = -0.205;
+export const OPEN = 0.7; // ouverture des tables sur leurs charnières (rad), comme dans le modèle F15
+export const L_TIGE = TIGE.longueurs[5] / 1000; // tiges de 5 pi (m)
+export const SAVER_BAS = 0.304; // bout du saver sub sous l'axe de la tête (F18, m)
+// Filet des tiges de 3 1/2 po : 2 3/8 API REG, 5 filets au pouce, conique. Le filet se dégage quand le jeu
+// radial dépasse sa hauteur (3,1 mm) : 2 × 3,1 / conicité 1/6 ≈ 37 mm de recul, soit environ 7 tours.
+// La broche (76 mm) sort ensuite librement de la boîte.
+export const PAS = 25.4 / 5 / 1000;
+export const TOURS = 7;
+// (jeu v43) Épaulement de la tige tenue dans les tables : juste au-dessus du flasque du dessus (x = 0,03),
+// les méplats (coche) dans les mâchoires du haut, la broche hors de la table à portée du saver sub.
+export const X_JOINT = 0.10;
 const REMONTEE = 0.45; // course de remontée du train au début (m)
 const DEGAGE = 0.2; // levée de la tige du haut après le dévissage (m)
 
@@ -33,7 +37,7 @@ const DEGAGE = 0.2; // levée de la tige du haut après le dévissage (m)
 export const ETAPES = [
   { t: 0, d: 4, titre: 'Remonter le train', texte: 'Rotation arrêtée, tables ouvertes : l\'avance remonte le train jusqu\'à ce que le joint arrive aux tables.' },
   { t: 4, d: 3.5, titre: 'Fermer les tables', texte: 'Les vérins de tables referment les deux moitiés : les slip plates prennent les méplats de la tige du bas, les centreurs guident la tige du haut.' },
-  { t: 7.5, d: 9, titre: 'Rotation inverse', texte: 'La tête tourne à gauche : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 15 tours).' },
+  { t: 7.5, d: 9, titre: 'Rotation inverse', texte: 'La tête tourne à gauche : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 7 tours).' },
   { t: 16.5, d: 3, titre: 'Dégager le joint', texte: 'Le filet est libre : la tête soulève la tige du haut. La tige du bas reste prise dans les tables.' },
   { t: 19.5, d: 3, titre: 'Joint dévissé', texte: 'La tige du haut reste vissée au saver sub, la tige du bas reste prise dans les tables. Suite : sortir la tige.' },
 ];
@@ -96,8 +100,10 @@ export function animerMat(root) {
   const extra = new THREE.Group();
   extra.name = 'animation';
   root.add(extra);
-  extra.add(S.at(S.cyl(0.03, 2.6, 'chrome', { axis: 'x' }), [1.57, 0, 0]));
-  for (const x of [0.285, 2.845]) extra.add(S.at(S.cyl(0.04, 0.028, 'steel', { axis: 'x', seg: 6 }), [x, 0, 0]));
+  // (jeu v43) tiges du vérin ancrées au bloc de pied (F14 : « tiges fixées au bloc de pied et à la cloison haute ») :
+  // la course laisse le saver sub descendre jusqu'à la tige tenue dans les tables.
+  extra.add(S.at(S.cyl(0.03, 3.21, 'chrome', { axis: 'x' }), [1.255, 0, 0]));
+  for (const x of [-0.34, 2.845]) extra.add(S.at(S.cyl(0.04, 0.028, 'steel', { axis: 'x', seg: 6 }), [x, 0, 0]));
   const fut = new THREE.Group();
   fut.add(S.at(S.cyl(0.06, 1.1, 'red', { axis: 'x' }), [0, 0, 0]));
   fut.add(S.at(S.cyl(0.065, 0.06, 'red', { axis: 'x' }), [-0.52, 0, 0]));
@@ -115,7 +121,7 @@ export function animerMat(root) {
     return { g, t };
   };
   const haut = tige('jaune');
-  const bas = tige('noire');
+  const bas = tige('jaune');   // (jeu v43) toutes les tiges du train sont les mêmes tiges jaunes que celles du rack
   function poser(t) {
     const e = etat(t);
     const a = OPEN * e.ouverture;

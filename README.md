@@ -3,6 +3,20 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Remontée des tiges, révision complète (v44)
+
+- Mécanique unique pour les manœuvres jouées (bouton) et le pilotage : les mâchoires des tables prennent la coche juste
+  sous le joint, qui reste à 10 cm au-dessus des tables (`X_JOINT`, js/cycle.js) ; filet conique, 7 tours par joint.
+- Ordre : fermer les tables sur la tige du haut, casser le saver sub, remonter le train d'une tige, dévisser le joint
+  tige sur tige ; l'aide-foreur dévisse ensuite la tige à la main et la range au rack (js/manoeuvre.js). Les tiges
+  suivantes : « Tige suivante » (saver sub vissé sans serrer), « Dévisser la tige », « Sortir la tige », jusqu'au rack plein.
+- La tête ne descend plus dans les tables (glissières et tiges du vérin d'avance prolongées jusqu'au bloc de pied).
+- Les tiges rangées font partie du rack (elles le suivent s'il est déplacé) ; chaque tige suivante est une copie neuve.
+- Les mains de l'aide tiennent la tige (bras calculés, js/scene.js `mainsSur`) ; le foreur est à la console, mains sur
+  les commandes ; les travailleurs sont posés sur le relief du sol.
+- Manœuvres en visite libre seulement ; refusées si le foreur, l'aide ou le rack manquent, ou si quelqu'un est à moins
+  de 1,5 m du mât. Aménagement bloqué pendant une manœuvre.
+
 ## Piloter la Cubex par ses commandes (v43)
 
 Menu « Piloter la Cubex » : la foreuse se commande depuis sa vraie console IP67 (js/console.js), dessinée d'après la photo

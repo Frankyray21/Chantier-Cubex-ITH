@@ -53,9 +53,11 @@
   @keyframes entre { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
   @keyframes pouls { 50% { transform: scale(1.45); } }
   /* message bref */
-  #toast { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw, 560px); text-align: center; }
+  #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw, 560px); text-align: center; }
   #toast.anim { animation: monte .3s ease-out; }
-  @keyframes monte { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
+  /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
+  @media (max-width: 600px) { body:has(#commande-cubex:not([hidden])) #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }
   /* fiche d'erreur et bilan */
   #fiche, #bilan, #ordonner { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
   #fiche .panneau, #bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 0 0 16px; }
@@ -108,7 +110,8 @@
   #commande-cubex button:disabled { cursor: default; background: #2c3136; color: var(--texte); border: 1px solid var(--bord); }
   #commande-cubex .etape { margin: 6px 2px 0; font-size: 12.5px; color: var(--doux); min-height: 1em; }
   #commande-cubex .etape b { display: block; color: var(--texte); }
-  @media (max-width: 600px) { #commande-cubex .etape { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } }
+  @media (max-width: 600px) { #commande-cubex .etape { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+    #commande-cubex .etape.ouverte { display: block; -webkit-line-clamp: unset; max-height: 40dvh; overflow-y: auto; } }
   #commande-cubex .progres { height: 4px; margin: 6px 2px 0; border-radius: 2px; background: #2c3136; overflow: hidden; }
   #commande-cubex .progres i { display: block; height: 100%; width: 0; background: var(--jaune); }
   /* aménagement : panneau à droite (ordinateur), en bas (téléphone) */
@@ -163,13 +166,13 @@
 <body>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 43 · 2026-12-04</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 44 · 2026-12-04</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v43</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v44</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>

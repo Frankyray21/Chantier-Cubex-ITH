@@ -32,10 +32,11 @@ export class Jeu {
   }
 
   demarreReperer(ids) {
-    this.ch.restaure(); this.remetPostures();
+    this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     const choisis = ids ? ids.map(id => this.dangers.find(d => d.id === id)) : this.tire(5);
     this.partie = { erreurs: choisis.map(d => ({ d, cibles: SCENARIOS[d.id].cibles.slice(), trouvee: false })), rates: 0, debut: performance.now() };
     for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) e.cibles = r; }
+    this.ch.asseoirTravailleurs();   // les travailleurs déplacés par les scénarios reprennent la hauteur du sol
     this.mode = 'reperer'; this.majHud();
     $('#hud').hidden = false; $('#accueil').hidden = true;
     this.ctl.place(24.4, 0.4, Math.PI / 2);
@@ -43,7 +44,8 @@ export class Jeu {
   }
 
   remetPostures() {
-    const c = this.ch; c.posture(c.foreur, 'debout'); c.posture(c.aide, 'debout');
+    const c = this.ch;
+    for (const o of [c.foreur, c.aide]) { o.userData.wLeviers = 0; o.userData.enMarche = false; c.posture(o, 'debout'); }
   }
 
   choix(id) {
@@ -158,12 +160,14 @@ export class Jeu {
 
   // ---------------- utilitaires ----------------
   toast(t, ms = 2600) {
+    // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
+    t = String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
     const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
     clearTimeout(this._t); this._t = setTimeout(() => el.hidden = true, ms);
   }
 
   accueil() {
-    this.mode = 'visite'; this.partie = null; this.ch.restaure(); this.remetPostures();
+    this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     for (const s of ['#hud', '#fiche', '#bilan', '#ordonner']) $(s).hidden = true;
     $('#accueil').hidden = false; this.ctl.actif = false;
   }

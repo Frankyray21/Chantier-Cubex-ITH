@@ -332,6 +332,7 @@ export class Amenagement {
     P.dernier.copy(p);
     const r = P.e.racine; r.position.add(d); P.boite.translate(d);
     const c = this.borne(P.boite); r.position.add(c); P.boite.translate(c);
+    if (P.e.travailleur) this.ch.posture(r, r.userData.posture || 'debout');   // posé sur le relief du sol
     this.onBouge?.(P.e, d.add(c));
     P.bouge = true;
     this.cadre.box.copy(P.boite).expandByScalar(0.03);
@@ -450,7 +451,7 @@ export class Amenagement {
   retire(e) {
     if (!e) return;
     const t = TYPE[e.type];
-    if (e.type === 'cubex' && this.ch.animCubex?.enCours()) { this.toast('Manœuvre en cours : attendez qu\'elle finisse.'); return; }
+    if (['cubex', 'foreur', 'aide', 'rack'].includes(e.type) && (this.ch.animCubex?.enCours() || this.ch.repliCubex?.enCours())) { this.toast('Manœuvre en cours : attendez qu\'elle finisse.'); return; }
     e.racine.visible = false;
     if (this.sel === e) this.choisit(null);
     this.fin(e); this.majCatalogue();
@@ -463,9 +464,22 @@ export class Amenagement {
     for (const x of e ? [e] : this.liste) {
       const r = x.racine; r.updateMatrixWorld(true);
       if (x.solide) { if (r.visible) x.solide.remet(); else x.solide.vide(); }   // l'emprise suit la machine (repère)
-      // travailleur : sa nouvelle place devient celle que les modes du jeu remettent (restaure)
+      if (x.travailleur && r.visible) ch.posture(r, r.userData.posture || 'debout');   // posé sur le relief du sol
+      // travailleur : sa nouvelle place devient celle que les modes du jeu remettent (restaure) ; la place choisie par
+      // le joueur est celle qu'on garde (pas celle où une manœuvre l'a laissé)
       const ei = ch.etatInitial.get(r); if (ei) { ei.p.copy(r.position); ei.q.copy(r.quaternion); ei.v = r.visible; }
-      if (x.type === 'cubex' && ch.mat0) ch.mat.copy(ch.mat0).applyMatrix4(r.matrixWorld);
+      if (x.travailleur && (x === e || !e)) x.choisie = { p: r.position.clone(), q: r.quaternion.clone() };
+      if (x.type === 'cubex') {
+        if (ch.mat0) ch.mat.copy(ch.mat0).applyMatrix4(r.matrixWorld);
+        // ce qui suit le mât hors de l'enveloppe (tête rouge, boyaux du mât) disparaît et revient avec la foreuse
+        for (const o of [ch.suitChariot, ch.suitMat, ch.scene.getObjectByName('Cubex_Boyaux_Simules')]) if (o) o.visible = r.visible;
+        // le foreur suit sa console quand la foreuse est déplacée ou tournée
+        const f = this.liste.find(y => y.type === 'foreur'), P = ch.prisesConsole?.();
+        if (e === x && f?.racine.visible && P && P.g.clone().add(P.d).multiplyScalar(0.5).setY(0).distanceTo(f.racine.position.clone().setY(0)) > 1.0) {
+          ch.placeForeur(); const fi = ch.etatInitial.get(f.racine); if (fi) { fi.p.copy(f.racine.position); fi.q.copy(f.racine.quaternion); }
+          f.choisie = { p: f.racine.position.clone(), q: f.racine.quaternion.clone() };
+        }
+      }
     }
     this.majBoyaux(e);
     if (this.sel) this.majCadre();
@@ -494,7 +508,8 @@ export class Amenagement {
     const arr = v => v.toArray().map(n => Math.round(n * 1e4) / 1e4);
     const o = { e: {}, a: [] };
     for (const e of this.liste) {
-      const s = { p: arr(e.racine.position), q: arr(e.racine.quaternion), v: e.racine.visible };
+      const c = e.travailleur && e.choisie ? e.choisie : { p: e.racine.position, q: e.racine.quaternion };
+      const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible };
       if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
     }
     return o;
