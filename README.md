@@ -3,6 +3,29 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Piloter la Cubex par ses commandes (v43)
+
+Menu « Piloter la Cubex » : la foreuse se commande depuis sa vraie console IP67 (js/console.js), dessinée d'après la photo
+du manuel (F22, P15125-MRI) : potentiomètres Hold Back et Pull-Down, écran couleur Danfoss (4 pages : principal, train,
+alarmes, touches), clavier 8 boutons (marche / arrêt du groupe), arrêt d'urgence, sélecteur TRAM / SET-UP / Drilling,
+joysticks gauche et droit, clavier 12 boutons à double décalque (bande rouge = mise en place, bande noire = forage).
+Fonctions tirées du schéma hydraulique F19 : mise en place = stinger haut, stinger bas, glissière (slide over), bascule du
+mât (mast dump), pivot (mast swing), extension d'avance ; chenilles gauche et droite ; forage = air, eau, pompe à eau,
+avance rapide, centreur, slips, avance lente (joystick gauche) et rotation (joystick droit).
+
+La machine (js/pilotage.js) est une simulation continue : chaque joint du train garde son engagement (15 tours, filet de
+5 au pouce), les slips ne prennent la tige que par sa coche à la table, la tête suit le filet quand elle dévisse, un train
+lâché tombe au fond du trou (alarme), le marteau fore seulement avec l'air, la rotation et la poussée (0,7 m/min au plus).
+Cycle de remontée : monter le joint à la table, fermer les slips, rotation inverse (la tête dévisse le joint tige sur tige),
+reposer la tige dans la table, un coup de rotation inverse casse le joint du saver sub, relever, neutre, faire signe à
+l'aide-foreur : il finit de dévisser à la main et range la tige au rack (manoeuvre.js) ; puis descendre la tête, visser le
+saver sub, ouvrir les slips, tige suivante. Verrouillages : pas de bascule avec des tiges dans le mât ni le pied au sol,
+pas de chenilles mât levé, aucune commande pendant que l'aide est au mât. Le panneau « Que faire ? » guide chaque étape.
+Vues : opérateur (derrière le foreur), table (à 2,2 m de l'axe), libre. Clavier : W / S, flèches ↑ / ↓, 1 à 6 (Maj = rangée
+du bas), 7 à 0, M, Espace, G. Une fois la console prise, les boutons de manœuvre jouée disparaissent (la foreuse garde son
+état). Restent à confirmer : les trois premières colonnes du clavier 8, le sens des joysticks, les courses (pivot ± 30°,
+glissière ± 20 cm, stingers), et l'ajout d'une tige en forant.
+
 ## Sol du chantier de forage (v36)
 
 Sol d'après les photos et vidéos de terrain (js/sol.js, tout calculé dans le shader, aucun fichier de plus) :

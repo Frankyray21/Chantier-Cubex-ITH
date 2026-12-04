@@ -8,7 +8,7 @@ export class Controles {
     this.cam = camera; this.dom = dom; this.ch = ch;
     this.lacet = Math.PI / 2; this.tangage = -0.08;   // regarde vers -x (vers le front de taille)
     this.oeil = 1.65; this.vitesse = 2.2;
-    this.touches = new Set(); this.actif = true;
+    this.touches = new Set(); this.actif = true; this.marche = true;   // marche : faux en vue fixe (console de la Cubex)
     this.onChoix = null; this.onSurvol = null;
     // aménagement : onSaisie(x, y) → true si l'éditeur prend le geste (glisser un équipement) ; puis onGlisse, onLache
     this.onSaisie = null; this.onGlisse = null; this.onLache = null;
@@ -38,7 +38,7 @@ export class Controles {
       depart = null;
     };
     dom.addEventListener('pointerup', fin); dom.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); if (saisi === e.pointerId) { saisi = null; this.onLache?.(); } });
-    dom.addEventListener('wheel', e => { if (!this.actif) return; e.preventDefault(); this.avance(-Math.sign(e.deltaY) * 0.45, 0); }, { passive: false });
+    dom.addEventListener('wheel', e => { if (!this.actif) return; e.preventDefault(); if (!this.marche) return; this.avance(-Math.sign(e.deltaY) * 0.45, 0); }, { passive: false });
     addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; this.touches.add(e.code); });
     addEventListener('keyup', e => this.touches.delete(e.code));
     addEventListener('blur', () => this.touches.clear());
@@ -77,7 +77,7 @@ export class Controles {
 
   maj(dt) {
     const T = this.touches;
-    if (this.actif) {
+    if (this.actif && this.marche) {
       let av = 0, co = 0, tour = 0;
       if (T.has('KeyW') || T.has('KeyZ') || T.has('ArrowUp')) av += 1;
       if (T.has('KeyS') || T.has('ArrowDown')) av -= 1;

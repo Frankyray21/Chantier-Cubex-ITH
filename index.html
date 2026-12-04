@@ -28,6 +28,10 @@
   .choix { display: grid; gap: 10px; }
   .choix button { text-align: left; padding: 14px 16px; }
   .choix button small { display: block; font-weight: 400; opacity: .8; }
+  .piloter { text-align: left; padding: 12px 16px; border-radius: 10px; background: var(--jaune); color: #111; font-weight: 650; cursor: pointer; }
+  .piloter small { display: block; font-weight: 400; opacity: .8; }
+  .piloter .depart { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .piloter .depart button { padding: 7px 12px; font-size: 13.5px; background: #111; color: var(--jaune); }
+  .piloter .depart button.sec { background: #2c3136; color: var(--texte); }
   .note { font-size: 13px; color: var(--doux); margin-top: 14px !important; }
   /* texte posé sur la scène : contour noir, toujours lisible */
   .halo { text-shadow: var(--halo); }
@@ -159,19 +163,21 @@
 <body>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 42 · 2026-12-03</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 43 · 2026-12-04</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v42</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v43</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
       <button id="btn-ordonner" class="sec">Ordonner les étapes<small>Remettez les 20 étapes de mise en place dans l'ordre de la procédure.</small></button>
       <button id="btn-visite" class="sec">Visiter librement<small>Le chantier conforme, sans erreur.</small></button>
       <button id="btn-amenager" class="sec">Aménager la place de travail<small>Catalogue des équipements : ajoutez-les, glissez-les au sol, tournez-les ou retirez-les.</small></button>
+      <div id="btn-piloter" role="button" tabindex="0" class="piloter"><b>Piloter la Cubex</b><small>Vraies commandes de la console IP67 (manuel, F22) : remontez les tiges, une à une, jusqu'au rack.</small>
+        <span class="depart"><button id="btn-piloter-forage" type="button">Train dans le trou</button><button id="btn-piloter-transport" type="button" class="sec">Mât couché (transport)</button></span></div>
       <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre : la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
     </div>
     <p class="note">Ordinateur : glissez avec la souris pour regarder, molette ou flèches pour avancer. Téléphone : glissez pour regarder, manette en bas à gauche pour marcher. Touchez un objet pour le choisir.</p>

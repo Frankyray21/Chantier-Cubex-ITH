@@ -1,0 +1,520 @@
+// pilotage.js : la Cubex MRI 5200 pilotée par ses vraies commandes (v43).
+// Commandes relevées au manuel de la foreuse (ForceTech, projet P15125-MRI) :
+//   F22 / F23 : console IP67 (télécommande) — joysticks gauche et droit, clavier 12 boutons, clavier 8 boutons,
+//               potentiomètres Hold Back et Pull-Down, écran couleur Danfoss, arrêt d'urgence, sélecteur TRAM / SET-UP / Drilling ;
+//   F19 / F20 : schéma hydraulique — banc de mise en place (UPPER STING, LOWER STING, MAST TABLE, FEED EXT, MAST DUMP,
+//               SLIDE OVER, MAST SWING), banc de chenilles (LEFT TRAM, RIGHT TRAM), banc de forage (SLOW FEED, WATER PUMP,
+//               AIR, CENTRALIZER, SLIPS, FAST FEED, ROTATION), soupapes proportionnelles PULL DOWN et HOLD BACK.
+// Ce module ne fait que la machine : état, limites, verrouillages, train de tiges. La console (console.js) lui passe les
+// commandes. Simulation continue : rien n'apparaît ni ne disparaît ; chaque tige garde sa place.
+//
+// Train de tiges (repère du mât, X le long du mât) : tiges de 5 pi du bas (0) vers le haut. Chaque joint vissé garde son
+// engagement e (tours, 0 à 15 ; filet 2 3/8 API REG, 5 filets au pouce). Une tige reste à sa place tant que rien ne la porte :
+// elle pend à la tête (saver sub vissé), elle est prise par les slips (coche à la table), ou elle repose sur ce qu'il y a dessous.
+import * as THREE from '../vendor/three.module.min.js';
+import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
+import { FRAME } from './p3d/models/cubex-mri-5200/frame.js';
+import { EXT_FORAGE, EXT_TRANSPORT } from './p3d/models/cubex-mri-5200/general.js';
+import { BASCULE_TRANSPORT } from './p3d/anim/cubex-transport.js';
+import { outils, L_TIGE } from './cycle.js';
+import { sortieTige } from './manoeuvre.js';
+import { PROFIL } from './galerie.js';
+import { hauteurSol } from './sol.js';
+
+const PAS = 25.4 / 5 / 1000;       // pas du filet (m par tour)
+const TOURS = 15;                  // tours d'un joint vissé à fond
+const SAVER_BAS = 0.304;           // bout du saver sub sous l'axe de la tête (F18)
+const X_TABLE = -0.205;            // haut de la tige (coche, méplats sous la boîte) quand les slips la prennent
+const TOL_COCHE = 0.035;           // les slips trouvent la coche à ± 3,5 cm
+const DX_MIN = -1.36, DX_MAX = 1.42;   // course du chariot (tête) sur le mât, depuis sa pose du modèle
+const V_LENTE = 0.12, V_RAPIDE = 0.4;  // avance (m/s) : SLOW FEED (joystick), FAST FEED (boutons)
+const W_MAX = 2 * Math.PI * 1.0;   // rotation : 60 tr/min au plus
+const PENETRATION = 0.012;         // marteau ITH : 0,7 m/min au plus (air, rotation, pull-down à fond)
+const CASSE = 0.3;                 // tours inverses qui cassent un joint serré
+const lisse = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+
+/** Libellés des commandes, tels que sur les décalques de la console (F22). */
+export const FONCTIONS = {
+  // clavier 12 boutons : colonnes 1 à 6, rangée du haut (↑) et du bas (↓)
+  forage: [
+    { id: 'air', haut: 'Air ON', bas: 'Air OFF', bascule: true },
+    { id: 'eau', haut: 'Eau ON', bas: 'Eau OFF', bascule: true },
+    { id: 'pompeEau', haut: 'Pompe à eau ON', bas: 'Pompe à eau OFF', bascule: true },
+    { id: 'rapide', haut: 'Avance rapide ↓', bas: 'Avance rapide ↑' },
+    { id: 'centreur', haut: 'Centreur fermer', bas: 'Centreur ouvrir' },
+    { id: 'slips', haut: 'Slips fermer', bas: 'Slips ouvrir' },
+  ],
+  miseEnPlace: [
+    { id: 'stingHaut', haut: 'Stinger haut sortir', bas: 'Stinger haut rentrer' },
+    { id: 'stingBas', haut: 'Stinger bas rentrer', bas: 'Stinger bas sortir' },
+    { id: 'glissiere', haut: 'Glissière ←', bas: 'Glissière →' },
+    { id: 'bascule', haut: 'Relever le mât', bas: 'Coucher le mât' },
+    { id: 'pivot', haut: 'Pivot du mât ⟲', bas: 'Pivot du mât ⟳' },
+    { id: 'extension', haut: 'Extension : remonter', bas: 'Extension : descendre' },
+  ],
+};
+
+export class Pilotage {
+  /**
+   * ch : le chantier ; anim : mât animé (cubex-mat.js) ; repli : animerTransport ; cubex : groupe de la foreuse ;
+   * mat14 : nœud du mât ; depart : { bascule, extension, transport } (pose de la scène au moment où l'on prend la console).
+   */
+  constructor(ch, { anim, repli, cubex, mat14 }) {
+    this.ch = ch; this.anim = anim; this.repli = repli; this.cubex = cubex; this.mat14 = mat14;
+    this.O = outils(anim);
+    this.prend = false;            // vrai dès que la console a été prise : la machine n'est plus jouée par les boutons de manœuvre
+    this.alarmes = [];             // { t, texte, grave } : journal affiché à l'écran Danfoss
+    this.actives = new Map();      // alarmes en cours (clé → texte), effacées quand la cause disparaît
+    this.temps = 0;
+    // commandes (écrites par la console)
+    this.cmd = { mode: 'forage', joyG: 0, joyD: 0, holdBack: 0.4, pullDown: 0.3, boutons: new Set() };
+    // état de la machine
+    this.s = {
+      estop: false, pompe: false, air: false, eau: false, pompeEau: false,
+      centreur: 1, tables: 1,      // 1 : ouverts, 0 : fermés
+      dx: 0, ang: 0,               // course de la tête (m) et angle du saver sub (rad)
+      w: 0, v: 0,                  // rotation (rad/s) et avance (m/s) réelles
+      bascule: 0, extension: EXT_FORAGE, pivot: 0, glissiere: 0, stingHaut: 0, stingBas: 0,
+      pRot: 0, pAvance: 0,         // pressions affichées (bar)
+      fond: 0, profondeur: 0, transport: false,
+    };
+    this.tiges = [];               // { g, mesh, spin, x (pied) }, du bas vers le haut
+    this.joints = [];              // joints[i] : entre tiges[i] et tiges[i+1] : { e }
+    this.saver = { e: 0, casse: false };
+    this.tenue = -1;               // tige prise par les slips
+    this.aideM = null;             // séquence de l'aide-foreur en cours (manoeuvre.js)
+    this.prepareMobiles();
+  }
+
+  // ---------- pièces de la mise en place (pivot, glissière, stingers) ----------
+  prepareMobiles() {
+    const f08 = this.cubex.children.find(c => c.userData.partRef === '5');
+    const de = (n, ref) => (n?.children || []).filter(c => c.userData.partRef === ref);
+    // support coulissant (25) et tout ce qui est dessus suivent la glissière latérale
+    this.support = de(f08, '25').map(p => ({ p, z: p.position.z }));
+    this.brides = de(f08, '23');                 // bride de l'actionneur rotatif : tourne avec le mât (pivot)
+    this.mobilesRepli = this.repli.mobiles.filter(o => o !== this.mat14);
+    // stingers (F15 rep. 38, F19 UPPER / LOWER STING) : tige chromée et patin, dans le repère du mât, côté -Z
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 1, roughness: 0.18 });
+    const acier = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, metalness: 0.7, roughness: 0.55 });
+    const stinger = (x0, sens) => {
+      const g = new THREE.Group(); g.position.set(x0, 0, -0.27);
+      const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 18), chrome);
+      tige.rotation.z = -Math.PI / 2 * sens;  // axe X du mât
+      const patin = new THREE.Group();
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.2), acier);
+      const chape = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 16), acier); chape.rotation.z = Math.PI / 2;
+      chape.position.x = -0.03 * sens; patin.add(plaque, chape);
+      g.add(tige, patin);
+      for (const m of [tige, plaque, chape]) { m.castShadow = m.receiveShadow = true; m.userData.anime = true; }
+      this.mat14.add(g);
+      return { g, tige, patin, sens };
+    };
+    this.stHaut = stinger(2.96, 1);
+    this.stBas = stinger(0.1, -1);
+    this.majStingers();
+  }
+  majStingers() {
+    for (const [st, l] of [[this.stHaut, this.s.stingHaut], [this.stBas, this.s.stingBas]]) {
+      const v = Math.max(0.002, l + 0.03);
+      st.tige.scale.y = v; st.tige.position.x = st.sens * v / 2;
+      st.patin.position.x = st.sens * (v + 0.012);
+    }
+  }
+
+  // ---------- prise de la console ----------
+  /** Reprend l'état laissé par les manœuvres de la scène (repos : train dans le trou ou transport). */
+  prendDepuis({ bascule, extension, transport }) {
+    if (this.prend) return;
+    this.prend = true;
+    const s = this.s, A = this.anim.corps;
+    s.bascule = bascule; s.extension = extension; s.transport = transport;
+    const rod = g => ({ g, mesh: g.children[0], spin: g.children[0].rotation.y, x: g.position.x });
+    if (!transport) {
+      // départ (cubex-mat.js, t = 0) : tige jaune vissée au saver sub et à la tige noire, joint 45 cm sous la table
+      const bas = rod(A.bas), haut = rod(A.haut.parent);
+      // la suite du train est déjà dans le trou, vissée sous la tige noire
+      const dessous = [];
+      for (let i = 0; i < 3; i++) {
+        const g = A.bas.clone(); A.bas.parent.add(g);
+        g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.anime = true; } });
+        dessous.unshift(rod(g));
+      }
+      this.tiges = [...dessous, bas, haut];
+      for (let i = dessous.length - 1; i >= 0; i--) this.tiges[i].x = this.tiges[i + 1].x - L_TIGE;
+      this.joints = this.tiges.slice(1).map(() => ({ e: TOURS }));
+      this.saver = { e: TOURS, casse: false };
+      s.dx = this.dxDe(haut.x + L_TIGE, TOURS);
+      s.ang = A.saver ? A.saver.rotation.x : 0;
+      s.fond = this.tiges[0].x;
+    } else {
+      s.dx = this.O.dxDe(X_TABLE) - 0.6; s.ang = 0; s.fond = -40;
+    }
+    s.tables = 1; s.centreur = 1;
+    this.profondeur0 = s.fond;
+    this.applique();
+  }
+
+  // course de la tête quand le haut de la tige vissée au saver sub est en x, engagement e
+  dxDe(xHaut, e) { return xHaut + (TOURS - e) * PAS + SAVER_BAS - MAST.carriageX; }
+  bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
+  haut(i) { return this.tiges[i].x + L_TIGE; }
+
+  // ---------- alarmes ----------
+  alarme(cle, texte, grave = false) {
+    if (this.actives.has(cle)) return;
+    this.actives.set(cle, texte);
+    this.alarmes.unshift({ t: this.temps, texte, grave });
+    if (this.alarmes.length > 40) this.alarmes.pop();
+    this.onAlarme?.(texte, grave);
+  }
+  efface(cle) { this.actives.delete(cle); }
+
+  // ---------- une image ----------
+  pas(dtReel) {
+    if (!this.prend) return;
+    const dt = dtReel;
+    this.temps += dt;
+    const s = this.s, c = this.cmd, B = c.boutons;
+    const mode = c.mode, hyd = s.pompe && !s.estop;
+    const on = id => B.has(id + ':haut'), off = id => B.has(id + ':bas');
+    const dir = id => (on(id) ? 1 : 0) - (off(id) ? 1 : 0);
+    // l'aide-foreur travaille sous la tête : aucune commande ne doit bouger (PRO-OP-ITH-004, point 15)
+    const aidePres = !!this.aideM;
+    const veut = Math.abs(c.joyG) > 0.08 || Math.abs(c.joyD) > 0.08 || [...B].some(b => !/^(air|eau|pompeEau|pompe):/.test(b));
+    if (aidePres && veut && hyd) this.alarme('aide', 'Aide-foreur au mât : commande refusée. Aucun mouvement pendant qu\'il manipule la tige.', true);
+    else if (!aidePres) this.efface('aide');
+    const bloque = !hyd || aidePres;
+
+    // bascules ON / OFF (air, eau, pompe à eau) : seulement en mode forage
+    if (mode === 'forage') {
+      for (const id of ['air', 'eau', 'pompeEau']) { if (on(id)) s[id] = true; if (off(id)) s[id] = false; }
+    }
+    if (!hyd) s.air = s.air && !s.estop;   // l'arrêt d'urgence ferme l'air
+
+    // ---- mise en place ----
+    if (mode === 'miseEnPlace' && !bloque) this.miseEnPlace(dir, dt);
+    // ---- chenilles ----
+    if (mode === 'chenilles' && !bloque) this.chenilles(c.joyG, c.joyD, dt);
+    else this.efface('mat');
+
+    // ---- forage : slips, centreur ----
+    if (mode === 'forage' && !bloque) {
+      const d = dir('centreur'); if (d) s.centreur = Math.min(1, Math.max(0, s.centreur - d * dt / 1.2));
+      const ds = dir('slips'); if (ds) this.slips(-ds, dt);
+    }
+    if (this.tenue >= 0 && s.tables > 0.05) this.tenue = -1;
+
+    // ---- avance et rotation ----
+    let v = 0, w = 0;
+    if (!bloque && (mode === 'forage' || mode === 'miseEnPlace')) {
+      const pd = 0.35 + 0.65 * c.pullDown, hb = 0.35 + 0.65 * c.holdBack;
+      v = c.joyG * V_LENTE * (c.joyG < 0 ? pd : hb);         // décalque F22 : joystick vers le haut = tête qui monte
+      if (mode === 'forage') { const r = dir('rapide'); if (r) v = -r * V_RAPIDE; }
+      w = c.joyD * W_MAX;
+    }
+    s.v += (v - s.v) * Math.min(1, dt * 6);
+    s.w += (w - s.w) * Math.min(1, dt * 5);
+    if (Math.abs(s.v) < 1e-4 && v === 0) s.v = 0;
+    if (Math.abs(s.w) < 1e-3 && w === 0) s.w = 0;
+    this.train(dt);
+    // posture du foreur : mains aux commandes quand il manipule
+    this.mains = Math.min(1, Math.max(0, (this.mains || 0) + (veut && !aidePres ? dt : -dt) * 2));
+    // séquence de l'aide-foreur (la tige quitte le mât et va au rack)
+    if (this.aideM) this.avanceAide(dt);
+    this.applique();
+  }
+
+  // ---------- groupe hydraulique et arrêt d'urgence (clavier 8, bouton vert / rouge ; E-STOP) ----------
+  demarre() {
+    if (this.s.estop) { this.alarme('estop', 'Arrêt d\'urgence enfoncé : tirez le bouton rouge avant de redémarrer.', true); return false; }
+    if (Math.abs(this.cmd.joyG) > 0.1 || Math.abs(this.cmd.joyD) > 0.1) { this.alarme('neutre', 'Joysticks hors du neutre : le groupe ne démarre pas.'); return false; }
+    this.efface('neutre'); this.s.pompe = true; this.onEvenement?.('pompe'); return true;
+  }
+  arrete() { this.s.pompe = false; }
+  urgence(enfonce) {
+    this.s.estop = enfonce;
+    if (enfonce) { this.s.pompe = false; this.s.air = false; this.alarme('estop', 'Arrêt d\'urgence : groupe arrêté, air fermé.', true); }
+    else this.efface('estop');
+  }
+
+  // ---------- mise en place : mât, glissière, pivot, stingers ----------
+  miseEnPlace(dir, dt) {
+    const s = this.s, vide = this.tiges.length === 0 || s.transport;
+    const d = dir('bascule');
+    if (d) {
+      const vers = s.bascule - d * 0.175 * dt;
+      if (d < 0 && !vide) this.alarme('basc', 'Train de tiges dans le mât : on ne couche pas le mât.', true);
+      else if (d < 0 && s.extension > EXT_TRANSPORT + 0.04 && s.bascule < 0.05) this.alarme('basc', 'Pied du mât au sol : remontez d\'abord l\'extension d\'avance (sinon le pied frappe le sol en pivotant).', true);
+      else if (d < 0 && Math.abs(s.pivot) > 0.02) this.alarme('basc', 'Mât incliné de côté : ramenez le pivot au centre avant de le coucher.');
+      else if (d < 0 && (s.stingHaut > 0.01 || s.stingBas > 0.01)) this.alarme('basc', 'Stingers sortis : rentrez-les avant de coucher le mât.');
+      else { s.bascule = Math.min(BASCULE_TRANSPORT, Math.max(0, vers)); this.efface('basc'); }
+    } else this.efface('basc');
+    const e = dir('extension');
+    if (e) {
+      if (e < 0 && s.bascule > 0.03) this.alarme('ext', 'Mât couché : le pied ne peut pas descendre. Relevez d\'abord le mât.');
+      else { s.extension = Math.min(EXT_FORAGE, Math.max(EXT_TRANSPORT, s.extension - e * 0.1 * dt)); this.efface('ext'); }
+    } else this.efface('ext');
+    const appuye = s.stingHaut > 0.01 || s.stingBas > 0.01;
+    const p = dir('pivot');
+    if (p) {
+      if (appuye) this.alarme('piv', 'Stingers appuyés : rentrez-les avant de pivoter le mât.');
+      else if (s.bascule > 0.03) this.alarme('piv', 'Le pivot du mât sert mât debout seulement.');
+      else { s.pivot = Math.min(0.52, Math.max(-0.52, s.pivot + p * 0.1 * dt)); this.efface('piv'); }
+    } else this.efface('piv');
+    const g = dir('glissiere');
+    if (!g) this.efface('gl');
+    if (g && appuye) this.alarme('gl', 'Stingers appuyés : rentrez-les avant de déplacer la glissière.');
+    else if (g) s.glissiere = Math.min(0.2, Math.max(-0.2, s.glissiere - g * 0.08 * dt));
+    // stingers : le haut s'appuie au toit, le bas au sol (patins)
+    const h = dir('stingHaut');
+    if (h) s.stingHaut = Math.min(this.courseToit(), Math.max(0, s.stingHaut + h * 0.15 * dt));
+    const b = dir('stingBas');
+    if (b) s.stingBas = Math.min(this.courseSol(), Math.max(0, s.stingBas - b * 0.12 * dt));
+  }
+  // course libre du stinger haut jusqu'au roc du toit (profil de la galerie, galerie.js), et du stinger bas jusqu'au sol
+  courseToit() {
+    if (this.s.bascule > 0.05) return 0;
+    this.mat14.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3(2.96, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
+    const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
+    const { W, Yepaule, Yclef } = PROFIL, e = 2.6, z = Math.min(W * 0.99, Math.abs(p.z));
+    const toit = Yepaule + (Yclef - Yepaule) * Math.pow(1 - Math.pow(z / W, e), 1 / e) - 0.3;   // relief du roc
+    return Math.max(0, Math.min(1.5, (toit - p.y) / Math.max(0.3, ax.y) - 0.012));
+  }
+  courseSol() {
+    if (this.s.bascule > 0.05) return 0;
+    this.mat14.updateWorldMatrix(true, false);
+    const p = new THREE.Vector3(0.1, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
+    const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
+    return Math.max(0, Math.min(0.6, (p.y - hauteurSol(p.x, p.z)) / Math.max(0.3, ax.y) - 0.012));
+  }
+
+  // ---------- chenilles (mode TRAM) ----------
+  chenilles(g, d, dt) {
+    const s = this.s;
+    if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { if (this.roule) { this.roule = false; this.onDeplace?.(true); } return; }
+    if (s.bascule < BASCULE_TRANSPORT - 0.05) { this.alarme('mat', 'Mât levé : couchez le mât sur le toit avant de déplacer la foreuse.', true); return; }
+    this.efface('mat');
+    const vg = g * 0.45, vd = d * 0.45, v = (vg + vd) / 2, om = (vd - vg) / 1.5;   // voie des chenilles ≈ 1,5 m
+    const r = this.racine; if (!r) return;
+    const av = new THREE.Vector3(1, 0, 0).applyQuaternion(r.quaternion);
+    r.position.addScaledVector(av, v * dt);
+    r.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), om * dt);
+    this.roule = true; this.onDeplace?.(false);
+  }
+
+  // ---------- slips (tables) ----------
+  slips(sens, dt) {   // sens -1 : fermer, +1 : ouvrir
+    const s = this.s;
+    if (sens > 0) { s.tables = Math.min(1, s.tables + dt / 1.2); this.efface('coche'); return; }
+    // une tige traverse-t-elle la table ? les slips ne se ferment que sur sa coche
+    const travers = this.tiges.findIndex((t, i) => t.x < X_TABLE - 0.02 && this.haut(i) > X_TABLE - 0.02 && t.g.visible !== false);
+    if (travers < 0) { s.tables = Math.max(0, s.tables - dt / 1.2); return; }
+    const ecart = this.haut(travers) - X_TABLE;
+    if (Math.abs(ecart) <= TOL_COCHE || this.tenue === travers) {
+      s.tables = Math.max(0, s.tables - dt / 1.2);
+      if (s.tables <= 0.02 && this.tenue < 0) { this.tenue = travers; this.recaleTenue = -ecart; }
+      this.efface('coche');
+    } else {
+      s.tables = Math.max(0.3, s.tables - dt / 1.2);
+      if (s.tables <= 0.3) this.alarme('coche', 'Les slips frappent la tige : la coche n\'est pas à la table. Montez ou descendez le train pour l\'aligner.');
+    }
+  }
+
+  // ---------- train de tiges ----------
+  // grappes : tiges reliées par des joints vissés (e > 0), du bas vers le haut
+  grappes() {
+    const G = []; let cur = [];
+    this.tiges.forEach((t, i) => { cur.push(i); if (i === this.tiges.length - 1 || !(this.joints[i].e > 0)) { G.push(cur); cur = []; } });
+    return G;
+  }
+  // place une grappe à partir de la position de sa tige k (pieds des autres tiges selon l'engagement de leurs joints)
+  placeGrappe(gr, k, xk) {
+    const i0 = gr.indexOf(k); this.tiges[k].x = xk;
+    for (let j = i0 + 1; j < gr.length; j++) { const a = gr[j - 1]; this.tiges[gr[j]].x = this.haut(a) + (TOURS - this.joints[a].e) * PAS; }
+    for (let j = i0 - 1; j >= 0; j--) { const a = gr[j]; this.tiges[a].x = this.tiges[gr[j + 1]].x - (TOURS - this.joints[a].e) * PAS - L_TIGE; }
+  }
+
+  train(dt) {
+    const s = this.s, n = this.tiges.length, T = this.tiges;
+    const top = n - 1;
+    let G = this.grappes();
+    const gTete = this.saver.e > 0 && n ? G[G.length - 1] : null;
+    const gTenue = this.tenue >= 0 ? G.find(g => g.includes(this.tenue)) : null;
+    // une grappe repose « dans la table » (coche du bas) sur la tige prise par les slips : la table la retient en rotation
+    const repose = gTete && gTenue && gTete !== gTenue && gTete[0] === gTenue.at(-1) + 1
+      && Math.abs(T[gTete[0]].x - (this.haut(gTenue.at(-1)) + TOURS * PAS)) < 0.004 && s.tables < 0.05;
+    // un joint qui vient de se libérer laisse la tige du haut tourner librement jusqu'à ce que le joystick revienne au neutre
+    if (Math.abs(this.cmd.joyD) < 0.05 && Math.abs(this.s.w) < 0.05) this.libre = false;
+    const retenue = gTete && (gTete === gTenue || (repose && !this.libre));
+    let tours = s.w * dt / (2 * Math.PI);
+    s.pRot = Math.abs(s.w) > 0.05 ? 25 + 60 * Math.abs(s.w) / W_MAX : 0;
+    s.pAvance = 0;
+    this.efface('serre');
+
+    // ---- rotation ----
+    if (tours !== 0) {
+      if (gTete && retenue) {
+        // la table retient le train : le couple de la tête travaille au premier joint vissé au-dessus de la table
+        const bas = gTete === gTenue ? this.tenue : gTete[0] - 1;
+        let j = null;   // index de joint (dans joints) ou 'saver'
+        for (let i = bas; i < top; i++) if (gTete.includes(i + 1) && this.joints[i].e > 0) { j = i; break; }
+        if (j === null) j = 'saver';
+        const J = j === 'saver' ? this.saver : this.joints[j];
+        if (tours < 0) {   // rotation inverse : le joint casse puis se dévisse
+          const avant = J.e;
+          J.e = Math.max(0, J.e + tours);
+          if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; this.onEvenement?.(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
+          if (j === 'saver' && TOURS - J.e > 1.5) this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.');
+          if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.onEvenement?.(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
+          s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
+        } else {           // rotation avant : le joint se resserre, puis la tête cale
+          J.e = Math.min(TOURS, J.e + tours);
+          if (J.e >= TOURS) { s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
+          J.casse = J.casse && J.e < TOURS;
+        }
+        // les tiges au-dessus du joint tournent avec la tête
+        const dessus = j === 'saver' ? [] : gTete.filter(i => i > j);
+        for (const i of dessus) T[i].spin += s.w * dt;
+      } else if (gTete) {
+        // train suspendu à la tête : tout le train tourne (forage)
+        for (const i of gTete) T[i].spin += s.w * dt;
+        if (gTete[0] === 0 && Math.abs(T[0].x - s.fond) < 0.002 && Math.abs(s.w) > 0.05) s.pRot = Math.max(s.pRot, 45 + 50 * Math.abs(s.w) / W_MAX);
+      } else if (n && Math.abs(this.bout() - (this.haut(top) + TOURS * PAS)) < 0.003 && tours > 0) {
+        // saver sub posé sur la boîte de la tige du haut : il se visse si la tige ne peut pas tourner
+        const fixe = this.tenue === top || (this.tenue === top - 1 && s.tables < 0.05 && Math.abs(T[top].x - (this.haut(top - 1) + TOURS * PAS)) < 0.004) || (top === 0 && Math.abs(T[0].x - s.fond) < 0.003);
+        if (fixe) { this.saver.e = Math.min(TOURS, tours); this.saver.casse = false; this.onEvenement?.('saverEngage'); }
+      }
+      s.ang += s.w * dt;
+    }
+
+    // ---- avance ----
+    G = this.grappes();
+    const gT = this.saver.e > 0 && n ? G[G.length - 1] : null;
+    const gH = this.tenue >= 0 ? G.find(g => g.includes(this.tenue)) : null;
+    if (gH) {   // la grappe prise par les slips ne bouge pas (recalée sur la coche à la fermeture)
+      const k = this.tenue; this.placeGrappe(gH, k, (this.recaleTenue ? T[k].x + this.recaleTenue : T[k].x));
+      this.recaleTenue = 0;
+    }
+    if (gT && gT === gH) {
+      // tête liée au train tenu : elle suit le filet (avance flottante)
+      if (Math.abs(s.v) > 0.03) { s.pAvance = 140; this.alarme('bloque', 'Slips fermés sur le train vissé à la tête : l\'avance force. Ouvrez les slips ou dévissez.'); }
+      else this.efface('bloque');
+      s.dx = this.dxDe(this.haut(top), this.saver.e);
+    } else {
+      this.efface('bloque');
+      let dx = s.dx + s.v * dt, mini = DX_MIN, fore = false;
+      if (gT) {
+        // la grappe pend à la tête : son pied suit la course ; il s'arrête sur la grappe de dessous ou au fond du trou
+        this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);
+        const b = gT[0], appui = b > 0 ? this.haut(b - 1) + TOURS * PAS : s.fond;
+        let lim = appui - (T[b].x - s.dx);
+        if (b === 0) {   // au fond du trou : le marteau fore si l'air, la rotation et la poussée y sont
+          const auFond = dx <= lim + 0.002, pousse = s.v < -0.005 || this.cmd.pullDown > 0.05;
+          if (auFond && s.air && s.w > 0.5 && pousse) {
+            const r = PENETRATION * (0.3 + 0.7 * this.cmd.pullDown) * Math.min(1, s.w / (0.5 * W_MAX));
+            s.fond -= r * dt; lim -= r * dt; fore = true;
+            if (s.v > -r) dx = Math.min(dx, s.dx - r * dt);   // la poussée garde le marteau au fond
+          }
+          if (auFond && s.v < -0.01 && !s.air) this.alarme('air', 'Marteau au fond, air coupé : pas de foration. Ouvrez l\'air (clavier 12, colonne 1).');
+          else this.efface('air');
+          if (fore && !s.eau) this.alarme('eau', 'Forage sans eau : poussière de silice. Ouvrez l\'eau (colonne 2).', true);
+          else if (s.eau || !fore) this.efface('eau');
+        }
+        mini = Math.max(mini, lim);
+      } else if (n) {
+        mini = Math.max(mini, this.dxDe(this.haut(top), 0));   // saver sub posé sur la boîte de la tige du haut
+      }
+      if (dx < mini) { dx = mini; if (s.v < -0.01) s.pAvance = 90; }
+      s.dx = Math.min(DX_MAX, Math.max(DX_MIN, dx));
+      if (fore) s.pAvance = 30 + 70 * this.cmd.pullDown;
+      this.fore = fore;
+      if (gT) this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);
+    }
+    // grappes libres : posées sur ce qu'il y a dessous (ou au fond du trou)
+    for (const g of G) {
+      if (g === gT || g === gH) continue;
+      const b = g[0], appui = b > 0 ? this.haut(b - 1) + TOURS * PAS : s.fond;
+      if (T[b].x > appui + 0.002) {
+        const chute = T[b].x - appui;
+        this.placeGrappe(g, b, appui);
+        if (chute > 0.05) this.alarme('chute' + b, `Train échappé : ${chute.toFixed(2).replace('.', ',')} m de chute dans le trou. Les slips ne doivent s'ouvrir que si le train pend à la tête.`, true);
+      } else if (T[b].x < appui) this.placeGrappe(g, b, appui);
+    }
+    s.profondeur = Math.max(0, this.profondeur0 - s.fond);
+  }
+
+  // ---------- aide-foreur : dévisse la tige cassée à la main et la range au rack (manoeuvre.js) ----------
+  /** null si l'aide peut y aller, sinon la raison. */
+  aidePeut() {
+    const s = this.s, n = this.tiges.length, top = n - 1;
+    if (this.aideM) return 'L\'aide-foreur est déjà à la tige.';
+    if (!n || s.transport) return 'Aucune tige dans le mât.';
+    const G = this.grappes(), gT = this.saver.e > 0 ? G.at(-1) : null;
+    if (!gT || gT.length !== 1) return 'La tige du haut doit pendre seule au saver sub : dévissez d\'abord le joint tige sur tige (slips fermés, rotation inverse).';
+    if (!this.saver.casse) return 'Le joint du saver sub n\'est pas cassé : reposez la tige dans la table (slips fermés), puis un coup de rotation inverse.';
+    if (top < 1) return 'C\'est la dernière tige du trou.';
+    if (this.tenue !== top - 1) return 'La tige du dessous doit rester prise par les slips.';
+    if (this.tiges[top].x < this.haut(top - 1) + TOURS * PAS + 0.08) return 'Relevez un peu la tête : la coche de la tige doit sortir de la table.';
+    if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return 'Rotation et avance au neutre d\'abord (point 22).';
+    const r = this.ch.rackTiges?.userData; if (r && r.prochain >= r.capacite) return 'Le rack est plein.';
+    return null;
+  }
+  envoieAide() {
+    const pourquoi = this.aidePeut(); if (pourquoi) return pourquoi;
+    const n = this.tiges.length, t = this.tiges[n - 1], REPOS = 0.06, DEGAGE = 0.22;
+    const o = { G: t.g, mesh: t.mesh, joint: t.x - REPOS - DEGAGE, xh0: t.x, ang0: this.s.ang - CASSE * 2 * Math.PI, spin0: t.spin };
+    const M = sortieTige(this.ch, this.anim, o);
+    this.aideM = { M, t: M.ETAPES[3].t, tige: t };
+    this.onEvenement?.('aide');
+    return null;
+  }
+  avanceAide(dt) {
+    const A = this.aideM, M = A.M;
+    A.t = Math.min(M.DUREE, A.t + dt);
+    M.poser(A.t);
+    this.s.dx = M.fin.dx; this.s.ang = M.fin.ang;
+    if (A.t >= M.DUREE) {
+      // l'aide garde sa nouvelle place ; la tige reste au rack ; le saver sub est libre
+      const ch = this.ch;
+      ch.aide.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
+      this.tiges.pop(); this.joints.pop();
+      this.saver = { e: 0, casse: false };
+      this.aideM = null;
+      this.onEvenement?.('rangee');
+    }
+  }
+  etapeAide() { if (!this.aideM) return null; const M = this.aideM.M; let k = 0; M.ETAPES.forEach((e, i) => { if (this.aideM.t >= e.t) k = i; }); return M.ETAPES[k]; }
+
+  // ---------- pose des pièces ----------
+  applique() {
+    const s = this.s, O = this.O;
+    if (!this.aideM) O.tete(s.dx, s.ang);
+    O.tables(s.tables);
+    for (let i = 0; i < this.tiges.length; i++) {
+      if (this.aideM && this.tiges[i] === this.aideM.tige) continue;
+      O.tige(this.tiges[i], this.tiges[i].x, this.tiges[i].spin);
+    }
+    this.majStingers();
+    // mât : bascule et extension (cubex-transport.js), puis glissière latérale et pivot de l'actionneur rotatif
+    this.repli.poser({ bascule: s.bascule, extension: s.extension });
+    const dz = s.glissiere;
+    for (const { p, z } of this.support) p.position.z = z + dz;
+    if (dz) for (const o of [...this.mobilesRepli, this.mat14]) o.position.z += dz;
+    if (s.pivot) {
+      const C = new THREE.Vector3(FRAME.actuator.x, FRAME.actuator.y, dz);
+      const axe = new THREE.Vector3(Math.cos(s.bascule), Math.sin(s.bascule), 0);
+      const q = new THREE.Quaternion().setFromAxisAngle(axe, s.pivot);
+      for (const o of [this.mat14, ...this.brides]) {
+        o.position.sub(C).applyQuaternion(q).add(C);
+        o.quaternion.premultiply(q);
+      }
+    }
+    // foreur : mains aux commandes
+    const f = this.ch.foreur, w = lisse(this.mains || 0);
+    if (f && Math.abs(w - (f.userData.wLeviers ?? -1)) > 0.02) { f.userData.wLeviers = w; this.ch.posture(f, 'debout', null, 'mains', w); }
+  }
+
+  bouge() { return this.prend && (Math.abs(this.s.v) > 1e-4 || Math.abs(this.s.w) > 1e-3 || !!this.aideM || this.cmd.boutons.size > 0 || Math.abs(this.cmd.joyG) + Math.abs(this.cmd.joyD) > 0.05); }
+}

@@ -5,6 +5,7 @@ import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
 import { Amenagement } from './amenagement.js';
 import { ChariotMarteau } from './chariot.js';
+import { installePilotage } from './piloter.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -94,6 +95,9 @@ async function prepareAffichage() {
   await am.restaure().catch(e => console.warn('aménagement non remis :', e));
   // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)
   const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;
+  // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
+  const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
+  window.__cubex.pil = pil;
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
   await prepareAffichage();
@@ -153,7 +157,7 @@ async function prepareAffichage() {
   btnRepli.onclick = lanceRepli;
   function majCommande(dt) {
     if (!ac) return;
-    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer') && am.presents('cubex').length);
+    cmd.hidden = !(ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer') && am.presents('cubex').length) || !!ch.pilote?.prend;
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;
@@ -228,7 +232,19 @@ async function prepareAffichage() {
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; am.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
+  const piloter = (transport) => {
+    if (!pil) return;
+    if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
+    if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
+    if (!pil.ouvre(transport)) return;
+    $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
+    jeu.mode = 'pilote'; ctl.actif = true;
+  };
+  $('#btn-piloter').onclick = () => piloter(false);
+  $('#btn-piloter-transport').onclick = e => { e.stopPropagation(); piloter(true); };
+  if (!pil) $('#btn-piloter').hidden = true;
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
@@ -246,6 +262,7 @@ async function prepareAffichage() {
     else ctl.maj(dt);
     ch.maj(dt);
     majCommande(dt);
+    pil?.maj(dt, jeu.mode === 'pilote' && ctl.actif);
     if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); }   // un objet a bougé : le sol se remet plat dessous
     renderer.render(ch.scene, camera);
     am.majFlottant();

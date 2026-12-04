@@ -114,6 +114,7 @@ export class Chantier {
     const { remonteTrain, devisseJoint } = await import('./cycle.js');
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const R = await import('./p3d/anim/cubex-transport.js');
+    const { Pilotage } = await import('./pilotage.js');
     // Occlusion ambiante cuite dans Unreal (ao_cubex.js) : chargée pendant la construction ; ?ao=0 pour comparer sans.
     const { chargeAO, appliqueAO } = await import('./ao_cubex.js');
     const aoP = new URLSearchParams(location.search).get('ao') === '0' ? Promise.resolve(null) : chargeAO();
@@ -208,6 +209,8 @@ export class Chantier {
       let m = 0, t = 0, enCours = false;
       const fait = i => i < m || (i === m && t >= man[i].DUREE && man[i].poser !== null);
       const pose = (dt) => {
+        // v43 : la console a été prise (piloter.js) : la machine suit ses commandes, plus les manœuvres jouées
+        if (this.pilote?.prend) { this.pilote.pas(dt); suit(); return; }
         if (enCours) {
           t = Math.min(t + dt, man[m].DUREE);
           if (t >= man[m].DUREE) {
@@ -226,6 +229,9 @@ export class Chantier {
         // Repli du mât : bascule et extension, puis déplacement du mât depuis sa pose de forage.
         if (rep.enCours) { rep.t = Math.min(rep.t + dt, rep.cible); if (rep.t >= rep.cible) rep.enCours = false; }
         repli.poser(R.etat(rep.t));
+        suit();
+      };
+      const suit = () => {
         mat14.updateWorldMatrix(true, false);
         Dm.multiplyMatrices(mat14.matrixWorld, M0i);
         Dm.decompose(this.suitMat.position, Dq, sR); this.suitMat.quaternion.copy(Dq);
@@ -235,6 +241,15 @@ export class Chantier {
           d.copy(ch.p.position).sub(ch.base).applyQuaternion(q0).applyMatrix4(Dm);
           this.suitChariot.position.copy(d); this.suitChariot.quaternion.copy(Dq);
         }
+      };
+      // console de l'opérateur (v43) : pilotage par les vraies commandes (pilotage.js)
+      this.pilote = new Pilotage(this, { anim, repli, cubex, mat14 });
+      // prise de la console : seulement au repos (aucune manœuvre jouée, aucune en cours)
+      this.prendConsole = (transport) => {
+        if (enCours || rep.enCours || m > 0 || t > 0) return false;
+        if (!this.repliCubex.modeTransport(!!transport)) return false;
+        this.pilote.prendDepuis({ ...R.etat(rep.t), transport: !!transport });
+        return true;
       };
       pose(0);
       this.anim.push(pose);
@@ -251,6 +266,7 @@ export class Chantier {
         // de tiges dans le mât). Seulement avant toute manœuvre de tiges ; le retour au menu remet la pose de forage.
         transport: false,
         modeTransport: (oui) => {
+          if (this.pilote?.prend) return !oui === !this.pilote.s.transport;
           if (rep.enCours || enCours || m > 0 || t > 0) return false;
           this.repliCubex.transport = !!oui;
           rep.t = rep.cible = oui ? 0 : T_FORAGE;
@@ -259,7 +275,7 @@ export class Chantier {
           return true;
         },
         lance: () => {
-          if (rep.enCours || enCours) return false;
+          if (rep.enCours || enCours || this.pilote?.prend) return false;
           if (!this.repliCubex.transport) return false;   // une tige est prise dans les tables : on ne couche pas le mât
           if (this.repliCubex.replie()) { rep.t = 0; rep.cible = T_FORAGE; }   // transport → forage
           else { rep.t = R.ETAPES[4].t; rep.cible = R.DUREE; }               // forage → transport
@@ -278,7 +294,7 @@ export class Chantier {
         prochaine: () => { if (enCours) return null; return fait(m) ? suivante(m) : man[m]; },
         derniere: () => man[fait(m) ? m : m - 1] || null,
         lance: () => {
-          if (enCours || rep.enCours || this.repliCubex.transport) return false;   // départ en transport : trou vide, rien à dévisser
+          if (enCours || rep.enCours || this.repliCubex.transport || this.pilote?.prend) return false;   // départ en transport : trou vide, rien à dévisser
           if (fait(m)) { if (!suivante(m)) return false; m += 1; t = 0; man[m].cree?.(man[m]); }
           enCours = true; return true;
         },
@@ -1092,7 +1108,7 @@ export class Chantier {
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
     let calme = 0;
     this.anim.push(dt => {
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours();
+      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge();
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);
