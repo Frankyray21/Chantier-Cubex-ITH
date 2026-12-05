@@ -15,8 +15,9 @@
 //                                ou un objet posé a changé.
 import * as THREE from '../vendor/three.module.min.js';
 import { SimLavage } from './lavage.js';
-import { CoucheLavage, JetEau, GerbeCuttings } from './rendu-lavage.js';
-import { RELIEF, hauteurSol } from './sol.js';
+import { CoucheLavage, GerbeCuttings, MICRO } from './rendu-lavage.js';
+import { JetLance } from './rendu-jet.js';
+import { RELIEF, hauteurSol, materiauReliefFin } from './sol.js';
 import { Salete } from './salete.js';
 import { SALETE_UNIFORMS } from './p3d/viewer/usure-shader.js';
 
@@ -255,13 +256,16 @@ export class Arrosage {
       for (let k = 0; k < ep.length; k++) if (haut[k] > -1) ep[k] = Math.max(0, haut[k] - b[k]); }
     this.volumeDepart = sim.chargeCuttings(ep) * 1000;
     // affichage : couche par-dessus le sol du jeu, eau, jet
-    this.couche = new CoucheLavage(THREE, sim, renderer, { textures: { cuttings, cuttingsN, cuttingsR }, recouvre: true, centres: true, tonCuttings: 0.95, decal: 0.0015, couvert: this.couvert });
+    this.couche = new CoucheLavage(THREE, sim, renderer, { textures: { cuttings, cuttingsN, cuttingsR }, recouvre: true, centres: true, tonCuttings: 0.95, decal: 0.0015, couvert: this.couvert,
+      micro: this._cuitReliefFin(), microZone: true, simple: mobile });
     this.groupe = new THREE.Group(); this.groupe.name = 'Arrosage'; this.groupe.userData.sansRelief = true;   // rien d'ici n'aplanit le sol
     this.groupe.add(this.couche.groupe);
-    this.jet = new JetEau(THREE, { gouttes: mobile ? 420 : 900 }); this.groupe.add(this.jet.groupe);
+    this.jet = new JetLance(THREE, { ondes: this.couche.uniforms.tOndes.value, sol: (x, z) => this.hauteur(x, z), gouttes: mobile ? 600 : 1500, brume: mobile ? 30 : 70, grains: mobile ? 200 : 500,
+      debitGouttes: mobile ? 220 : 420, eclabousse: mobile ? 500 : 950 });
+    this.groupe.add(this.jet.groupe);
     this.gerbe = new GerbeCuttings(THREE, { grains: mobile ? 300 : 700 }); this.groupe.add(this.gerbe.points);
     S.add(this.groupe);
-    RELIEF.uLavEtat.value = this.couche.tEtat; RELIEF.uLavZone.value.set(sim.x0, sim.z0, 1 / (nx * pas), 1 / (nz * pas));
+    RELIEF.uLavEtat.value = this.couche.tEtat; RELIEF.uLavZone.value.set(sim.x0, sim.z0, 1 / (nx * pas), 1 / (nz * pas)); RELIEF.uLavTexel.value.set(1 / nx, 1 / nz);
     this._poseBoyau();
     this._sondeInit();
     this._prepareSalete();
@@ -297,6 +301,23 @@ export class Arrosage {
     this.sansSol = new Uint8Array(n);
     for (let k = 0; k < n; k++) if (tri[k * 3] < 0) { this.sansSol[k] = 1; yb[k] = Y_BASE; }
     for (let j = 0; j < sim.nz; j++) for (let i = 0; i < sim.nx; i++) if (Math.hypot(sim.x(i) - TROU.x, sim.z(j) - TROU.z) < TROU.r) this.sansSol[j * sim.nx + i] = 1;
+  }
+
+  // (v50) Relief fin du sol (éclats, grain, fissures peints par le shader de sol.js), cuit une fois vu de dessus dans une
+  // texture qui couvre la zone : l'eau mince ne remplit que les creux et file entre les éclats que l'on voit.
+  _cuitReliefFin() {
+    const { renderer: r, mobile } = this, L = ZONE.x1 - ZONE.x0, P = ZONE.z1 - ZONE.z0, max = Math.min(4096, r.capabilities.maxTextureSize);
+    const mpp = Math.max(mobile ? 0.008 : 0.004, L / max), W = Math.round(L / mpp), H = Math.round(P / mpp), t0 = performance.now();
+    const cible = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: true, colorSpace: THREE.NoColorSpace });
+    const mat = materiauReliefFin(MICRO, mpp), sc = new THREE.Scene();
+    for (const o of this.mailleSol) { const m = new THREE.Mesh(o.geometry, mat); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.matrixWorld.copy(o.matrixWorld); m.frustumCulled = false; sc.add(m); }
+    const cam = new THREE.OrthographicCamera(-L / 2, L / 2, P / 2, -P / 2, 0.1, 20); cam.up.set(0, 0, -1); cam.position.set(ZONE.x0 + L / 2, 10, ZONE.z0 + P / 2); cam.lookAt(ZONE.x0 + L / 2, 0, ZONE.z0 + P / 2); cam.updateMatrixWorld(true);
+    const rt = r.getRenderTarget(), coul = r.getClearColor(new THREE.Color()).getHex(), alpha = r.getClearAlpha(), auto = r.autoClear, tm = r.toneMapping;
+    r.toneMapping = THREE.NoToneMapping; r.autoClear = true; r.setRenderTarget(cible); r.setClearColor(new THREE.Color(-MICRO.h0 / MICRO.etendue, 0.5, 0.5), 1); r.clear(); r.render(sc, cam);
+    r.setRenderTarget(rt); r.setClearColor(coul, alpha); r.autoClear = auto; r.toneMapping = tm;
+    for (const m of [...sc.children]) sc.remove(m); mat.dispose();
+    this.cibleFin = cible; this.finMs = Math.round(performance.now() - t0); this.finTaille = [W, H];
+    return cible.texture;
   }
 
   // Dénivelé du sol (carte de sol.js, refaite quand un objet bouge) reporté sur le sol dur de la simulation.
@@ -526,7 +547,6 @@ export class Arrosage {
   ouvreEau(oui) {
     oui = !!oui && this.tenu; if (oui === this.eau) return;
     this.eau = oui; this.levier.rotation.y = oui ? 0 : Math.PI / 2;
-    if (!oui) { this.sim.jet.actif = false; this.jet.maj(this.temps, this.buse, this.impact, false); }
     this._majInterface();
   }
 
@@ -593,18 +613,8 @@ export class Arrosage {
       const visee = this._c.copy(this.impact).sub(this.main); const dh = Math.hypot(visee.x, visee.z), d3 = visee.length() || 1; visee.multiplyScalar(1 / d3);
       this.lance.position.copy(this.main); this.lance.quaternion.setFromUnitVectors(this._b.set(0, 0, -1), visee);
       this.buse.copy(this.main).addScaledVector(visee, 0.385);
-      const J = sim.jet; J.actif = false;
-      if (this.eau) {
-        this.litres += DEBIT * dt * 1000;
-        const dansZone = this.impact.x > ZONE.x0 && this.impact.x < ZONE.x1 && this.impact.z > ZONE.z0 && this.impact.z < ZONE.z1;
-        // la foreuse se lave là où le jet frappe (et un peu au ras du sol, par les éclaboussures) : la saleté arrachée
-        // attend dans salRince de tomber au sol avec l'eau
-        if (t < PORTEE && this.cubexLa) { const q = this._d.copy(this.impact).applyMatrix4(this._salInv); this.salRince += this.salete.lave(q.x, q.y, q.z, dt, surObjet ? 1 : 0.6, surObjet); }
-        if (!surObjet && dansZone && t < PORTEE) { J.actif = true; J.x = this.impact.x; J.z = this.impact.z; J.dx = dh > 1e-3 ? visee.x * d3 / dh : 1; J.dz = dh > 1e-3 ? visee.z * d3 / dh : 0; J.pousse = dh / d3; J.debit = DEBIT; J.rayon = R_JET;
-          if (this.salRince > 0 && sim.ajoute(J.x, J.z, 0, this.salRince, R_JET, 0.6)) this.salRince = 0; }
-        else if (dansZone) { if (sim.ajoute(this.impact.x, this.impact.z, DEBIT * dt, this.salRince, 0.06, 1.2)) this.salRince = 0; this._apport = true; }   // l'eau ruisselle de l'objet jusqu'au sol, au plus près, avec la saleté
-      }
-      this.jet.maj(this.temps, this.buse, this.impact, this.eau);
+      this._surObjet = surObjet; this._portee = t < PORTEE;
+      if (this.eau) this.litres += DEBIT * dt * 1000;
       // le bout du boyau suit la main
       const bout = this._a.copy(this.main).addScaledVector(visee, -0.07);
       let n = 0; this.accB = (this.accB || 0) + dt; while (this.accB >= DT && n < 3) { boyau.avance(DT, bout); this.accB -= DT; n++; } if (this.accB > DT) this.accB = 0;
@@ -614,6 +624,25 @@ export class Arrosage {
       this._lanceAuSol(); bouge = true;
     }
     if (bouge) boyau._tube();
+    // (v50) le jet : l'eau quitte la buse vers le point visé et n'arrive qu'après son temps de vol (rendu-jet.js). C'est
+    // là où elle arrive, et quand elle arrive, que le sol reçoit l'eau et que la foreuse se lave.
+    const J = sim.jet; J.actif = false;
+    const C = this.jet.maj(dt, this.temps, this.buse, this.impact, this.tenu && this.eau, !!this._surObjet, this._portee !== false);
+    if (C.actif) {
+      const dansZone = C.x > ZONE.x0 && C.x < ZONE.x1 && C.z > ZONE.z0 && C.z < ZONE.z1;
+      // la foreuse se lave là où le jet frappe (et un peu au ras du sol, par les éclaboussures) : la saleté arrachée
+      // attend dans salRince de tomber au sol avec l'eau
+      if (C.portee && this.cubexLa) { const q = this._d.set(C.x, C.y, C.z).applyMatrix4(this._salInv); this.salRince += this.salete.lave(q.x, q.y, q.z, dt, C.objet ? 1 : 0.6, C.objet); }
+      if (!C.objet && dansZone && C.portee) { J.actif = true; J.x = C.x; J.z = C.z; J.dx = C.dx; J.dz = C.dz; J.pousse = C.pousse; J.debit = DEBIT; J.rayon = R_JET;
+        if (this.salRince > 0 && sim.ajoute(J.x, J.z, 0, this.salRince, R_JET, 0.6)) this.salRince = 0; }
+      else if (dansZone) { if (sim.ajoute(C.x, C.z, DEBIT * dt, this.salRince, 0.06, 1.2)) this.salRince = 0; this._apport = true; }   // l'eau ruisselle de l'objet jusqu'au sol, au plus près, avec la saleté
+    }
+    this.couche.jet(C.x, C.z, J.actif ? 1 : 0);
+    this._egoutte(dt, C);
+    // point frappé sur la foreuse, pour le shader (eau blanche en étoile, rideau qui tombe) : il s'éteint vite après le jet
+    { const UJ = SALETE_UNIFORMS.uSalJet.value;
+      if (C.actif && C.objet && C.portee && this.cubexLa) { const q = this._d.set(C.x, C.y, C.z).applyMatrix4(this._salInv); UJ.set(q.x, q.y, q.z, Math.min(1, UJ.w + dt * 8)); }
+      else UJ.w = Math.max(0, UJ.w - dt * 5); }
     // simulation à pas fixe (au plus 3 pas par image). Quand plus rien ne coule (nappe au repos), le calcul s'arrête :
     // le sol boit seulement les flaques et sèche, deux fois par seconde, jusqu'au prochain jet ou apport.
     if (sim.jet.actif || this._apport) { this.calme = 0; this._apport = false; }
@@ -623,16 +652,46 @@ export class Arrosage {
       if (this.accR >= 0.5) { sim.repos(this.accR); this.accR = 0; if (mouille || this.temps - (this._majT || 0) > 4) this._sale = true; }
       if (this._sale) { this.couche.maj(this.temps); this._majT = this.temps; }
     } else {
-      this.acc += dt; let n = 0;
+      this.acc += dt; let n = 0; const arr0 = sim.arrache + 0.3 * sim.charrie;
       while (this.acc >= DT && n < 3) { sim.avance(DT); this.acc -= DT; n++; this.calme = sim.agite < 6 ? this.calme + 1 : 0; }
       if (this.acc > DT) this.acc = 0;
+      this.jet.grains(sim.arrache + 0.3 * sim.charrie - arr0, dt);   // le gravier arraché par le jet gicle en grains
       this.couche.maj(this.temps); this._majT = this.temps;
     }
     this._sale = false;
     // saleté de la foreuse : séchage une fois par seconde, puis envoi des cases modifiées ; le volume suit la machine
-    if ((this.salT += dt) >= 1) { this.salete.seche(this.salT); this.salT = 0; }
+    // (tant que de l'eau ruisselle sur la machine, cinq fois par seconde : les filets s'éteignent en douceur)
+    if ((this.salT += dt) >= (this.salete.coulantes ? 0.2 : 1)) { this.salete.seche(this.salT); this.salT = 0; }
+    SALETE_UNIFORMS.uSalTemps.value = this.temps % 3600;
     this._envoieSalete(); this._majRepereSalete();
     this._majIcone(visite);
+  }
+
+  /**
+   * (v50) L'eau s'égoutte de la foreuse : là où le jet vient de laver, des gouttes se détachent du dessous des pièces
+   * et tombent, nombreuses pendant le jet, puis de plus en plus rares pendant quelques secondes. Les points sont gardés
+   * dans le repère de la machine. L'eau elle-même est déjà au sol (voir plus haut) : les gouttes ne font que la montrer.
+   */
+  _egoutte(dt, C) {
+    const E = this._egouts || (this._egouts = []), T = 4.5, t = this.temps;
+    if (C.actif && C.objet && C.portee && this.cubexLa && t - (this._egT ?? -9) > 0.2) {
+      this._egT = t;
+      const q = this._d.set(C.x, C.y, C.z).applyMatrix4(this._salInv), pts = this.salete.egouts(q.x, q.y, q.z, 6);
+      for (let i = 0; i < pts.length; i += 4) {
+        let libre = null;
+        for (const e of E) if (Math.abs(e.x - pts[i]) < 0.06 && Math.abs(e.z - pts[i + 2]) < 0.06 && Math.abs(e.y - pts[i + 1]) < 0.06) { libre = e; break; }
+        if (!libre) { if (E.length < 28) E.push(libre = {}); else { libre = E[0]; for (const e of E) if (e.t < libre.t) libre = e; } libre.x = pts[i]; libre.y = pts[i + 1]; libre.z = pts[i + 2]; libre.h = pts[i + 3]; libre.acc = this.jet.rnd(); }
+        libre.t = t;
+      }
+    }
+    if (!E.length) return;
+    const M = this.cubexRacine ? this.cubexRacine.matrixWorld : null, p = this._d;
+    for (let i = E.length - 1; i >= 0; i--) {
+      const e = E[i], age = t - e.t; if (age > T) { E.splice(i, 1); continue; }
+      // un filet presque continu sous le jet, puis des gouttes de plus en plus espacées
+      const f = 1 - age / T; e.acc += dt * (age < 0.3 ? 9 : 0.4 + 6 * f * f * f);
+      while (e.acc >= 1) { e.acc -= 1; p.set(e.x + (this.jet.rnd() - 0.5) * 0.02, e.y, e.z + (this.jet.rnd() - 0.5) * 0.02); if (M) p.applyMatrix4(M); this.jet.goutte(p.x, p.y, p.z, e.h); }
+    }
   }
 
   /**

@@ -40,6 +40,8 @@ export const SALETE_UNIFORMS = {
   uSalMin: { value: new THREE.Vector3() },
   uSalInv: { value: new THREE.Vector3(1, 1, 1) },
   uSalTrou: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uSalTemps: { value: 0 },   // (jeu v50) secondes : fait descendre les filets d'eau et les gouttes sur les surfaces ruisselantes
+  uSalJet: { value: new THREE.Vector4(0, -99, 0, 0) },  // (jeu v50) Vector4 : point frappé par le jet, repère de la machine ; w : force (0 = pas de jet)
 };
 
 export const USURE_VERT_PARS = /* glsl */`
@@ -81,7 +83,34 @@ uniform mat4 uSalMonde;
 uniform vec3 uSalMin;
 uniform vec3 uSalInv;
 uniform vec4 uSalTrou;
+uniform float uSalTemps;
+uniform vec4 uSalJet;
 varying vec3 vSalP;
+// Filet d'eau qui descend une face verticale en serpentant. c : (travers, hauteur) en mètres ; flux 0..1 : plus il y a
+// d'eau, plus il y a de filets. Renvoie (filet au profil bombé, goutte qui glisse le long du filet avec sa traîne).
+vec2 salRuis( vec2 c, float t, float flux ) {
+  float col = c.x * 24.0, id = floor( col ), h = fract( sin( id * 91.7 ) * 43758.5453 ), h2 = fract( h * 57.31 );
+  float actif = smoothstep( 0.0, 0.1, 0.12 + 0.75 * flux - ( 1.0 - h2 ) );
+  float x = abs( col - id - 0.5 - 0.28 * ( sin( c.y * 7.0 + h * 40.0 ) * 0.6 + sin( c.y * 19.0 + h * 17.0 ) * 0.4 ) );
+  float larg = ( 0.06 + 0.06 * h ) * ( 0.55 + 0.45 * flux );      // demi-largeur : 2,5 à 5 mm à plein débit
+  float filet = sqrt( clamp( 1.0 - x * x / ( larg * larg ), 0.0, 1.0 ) ) * actif;
+  float g = fract( ( c.y + t * ( 0.3 + 0.45 * h ) ) * ( 1.6 + 2.4 * h2 ) + h * 7.0 );
+  float tete = smoothstep( 0.94, 0.975, g ) * ( 1.0 - smoothstep( 0.975, 1.0, g ) ), traine = 0.35 * smoothstep( 0.6, 0.975, g ) * ( 1.0 - step( 0.975, g ) );
+  float lp = larg * ( 1.0 + 1.3 * tete );
+  float perle = max( tete, traine ) * sqrt( clamp( 1.0 - x * x / ( lp * lp ), 0.0, 1.0 ) ) * actif;
+  return vec2( filet, perle );
+}
+// Gouttes restées accrochées à une surface mouillée : calottes de 1,5 à 6 mm, semées sur deux grilles croisées (pas
+// d'alignement visible). c en mètres.
+float salPerle1( vec2 g, float seuil, float rmin, float rvar ) {
+  vec2 id = floor( g ), f = g - id;
+  float h = fract( sin( dot( id, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ), h2 = fract( h * 91.3 ), h3 = fract( h * 37.7 );
+  float r = rmin + rvar * h2, d = length( ( f - 0.3 - 0.4 * vec2( h3, fract( h * 13.9 ) ) ) * vec2( 1.0, 0.82 ) );
+  return step( seuil, h ) * sqrt( clamp( 1.0 - d * d / ( r * r ), 0.0, 1.0 ) ) * ( 0.55 + 0.45 * h2 );
+}
+float salPerles( vec2 c ) {
+  return max( salPerle1( c * 73.0, 0.6, 0.1, 0.13 ), salPerle1( mat2( 0.8, 0.6, -0.6, 0.8 ) * c * 131.0 + 7.3, 0.52, 0.1, 0.13 ) );
+}
 #endif
 // Échantillons triplanaires du bruit partagé : b = taches larges, a = grain fin.
 float usB( vec3 p, vec3 w, float f, float o ) {
@@ -281,14 +310,81 @@ usCC *= 1.0 - frais;
 if ( usMet >= 0.0 ) usMet *= 1.0 - frais; else if ( frais > 0.01 ) usMet = metalness * ( 1.0 - frais );
 usBosse = max( usBosse, max( salTache, salGrain ) * ( 0.7 + 0.9 * nF ) );
 // 10. Mouillé (jet d'eau, ruissellement) : les dépôts foncent, tout reluit ; ça sèche lentement.
+// (jeu v50) On voit l'eau couler. Là où le jet frappe, l'eau blanche s'étale en étoile puis tombe en rideau ; dessous,
+// une nappe descend la face (fronts de vagues) et emporte la saleté en traînées grises tant qu'il en reste ; quand le
+// jet s'éloigne (sal.b redescend de 1 à 0,78 en quelques secondes), la nappe se défait en filets qui serpentent, où
+// glissent des gouttes ; il reste enfin des gouttes accrochées à la peinture mouillée, jusqu'au séchage.
+float salHum = smoothstep( 0.0, 0.7, sal.b ), salFlux = smoothstep( 0.79, 0.97, sal.b ), salNappe = smoothstep( 0.9, 0.995, sal.b );
 float salPoreux = clamp( max( max( boue, pous * 2.0 ), frais ), 0.0, 1.0 );
-diffuseColor.rgb *= mix( 1.0, mix( 0.88, 0.6, salPoreux ), sal.b );
-usRug = mix( usRug, mix( 0.07, 0.32, salPoreux ), sal.b * 0.92 );
-usCC = mix( usCC, 1.0, sal.b * ( 1.0 - salPoreux ) * usPeint );
+float salVert = ( 1.0 - smoothstep( 0.7, 0.93, abs( salN.y ) ) ) * usFace;      // faces où l'eau descend
+vec2 salPl = pow( abs( salN.xz ), vec2( 4.0 ) );
+salPl /= salPl.x + salPl.y + 1e-5;
+vec2 salCa = vSalP.zy, salCb = vSalP.xy + 3.7;                                  // les deux plans verticaux (travers, hauteur)
+// filets et gouttes : lus sur le plan dominant (mêlés, un filet à demi-poids n'était plus qu'un trait sombre)
+vec2 salF = ( salPl.x >= salPl.y ? salRuis( salCa, uSalTemps, salFlux ) : salRuis( salCb, uSalTemps, salFlux ) ) * salVert * smoothstep( 0.0, 0.2, salFlux );
+// nappe : fronts de vagues qui descendent (bruit partagé : b larges bandes, a rides fines)
+vec4 salWv = texture2D( uSurfTex, vec2( salCa.x * 1.3, ( salCa.y + uSalTemps * 0.85 ) * 5.0 ) ) * salPl.x
+  + texture2D( uSurfTex, vec2( salCb.x * 1.3, ( salCb.y + uSalTemps * 0.85 ) * 5.0 ) ) * salPl.y;
+// traînées étirées vers le bas, plus lentes : l'eau sale
+vec4 salTr = texture2D( uSurfTex, vec2( salCa.x * 7.0, ( salCa.y + uSalTemps * 0.5 ) * 0.55 + 0.21 ) ) * salPl.x
+  + texture2D( uSurfTex, vec2( salCb.x * 7.0, ( salCb.y + uSalTemps * 0.5 ) * 0.55 + 0.21 ) ) * salPl.y;
+float salNap = salNappe * salVert;
+// vagues de la nappe : une suite de fronts qui descendent (un tous les 9 cm, déformés par le bruit) ; l'eau est épaisse
+// juste derrière le front (crête claire, l'eau fait loupe) et mince devant lui (trait sombre)
+float salPh = fract( ( vSalP.y + uSalTemps * 0.85 ) * 11.0 + salWv.b * 2.4 );
+float salFront = smoothstep( 0.0, 0.1, salPh ) * ( 1.0 - smoothstep( 0.1, 0.6, salPh ) ) * ( 0.6 + 0.8 * salWv.a );
+float salCrete = salFront - 0.6 * smoothstep( 0.9, 1.0, salPh );
+// saleté que l'eau peut encore emporter ici (fond plus épais dans le bas, cuttings frais)
+float salDispo = clamp( sal.r * mix( 0.3, 1.0, bas ) + sal.g * 1.6, 0.0, 1.0 ) * ( 1.0 - 0.85 * uUsure.z );
+float salSale = smoothstep( 0.8 - 0.5 * salDispo, 1.0 - 0.5 * salDispo, salTr.b * 0.75 + salTr.a * 0.4 ) * smoothstep( 0.02, 0.15, salDispo ) * salFlux * salVert;
+// point frappé par le jet : eau blanche en étoile, puis rideau qui tombe dessous
+vec3 salJd = vSalP - uSalJet.xyz;
+float salJr = length( salJd ), salJh = length( salJd.xz );
+float salImp = uSalJet.w * ( 1.0 - smoothstep( 0.02, 0.15, salJr ) ) * usFace;
+float salCasc = uSalJet.w * smoothstep( 0.03, -0.05, salJd.y ) * ( 1.0 - smoothstep( 0.1, 0.6, - salJd.y ) )
+  * ( 1.0 - smoothstep( 0.03 - 0.1 * salJd.y, 0.07 - 0.18 * salJd.y, salJh ) ) * salVert;
+vec3 salT1 = normalize( cross( salN, abs( salN.y ) < 0.9 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 ) ) ), salT2 = cross( salN, salT1 );
+float salAng = atan( dot( salJd, salT1 ), dot( salJd, salT2 ) ) * 0.1591549;
+float salRay = textureLod( uSurfTex, vec2( salAng * 3.0, salJr * 0.8 - uSalTemps * 2.6 ), 1.0 ).a * 0.65
+  + textureLod( uSurfTex, vec2( salAng * 5.0 + 0.4, salJr * 1.3 - uSalTemps * 1.7 ), 2.0 ).b * 0.55;
+float salBlanc = clamp( salImp * smoothstep( 0.25, 0.8, salRay + 0.35 * salImp ) + salCasc * smoothstep( 0.55, 0.95, salTr.a * 0.75 + salTr.b * 0.45 + salWv.a * 0.12 ) * 0.75, 0.0, 1.0 );
+float salEau = max( max( salF.x * 0.7, salF.y ), salNap );
+// gouttes accrochées (sur les trois plans), tant que c'est mouillé et que la nappe est passée
+float salGoutte = ( salWw.x >= salWw.y && salWw.x >= salWw.z ? salPerles( vSalP.zy ) : ( salWw.y >= salWw.z ? salPerles( vSalP.xz ) : salPerles( vSalP.xy + 3.7 ) ) )
+  * smoothstep( 0.15, 0.6, salHum ) * ( 1.0 - salPoreux ) * ( 1.0 - salFlux ) * usFace;
+diffuseColor.rgb *= mix( 1.0, mix( 0.88, 0.6, salPoreux ), salHum );
+vec3 salBoue = vec3( 0.125, 0.12, 0.108 ) * usTon;
+diffuseColor.rgb = mix( diffuseColor.rgb, salBoue, clamp( salSale * 0.8 + max( salF.x, salF.y ) * salDispo * 0.5, 0.0, 0.85 ) );
+diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.5, 0.52, 0.53 ), salBoue * 2.4, 0.55 * salDispo ), salBlanc * 0.7 );
+// l'eau fait loupe : un filet ou une goutte a le bord sombre et le milieu clair, d'où que vienne la lumière
+// (de loin, un filet ou une goutte plus fins que le pixel ne feraient que des points noirs : l'effet s'efface)
+float salPx = length( fwidth( vSalP ) );                           // m par pixel
+float salPres = 1.0 - smoothstep( 0.0008, 0.0024, salPx ), salPresF = 1.0 - smoothstep( 0.002, 0.006, salPx );
+float salProfil = max( max( salF.x, salF.y ) * salPresF, salGoutte * salPres );
+diffuseColor.rgb *= 1.0 - 0.5 * smoothstep( 0.0, 0.2, salProfil ) * ( 1.0 - smoothstep( 0.35, 0.8, salProfil ) );
+diffuseColor.rgb *= 1.0 + 0.3 * smoothstep( 0.75, 1.0, salProfil ) + 0.2 * salNap * salCrete;
+usRug = mix( usRug, mix( 0.07, 0.32, salPoreux ), salHum * 0.92 );
+usRug = mix( usRug, 0.045, max( salEau, salGoutte ) );
+usRug = mix( usRug, 0.4, salBlanc );
+usCC = mix( usCC, 1.0, salHum * ( 1.0 - salPoreux ) * usPeint );
+// épaisseur de l'eau (m) : c'est sa bosse qui accroche la lumière des lampes et montre qu'elle descend
+float salRelief = max( salF.x * 0.0014, salF.y * 0.0022 ) + salNap * ( salFront * 0.0006 + ( salWv.a - 0.5 ) * 0.0005 )
+  + salGoutte * salPres * 0.0011 + salImp * ( salRay - 0.5 ) * 0.0016;
 #endif
 
 roughnessFactor = clamp( usRug, 0.04, 1.0 );
-sDelta *= 1.0 + 3.0 * usBosse;`;
+sDelta *= 1.0 + 3.0 * usBosse;
+#ifdef USURE_SALETE
+#ifndef FLAT_SHADED
+{   // bosse des filets et des gouttes : c'est elle qui accroche la lumière et montre que l'eau descend
+  vec3 salSx = dFdx( - vViewPosition ), salSy = dFdy( - vViewPosition ), salNg = normalize( vNormal );
+  vec2 salDh = vec2( dFdx( salRelief ), dFdy( salRelief ) );
+  vec3 salR1 = cross( salSy, salNg ), salR2 = cross( salNg, salSx );
+  float salDet = dot( salSx, salR1 );
+  sDelta -= sign( salDet ) * ( salDh.x * salR1 + salDh.y * salR2 ) / max( abs( salDet ), 1e-10 );
+}
+#endif
+#endif`;
 
 // Métal (après metalnessmap_fragment) et vernis (après lights_physical_fragment).
 export const USURE_METAL = /* glsl */`

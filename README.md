@@ -3,6 +3,43 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Eau plus réaliste : jet, ruissellement, lavage (v50)
+
+Demande : voir l'eau ruisseler et mieux voir le nettoyage. Le calcul des v46 et v47 ne change presque pas ; c'est ce
+qu'on en montre qui change.
+
+- `js/rendu-jet.js` (`JetLance`) : le jet garde la mémoire du geste. Chaque tranche d'eau quitte la buse avec la visée
+  du moment et suit sa propre trajectoire : le filet se courbe quand on balaie, son front avance quand on ouvre la vanne,
+  sa queue finit de tomber quand on la ferme. L'eau n'arrive au sol (et ne lave la foreuse) qu'après son temps de vol :
+  `maj()` renvoie où elle arrive. Filet lisse à la buse, blanc et défait plus loin ; gouttes étirées par leur vitesse,
+  éclaboussures et brume à l'arrivée, grains de gravier arrachés qui giclent puis rejoignent la couche du calcul.
+  Les particules reçoivent la lumière de toutes les lampes de la scène.
+- `js/rendu-lavage.js` : nappe d'eau relue. Lecture lissée du calcul (plus de bords en escalier), pellicule fine qui
+  remplit les creux du relief peint du sol (cuit une fois, vu de dessus, par `arrosage.js : _cuitReliefFin`), rides
+  emportées par le courant, eau laiteuse dont les traînées suivent le courant, écume en amas de bulles sous le jet et
+  dans l'eau rapide, anneaux à l'impact.
+- `js/lavage.js` : champ d'écume (`m`) produit sous le jet et par l'eau rapide, qui crève en une demi-seconde ;
+  compteurs `arrache` et `charrie` (le gravier arraché devient les grains du jet).
+- `js/sol.js` : le relief peint est partagé entre le sol affiché et le relief fin lu par l'eau (`RELIEF_PEINT`,
+  `materiauReliefFin`) ; bord du mouillé irrégulier (il ne suit plus les cases du calcul) ; l'arrosage ne peint plus de
+  flaque, l'eau visible est celle du calcul ; bords des flaques adoucis selon la taille du pixel. Les reflets en
+  escalier au bord des flaques venaient du relief des reflets (`solH`), dont la pente se calcule par blocs de
+  2 × 2 pixels : la hauteur tombait à zéro en quelques pixels au bord de l'eau. La flaque atténue maintenant la pente
+  (`solK`) sans creuser de marche, et les détails plus fins que le pixel (grain, fissures, biseau des éclats) s'effacent
+  avec la distance au lieu de fourmiller. Les cartes cuites (hauteur du sol, eau de forage) se lisent lissées
+  (`carteLisse`).
+- Foreuse (`js/salete.js`, shader `USURE_SALETE`) : au-dessus de 200, l'octet « mouillé » veut dire que l'eau coule
+  encore (5 s après le jet). Le shader montre alors l'eau : étoile blanche au point frappé et rideau qui tombe
+  (`uSalJet`), nappe à fronts de vagues, traînées d'eau sale tant qu'il reste de la saleté à emporter, filets qui
+  serpentent avec des gouttes qui glissent (`uSalTemps`), puis gouttes accrochées jusqu'au séchage. `egouts()` donne les
+  points d'où l'eau s'égoutte sous les pièces : des gouttes en tombent pendant le jet et quelques secondes après.
+- Rien n'apparaît ni ne disparaît : l'eau et la saleté suivent toujours le même inventaire (`arro.bilanTotal()`,
+  écart nul) ; les gouttes et les grains ne font que montrer ce que le calcul porte déjà.
+- Essais : `node --test essais/lavage.test.mjs essais/salete.test.mjs` (15 et 11 essais).
+- Vérifié seulement en rendu logiciel : à regarder sur une vraie carte graphique et sur téléphone.
+- À confirmer sur le terrain : forme du jet de la lance (jet plein ou en pluie), débit, ce que les foreurs lavent en
+  premier.
+
 ## Zone du RodBot seulement à l'installation (v49)
 
 La zone de travail du RodBot tracée au sol (disques rouge et orange, limite rayée, axe de pivot jaune et noir) ne

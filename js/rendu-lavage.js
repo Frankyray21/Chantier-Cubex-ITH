@@ -9,15 +9,101 @@
 // calculée par pixel, donc aucune géométrie n'est refaite sur le processeur.
 
 const GLSL_COMMUN = /* glsl */`
-uniform sampler2D tEtat, tFond;
+uniform sampler2D tEtat, tFond, tSurf;
 uniform vec4 uZone;      // x0, z0, 1/largeur, 1/profondeur
 uniform vec2 uTexel;     // 1/nx, 1/nz
 uniform float uPas;      // côté d'une case (m)
 uniform float uDecal;
 vec2 uvZone(vec3 pm) { return (pm.xz - uZone.xy) * uZone.zw; }
 float hSol(vec2 uv) { return texture2D(tFond, uv).r + texture2D(tEtat, uv).r; }
-float hEau(vec2 uv) { vec4 e = texture2D(tEtat, uv); return texture2D(tFond, uv).r + e.r + e.g; }
 `;
+
+// Lecture lissée (B-spline cubique, 4 lectures bilinéaires) : les contours de la nappe ne suivent plus les cases.
+const GLSL_BICUB = /* glsl */`
+vec4 lvBicub(sampler2D t, vec2 uv) {
+  vec2 st = uv / uTexel - 0.5, i = floor(st), f = st - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, p0 = (i + w1 / g0 - 0.5) * uTexel, p1 = (i + w3 / g1 + 1.5) * uTexel;
+  return g0.y * (g0.x * texture2D(t, p0) + g1.x * texture2D(t, vec2(p1.x, p0.y))) + g1.y * (g0.x * texture2D(t, vec2(p0.x, p1.y)) + g1.x * texture2D(t, p1));
+}
+`;
+
+// tirage reproductible (mulberry32)
+const tirage = graine => { let g = graine | 0; return () => { g = (g + 0x6D2B79F5) | 0; let t = Math.imul(g ^ (g >>> 15), g | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+/**
+ * Bruits de l'eau, dans une texture qui se répète sans couture : r, g = pentes de petites rides (somme de sinusoïdes) ;
+ * b = bulles d'écume (amas ronds, deux tailles) ; a = bruit doux (traînées d'eau trouble).
+ */
+export function textureOndes(THREE, n = 256, graine = 20261204) {
+  const d = new Uint8Array(n * n * 4), alea = tirage(graine), T = 6.283185307;
+  const ondes = [];
+  for (let i = 0; i < 34; i++) { const a = alea() * T, k = 4 + 20 * Math.pow(alea(), 1.25); ondes.push([Math.round(Math.cos(a) * k), Math.round(Math.sin(a) * k), alea() * T, 1 / Math.pow(k, 1.15)]); }
+  const px = new Float32Array(n * n), pz = new Float32Array(n * n); let max = 1e-9;
+  const cu = new Float32Array(n * 64), su = new Float32Array(n * 64);   // cos et sin de (k · u) pour k de -32 à 31
+  for (let i = 0; i < n; i++) for (let k = -32; k < 32; k++) { cu[i * 64 + k + 32] = Math.cos(k * i / n * T); su[i * 64 + k + 32] = Math.sin(k * i / n * T); }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let sx = 0, sz = 0;
+    for (const [kx, kz, ph, am] of ondes) {   // cos(kx u + kz v + ph), développé pour ne pas rappeler Math.cos
+      const a = i * 64 + kx + 32, b = j * 64 + kz + 32, c = (cu[a] * cu[b] - su[a] * su[b]) * Math.cos(ph) - (su[a] * cu[b] + cu[a] * su[b]) * Math.sin(ph);
+      sx += c * am * kx; sz += c * am * kz;
+    }
+    px[j * n + i] = sx; pz[j * n + i] = sz; if (Math.abs(sx) > max) max = Math.abs(sx); if (Math.abs(sz) > max) max = Math.abs(sz);
+  }
+  // bulles : amas ronds autour de points semés au hasard (la tuile se répète), de tailles inégales
+  const bulles = nc => { const pts = new Float32Array(nc * nc * 3); for (let k = 0; k < pts.length; k++) pts[k] = alea(); const r = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i / n * nc, y = j / n * nc, cx = Math.floor(x), cy = Math.floor(y); let m = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const qx = ((cx + a) % nc + nc) % nc, qy = ((cy + b) % nc + nc) % nc, q = (qy * nc + qx) * 3, ex = cx + a + pts[q] - x, ey = cy + b + pts[q + 1] - y, ray = 0.3 + 0.45 * pts[q + 2], v = 1 - Math.sqrt(ex * ex + ey * ey) / ray; if (v > m) m = v; }
+      r[j * n + i] = m; }
+    return r; };
+  const b1 = bulles(13), b2 = bulles(31);
+  // bruit doux : valeurs au hasard sur des grilles de 4, 8, 16 et 32 mailles par tuile
+  const grilles = [4, 8, 16, 32].map(m => { const g = new Float32Array(m * m); for (let k = 0; k < g.length; k++) g[k] = alea(); return [m, g]; });
+  const doux = (i, j) => { let s = 0, am = 0.5;
+    for (const [m, g] of grilles) { const x = i / n * m, y = j / n * m, ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const A = g[(iy % m) * m + ix % m], B = g[(iy % m) * m + (ix + 1) % m], C = g[((iy + 1) % m) * m + ix % m], D = g[((iy + 1) % m) * m + (ix + 1) % m];
+      s += am * (A + (B - A) * fx + (C - A) * fy + (A - B - C + D) * fx * fy); am *= 0.5; }
+    return s / 0.9375; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, q = k * 4;
+    d[q] = Math.round(127.5 + 127 * px[k] / max); d[q + 1] = Math.round(127.5 + 127 * pz[k] / max);
+    d[q + 2] = Math.round(255 * Math.min(1, Math.max(b1[k], 0.85 * b2[k]))); d[q + 3] = Math.round(255 * doux(i, j)); }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+/** Codage du relief fin du sol (texture lue par l'eau) : r = hauteur de -2,5 à +2,5 cm ; g, b = pentes en x et en z, de -4 à +4. */
+export const MICRO = { h0: -0.025, etendue: 0.05, pente: 8 };
+
+/**
+ * Relief fin du sol par défaut, quand le sol n'en donne pas (bac à sable, sol texturé) : grain de quelques millimètres
+ * et éclats plats épars, dans une texture qui se répète (cote : mètres par tuile).
+ */
+export function textureMicro(THREE, n = 512, cote = 1.6, graine = 77) {
+  const alea = tirage(graine), H = new Float32Array(n * n);
+  const grilles = [6, 13, 27, 55].map(m => { const g = new Float32Array(m * m); for (let k = 0; k < g.length; k++) g[k] = alea(); return [m, g]; });
+  const nc = 22, pts = new Float32Array(nc * nc * 3); for (let k = 0; k < pts.length; k++) pts[k] = alea();
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let s = 0, am = 0.5;
+    for (const [m, g] of grilles) { const x = i / n * m, y = j / n * m, ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const A = g[(iy % m) * m + ix % m], B = g[(iy % m) * m + (ix + 1) % m], C = g[((iy + 1) % m) * m + ix % m], D = g[((iy + 1) % m) * m + (ix + 1) % m];
+      s += am * (A + (B - A) * fx + (C - A) * fy + (A - B - C + D) * fx * fy); am *= 0.5; }
+    // éclats : une cellule sur trois porte un éclat plat de 6 à 14 mm, au bord biseauté
+    const x = i / n * nc, y = j / n * nc, cx = Math.floor(x), cy = Math.floor(y); let d1 = 9, d2 = 9, id = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const qx = ((cx + a) % nc + nc) % nc, qy = ((cy + b) % nc + nc) % nc, q = (qy * nc + qx) * 3, ex = cx + a + pts[q] - x, ey = cy + b + pts[q + 1] - y, e = ex * ex + ey * ey; if (e < d1) { d2 = d1; d1 = e; id = pts[q + 2]; } else if (e < d2) d2 = e; }
+    const biseau = Math.min(1, (Math.sqrt(d2) - Math.sqrt(d1)) / 0.2);
+    H[j * n + i] = 0.008 * s / 0.9375 + (id > 0.66 ? (0.006 + 0.008 * (id - 0.66) / 0.34) * biseau * biseau * (3 - 2 * biseau) : 0);
+  }
+  const d = new Uint8Array(n * n * 4), dx = cote / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, q = k * 4;
+    const gx = (H[j * n + (i + 1) % n] - H[j * n + (i + n - 1) % n]) / (2 * dx), gz = (H[((j + 1) % n) * n + i] - H[((j + n - 1) % n) * n + i]) / (2 * dx);
+    d[q] = Math.round(255 * Math.min(1, Math.max(0, (H[k] - MICRO.h0) / MICRO.etendue)));
+    d[q + 1] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + gx / MICRO.pente))); d[q + 2] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + gz / MICRO.pente))); d[q + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  t.userData.cote = cote;
+  return t;
+}
 
 export class CoucheLavage {
   /**
@@ -28,25 +114,38 @@ export class CoucheLavage {
    *   centres : un sommet au centre de chaque case (la couche suit alors exactement le sol dur donné à la simulation) ;
    *   decal : en mode recouvre, la couche est dessinée ce peu plus haut (m) pour ne pas se battre avec le sol du jeu ;
    *   couvert : Float32Array, une valeur par case : hauteur (m) du dessus d'un boyau ou d'un câble posé là (0 : rien).
-   *   La couche et l'eau ne sont pas dessinées sous lui tant qu'elles sont plus basses (elles restent dans le calcul).
+   *   La couche et l'eau ne sont pas dessinées sous lui tant qu'elles sont plus basses (elles restent dans le calcul) ;
+   *   micro : texture du relief fin du sol (codage MICRO) et microZone : vrai si elle couvre la zone simulée (cuite
+   *   d'après le sol du jeu, voir arrosage.js), sinon elle se répète tous les micro.userData.cote mètres ;
+   *   simple : rendu allégé de l'eau (téléphone) ; tonEau : [clair, trouble] (multiplicateurs de couleur) ;
+   *   fines : charge de fines de l'eau (0,2 : grise laiteuse) ; reflets : force des reflets de l'environnement.
    */
   constructor(THREE, sim, renderer, o = {}) {
-    this.THREE = THREE; this.sim = sim; this.couvert = o.couvert || null;
+    this.THREE = THREE; this.sim = sim; this.couvert = o.couvert || null; this.simple = !!o.simple; this.reflets = o.reflets ?? 2.5;
     const { nx, nz, pas } = sim, n = nx * nz;
     const lin = renderer.capabilities.isWebGL2 && renderer.extensions.has('OES_texture_float_linear');
     this.demi = !lin;   // sans filtrage des flottants 32 bits : demi-flottants (filtrage garanti en WebGL 2)
     const T = this.demi ? THREE.HalfFloatType : THREE.FloatType, Tab = this.demi ? Uint16Array : Float32Array;
-    this.etat = new Tab(n * 4); this.fond = new Tab(n * 4);
+    this.etat = new Tab(n * 4); this.fond = new Tab(n * 4); this.surf = new Tab(n * 4); this._h = new Float32Array(n);
     const tex = d => { const t = new THREE.DataTexture(d, nx, nz, THREE.RGBAFormat, T); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
-    this.tEtat = tex(this.etat); this.tFond = tex(this.fond);
+    this.tEtat = tex(this.etat); this.tFond = tex(this.fond); this.tSurf = tex(this.surf);
+    const micro = o.micro || textureMicro(THREE, this.simple ? 256 : 512);
     this.uniforms = {
-      tEtat: { value: this.tEtat }, tFond: { value: this.tFond },
+      tEtat: { value: this.tEtat }, tFond: { value: this.tFond }, tSurf: { value: this.tSurf },
       uZone: { value: new THREE.Vector4(sim.x0, sim.z0, 1 / (nx * pas), 1 / (nz * pas)) },
       uTexel: { value: new THREE.Vector2(1 / nx, 1 / nz) }, uPas: { value: pas }, uTemps: { value: 0 },
       tBoue: { value: o.textures?.boue || null }, tBoueN: { value: o.textures?.boueN || null },
       tCut: { value: o.textures?.cuttings || null }, tCutN: { value: o.textures?.cuttingsN || null },
       tBoueR: { value: o.textures?.boueR || null }, tCutR: { value: o.textures?.cuttingsR || null },
       uTon: { value: new THREE.Vector2(o.tonSol ?? 1, o.tonCuttings ?? 1) }, uDecal: { value: o.recouvre ? (o.decal ?? 0.0015) : 0 },
+      tOndes: { value: o.ondes || textureOndes(THREE, this.simple ? 128 : 256) },
+      tMicro: { value: micro }, uMicro: { value: new THREE.Vector2(o.microZone ? 1 : 0, 1 / (micro.userData?.cote || 1.6)) },
+      uJet: { value: new THREE.Vector4(0, 0, 0, 0) },                 // x, z de l'impact du jet, force (0 : fermé)
+      uEauClair: { value: new THREE.Color(0.040, 0.040, 0.037).multiplyScalar(o.tonEau?.[0] ?? 1) },
+      uEauTrouble: { value: new THREE.Color(0.215, 0.208, 0.188).multiplyScalar(o.tonEau?.[1] ?? 1) },
+      // x, y : absorption (1/m) de l'eau claire, et par unité de charge en gravier ; z : charge de fines que l'eau
+      // prend toujours sur un sol de mine (elle n'est jamais limpide)
+      uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.2) },
     };
     const sub = o.subdivisions || Math.min(nx, 220), L = nx * pas, P = nz * pas;
     const grille = () => { const g = o.centres ? new THREE.PlaneGeometry(L - pas, P - pas, nx - 1, nz - 1) : new THREE.PlaneGeometry(L, P, sub, Math.round(sub * P / L)); g.rotateX(-Math.PI / 2); g.translate(sim.x0 + L / 2, 0, sim.z0 + P / 2); return g; };
@@ -110,75 +209,135 @@ ${GLSL_COMMUN}`)
     return m;
   }
 
+  // Eau : une nappe transparente posée sur le sol. Sa profondeur (calcul, lissée) est comparée au relief fin du sol :
+  // une eau mince ne remplit que les creux, en filets entre les éclats ; elle les recouvre en montant. Les rides sont
+  // entraînées par le courant, l'eau chargée de gravier devient laiteuse et opaque, l'écume suit le courant. Les
+  // reflets restent francs même là où l'eau est transparente (ils ne sont pas multipliés par l'opacité).
   _matEau() {
-    const THREE = this.THREE, U = this.uniforms;
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 1.0 });
+    const THREE = this.THREE, U = this.uniforms, simple = this.simple, o_env = this.reflets;
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: o_env });
     m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vMondeL;\n' + GLSL_COMMUN)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-  { vec3 pm = (modelMatrix * vec4(position, 1.0)).xyz; transformed.y += hEau(uvZone(pm)) + 0.0004 + uDecal; }`)
+  { vec3 pm = (modelMatrix * vec4(position, 1.0)).xyz; transformed.y += texture2D(tSurf, uvZone(pm)).r + 0.0004 + uDecal; }`)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMondeL = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vMondeL;
-uniform sampler2D tCutN;
+uniform sampler2D tCut, tOndes, tMicro;
 uniform float uTemps;
-vec2 lvUv; float lvEcume = 0.0;
-${GLSL_COMMUN}`)
+uniform vec2 uMicro; uniform vec3 uAbsorbe;
+uniform vec4 uJet;
+uniform vec3 uEauClair, uEauTrouble;
+vec2 lvUv, lvPente, lvRides; vec3 lvMi; float lvEcume = 0.0, lvCouv = 0.0, lvLoc = 0.0, lvVit = 0.0;
+${GLSL_COMMUN}${GLSL_BICUB}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
   lvUv = uvZone(vMondeL);
-  vec4 lvE = texture2D(tEtat, lvUv); vec4 lvF = texture2D(tFond, lvUv);
+  vec4 lvE = ${simple ? 'texture2D(tEtat, lvUv)' : 'lvBicub(tEtat, lvUv)'};
+  vec4 lvF = texture2D(tFond, lvUv), lvS = texture2D(tSurf, lvUv);
   float lvProf = lvE.g;
-  if (lvProf < 0.00025 || lvE.r + lvE.g < lvF.a - 0.004) discard;
-  float lvVit = length(lvF.gb);
-  float lvCharge = clamp(lvE.a * 2.2, 0.0, 1.0);
-  // eau de forage : grise laiteuse, vite opaque ; plus claire quand elle porte du gravier
-  vec3 lvCol = mix(vec3(0.215, 0.205, 0.18), vec3(0.27, 0.262, 0.24), lvCharge);
-  float lvBruit = texture2D(tCutN, vMondeL.xz * 0.9 - lvF.gb * uTemps * 0.6).b;
-  lvEcume = smoothstep(0.7, 1.7, lvVit + (lvBruit - 0.75) * 1.2) * smoothstep(0.0005, 0.003, lvProf);
-  lvCol = mix(lvCol, vec3(0.5, 0.51, 0.52), lvEcume * 0.6);
+  if (lvProf < 0.00015 || lvE.r + lvProf < lvF.a - 0.004) discard;
+  // relief fin du sol sous l'eau (sur les cuttings : celui des grains)
+  vec4 lvMt = uMicro.x > 0.5 ? texture2D(tMicro, vec2(lvUv.x, 1.0 - lvUv.y)) : texture2D(tMicro, vMondeL.xz * uMicro.y);
+  lvMi = vec3(lvMt.r * ${MICRO.etendue.toFixed(3)} + (${MICRO.h0.toFixed(3)}), (lvMt.gb - 0.5) * ${MICRO.pente.toFixed(1)});
+  float lvGrav = smoothstep(0.0008, 0.004, lvE.r);
+  lvMi = mix(lvMi, vec3((dot(texture2D(tCut, vMondeL.xz / 1.3).rgb, vec3(0.333)) - 0.12) * 0.012, 0.0, 0.0), lvGrav);
+  // l'eau emplit d'abord les creux : niveau atteint par une lame d'épaisseur moyenne lvProf sur un relief de 8 mm
+  float lvNiv = lvProf < 0.004 ? sqrt(0.016 * lvProf) : lvProf + 0.004;
+  lvLoc = lvNiv - lvMi.x;
+  lvCouv = smoothstep(-0.0003, 0.0008, lvLoc) * smoothstep(0.00015, 0.0005, lvProf);
+  if (lvCouv < 0.012) discard;
+  // courant : bruits entraînés, deux phases fondues pour ne jamais étirer la texture
+  // (le motif avance à la vitesse de l'eau ; la phase varie d'un endroit à l'autre pour que le fondu ne batte pas partout ensemble)
+  vec2 lvVel = lvF.gb; lvVit = length(lvVel); lvVel *= min(1.0, 1.6 / max(lvVit, 1e-3));
+  float lvPh = uTemps * 1.05 + 0.4 * sin(vMondeL.x * 1.9 + 1.3 * sin(vMondeL.z * 2.3));
+  float lvP0 = fract(lvPh), lvP1 = fract(lvPh + 0.5), lvFo = abs(1.0 - 2.0 * lvP0);
+  vec2 lvD0 = lvVel * (lvP0 - 0.5) * 0.952, lvD1 = lvVel * (lvP1 - 0.5) * 0.952;
+  vec4 lvFin = mix(texture2D(tOndes, (vMondeL.xz - lvD0) / 0.43), texture2D(tOndes, (vMondeL.xz - lvD1) / 0.43 + 0.37), lvFo);
+  ${simple ? 'vec4 lvGros = lvFin.grba;' : 'vec4 lvGros = mix(texture2D(tOndes, (vMondeL.xz - lvD0) / 1.37 + 0.11), texture2D(tOndes, (vMondeL.xz - lvD1) / 1.37 + 0.71), lvFo);'}
+  float lvComp = 1.0 / sqrt(lvFo * lvFo + (1.0 - lvFo) * (1.0 - lvFo));       // le fondu de deux phases aplatit les rides : on compense
+  // sous le jet : bouillon d'écume et ondes qui s'écartent de l'impact
+  vec2 lvDj = vMondeL.xz - uJet.xy; float lvRj = length(lvDj), lvBouil = uJet.z * exp(-lvRj * lvRj / 0.02);
+  // écume : eau blanche de bulles fines. Dense, elle est presque continue ; en se défaisant elle se troue, puis il ne
+  // reste que des bulles isolées que le courant emporte (chaque phase du courant est seuillée à part : l'écume ne bat pas)
+  float lvMousse = clamp(lvS.g + lvBouil * 1.2, 0.0, 1.15), lvSeuil = 1.05 - lvMousse * 0.9;
+  ${simple ? 'lvEcume = smoothstep(lvSeuil, lvSeuil + 0.4, lvFin.b * 0.8 + lvFin.a * 0.3);' : `float lvB0 = texture2D(tOndes, (vMondeL.xz - lvD0) / 0.19 + 0.53).b, lvB1 = texture2D(tOndes, (vMondeL.xz - lvD1) / 0.19 + 0.17).b;
+  lvEcume = mix(smoothstep(lvSeuil, lvSeuil + 0.4, lvB0 * 0.8 + lvGros.a * 0.3), smoothstep(lvSeuil, lvSeuil + 0.4, lvB1 * 0.8 + lvGros.a * 0.3), lvFo);`}
+  lvEcume *= smoothstep(0.02, 0.12, lvMousse);
+  // eau claire : on voit le fond ; chargée de gravier et de fines : grise laiteuse, vite opaque. Le trouble s'étire en
+  // traînées dans le sens du courant (trois lectures le long du courant, par phase) : c'est lui qui montre que l'eau coule
+  ${simple ? 'float lvTrain = lvFin.a;' : `vec2 lvDir = lvVel / max(length(lvVel), 1e-3) * 0.05 * smoothstep(0.03, 0.3, lvVit), lvQ0 = (vMondeL.xz - lvD0) / 0.61 + 0.23, lvQ1 = (vMondeL.xz - lvD1) / 0.61 + 0.67;
+  lvDir /= 0.61;
+  float lvT0 = texture2D(tOndes, lvQ0 - lvDir).a + texture2D(tOndes, lvQ0).a + texture2D(tOndes, lvQ0 + lvDir).a;
+  float lvT1 = texture2D(tOndes, lvQ1 - lvDir).a + texture2D(tOndes, lvQ1).a + texture2D(tOndes, lvQ1 + lvDir).a;
+  float lvTrain = clamp(0.5 + (mix(lvT0, lvT1, lvFo) / 3.0 - 0.5) * lvComp * 1.5, 0.0, 1.0);`}
+  float lvCharge = (lvE.a + uAbsorbe.z) * (0.3 + 1.4 * lvTrain);
+  float lvTurb = clamp(lvCharge * 3.2, 0.0, 1.0);
+  float lvOpac = 1.0 - exp(-max(lvLoc, 0.0) * (uAbsorbe.x + uAbsorbe.y * lvCharge));
+  vec3 lvCol = mix(uEauClair, uEauTrouble, lvTurb);
+  lvCol = mix(lvCol, vec3(0.62, 0.63, 0.63), lvEcume * 0.9);
   diffuseColor.rgb = lvCol;
-  diffuseColor.a = smoothstep(0.00025, 0.0022, lvProf) * mix(0.5, 0.97, max(smoothstep(0.0015, 0.02, lvProf), max(lvCharge * 0.8, lvEcume)));`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.06, 0.5, lvEcume);')
+  diffuseColor.a = lvCouv * max(lvOpac, lvEcume * 0.85);
+  // pentes : surface calculée, rides du courant, fond qui affleure sous une eau mince, ondes de l'impact, ménisque au bord
+  float lvAf = (0.035 + 0.5 * smoothstep(0.05, 0.9, lvVit) + 1.1 * lvBouil) * lvComp, lvAg = (0.03 + 0.22 * smoothstep(0.02, 0.5, lvVit)) * lvComp;
+  lvRides = (lvFin.rg - 0.5) * 2.0 * lvAf + (lvGros.rg - 0.5) * 2.0 * lvAg;
+  float lvMince = exp(-max(lvLoc, 0.0) / 0.004);
+  lvPente = lvS.ba + lvRides + lvMi.yz * lvMince * (0.12 + 0.5 * smoothstep(0.0, 0.5, lvVit));
+  lvPente += (lvDj / max(lvRj, 1e-3)) * sin(lvRj * 58.0 - uTemps * 24.0) * 0.32 * uJet.z * exp(-lvRj * 3.2) * smoothstep(0.03, 0.12, lvRj);
+  lvPente -= normalize(lvMi.yz + vec2(1e-4)) * (1.0 - lvCouv) * 0.3;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(0.085 + 0.1 * smoothstep(0.6, 2.2, lvVit), 0.7, lvEcume);
+  {   // rides plus fines qu'un pixel (au loin) : on élargit le reflet au lieu de le laisser scintiller
+    vec2 lvDx = dFdx(lvPente), lvDy = dFdy(lvPente); float lvAl = roughnessFactor * roughnessFactor;
+    roughnessFactor = sqrt(sqrt(lvAl * lvAl + min(0.5 * (dot(lvDx, lvDx) + dot(lvDy, lvDy)), 0.06)));
+  }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    vec2 ex = vec2(uTexel.x, 0.0), ez = vec2(0.0, uTexel.y);
-    vec3 nW = normalize(vec3(hEau(lvUv - ex) - hEau(lvUv + ex), 2.0 * uPas, hEau(lvUv - ez) - hEau(lvUv + ez)));
-    // rides entraînées par le courant (deux phases fondues, pour ne jamais étirer la texture)
-    vec2 cour = texture2D(tFond, lvUv).gb; float vit = length(cour);
-    float p0 = fract(uTemps * 0.7), p1 = fract(uTemps * 0.7 + 0.5);
-    vec2 base = vMondeL.xz * 2.3;
-    vec3 r0 = texture2D(tCutN, base - cour * p0 * 0.9).xyz * 2.0 - 1.0, r1 = texture2D(tCutN, base + 0.37 - cour * p1 * 0.9).xyz * 2.0 - 1.0;
-    vec3 ri = mix(r0, r1, abs(1.0 - 2.0 * p0));
-    float amp = 0.02 + 0.45 * smoothstep(0.03, 0.7, vit);
-    nW = normalize(vec3(nW.x + ri.x * amp, nW.y, nW.z + ri.y * amp));
-    normal = normalize(mat3(viewMatrix) * nW);
-  }`);
+  normal = normalize(mat3(viewMatrix) * normalize(vec3(-lvPente.x, 1.0, -lvPente.y)));`)
+        // les reflets ne sont pas atténués par la transparence : une pellicule d'eau claire brille autant qu'une flaque
+        .replace('#include <opaque_fragment>', `{
+    vec3 lvSp = min(totalSpecular, vec3(6.0)) * lvCouv * lvCouv;
+    float lvA = diffuseColor.a, lvLs = clamp(dot(lvSp, vec3(0.2126, 0.7152, 0.0722)) * 1.6, 0.0, 1.0);
+    float lvAo = lvA + (1.0 - lvA) * lvLs;
+    outgoingLight = (totalDiffuse * lvA + lvSp + totalEmissiveRadiance) / max(lvAo, 1e-4);
+    diffuseColor.a = lvAo;
+  }
+  #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'lavage-eau';
+    m.customProgramCacheKey = () => 'lavage-eau-5' + (simple ? 's' : '');
     return m;
   }
 
+  /** Impact du jet (ondes et bouillon dans l'eau) : force 0 … 1, 0 quand la vanne est fermée. */
+  jet(x, z, force) { this.uniforms.uJet.value.set(x, z, force, 0); }
+
   /** Recopie l'état de la simulation dans les textures. tout : aussi le sol dur (à refaire s'il change). */
   maj(temps, tout = false) {
-    const { sim, etat, fond } = this, { s, w, c, mouille, b, u, v } = sim, n = sim.nx * sim.nz;
+    const { sim, etat, fond, surf, _h: H } = this, { s, w, c, mouille, b, u, v, m, solide, nx, nz } = sim, n = nx * nz, inv = 0.5 / sim.pas;
     this.uniforms.uTemps.value = temps;
-    if (this.demi) {
-      const h = this.THREE.DataUtils.toHalfFloat;
-      for (let k = 0, q = 0; k < n; k++, q += 4) {
-        const wk = w[k]; etat[q] = h(s[k]); etat[q + 1] = h(wk); etat[q + 2] = h(mouille[k]); etat[q + 3] = h(wk > 1e-6 ? Math.min(1, c[k] / wk) : 0);
-        if (tout) { fond[q] = h(b[k]); fond[q + 3] = h(this.couvert ? this.couvert[k] : 0); } fond[q + 1] = h(u[k]); fond[q + 2] = h(v[k]);
+    for (let k = 0; k < n; k++) H[k] = b[k] + s[k] + w[k];
+    const h = this.demi ? this.THREE.DataUtils.toHalfFloat : null;
+    for (let j = 0, k = 0, q = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++, q += 4) {
+      const wk = w[k], hk = H[k]; let px = 0, pz = 0;
+      if (wk > 1e-5 && i > 0 && j > 0 && i < nx - 1 && j < nz - 1) {   // pente de la surface de l'eau, entre cases mouillées seulement (pas de marche au rivage)
+        px = ((w[k + 1] > 1e-5 && !solide[k + 1] ? H[k + 1] : hk) - (w[k - 1] > 1e-5 && !solide[k - 1] ? H[k - 1] : hk)) * inv;
+        pz = ((w[k + nx] > 1e-5 && !solide[k + nx] ? H[k + nx] : hk) - (w[k - nx] > 1e-5 && !solide[k - nx] ? H[k - nx] : hk)) * inv;
+        if (px > 1.2) px = 1.2; else if (px < -1.2) px = -1.2; if (pz > 1.2) pz = 1.2; else if (pz < -1.2) pz = -1.2;
       }
-    } else {
-      for (let k = 0, q = 0; k < n; k++, q += 4) {
-        const wk = w[k]; etat[q] = s[k]; etat[q + 1] = wk; etat[q + 2] = mouille[k]; etat[q + 3] = wk > 1e-6 ? Math.min(1, c[k] / wk) : 0;
+      const ch = wk > 1e-6 ? Math.min(1, c[k] / wk) : 0, mk = m ? m[k] : 0;
+      if (h) {
+        etat[q] = h(s[k]); etat[q + 1] = h(wk); etat[q + 2] = h(mouille[k]); etat[q + 3] = h(ch);
+        if (tout) { fond[q] = h(b[k]); fond[q + 3] = h(this.couvert ? this.couvert[k] : 0); } fond[q + 1] = h(u[k]); fond[q + 2] = h(v[k]);
+        surf[q] = h(hk); surf[q + 1] = h(mk); surf[q + 2] = h(px); surf[q + 3] = h(pz);
+      } else {
+        etat[q] = s[k]; etat[q + 1] = wk; etat[q + 2] = mouille[k]; etat[q + 3] = ch;
         if (tout) { fond[q] = b[k]; fond[q + 3] = this.couvert ? this.couvert[k] : 0; } fond[q + 1] = u[k]; fond[q + 2] = v[k];
+        surf[q] = hk; surf[q + 1] = mk; surf[q + 2] = px; surf[q + 3] = pz;
       }
     }
-    this.tEtat.needsUpdate = true; this.tFond.needsUpdate = true;
+    this.tEtat.needsUpdate = true; this.tFond.needsUpdate = true; this.tSurf.needsUpdate = true;
   }
 }
 

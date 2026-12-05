@@ -105,3 +105,42 @@ test('boue tenace des chenilles : le jet n\'en enlève que 15 %, et le bilan res
   assert.equal(A.occupees, N.occupees); assert.equal(B.occupees, N.occupees);
   for (let q = 3; q < A.d.length; q += 4) { assert.ok(A.d[q] === 0 || A.d[q] === 255); assert.equal(A.d[q], B.d[q]); }
 });
+
+// ---------- (v50) eau qui coule encore sur la machine ----------
+test('sous le jet l\'eau coule (plus de 200), puis elle s\'arrête en 5 s sans que la surface sèche pour autant', () => {
+  const S = plaque();
+  for (let n = 0; n < 30; n++) S.lave(1, 0.7, 0, 1 / 60);
+  const c = S.indice(1.01, 0.4, 0) * 4 + 2;                    // 30 cm sous l'impact, dans la colonne
+  assert.equal(S.d[c], 255, 'la colonne sous l\'impact ruisselle');
+  assert.ok(S.coulantes, 'des cases ruisselantes sont suivies');
+  // le ruissellement s'étale en descendant : plus large en bas qu'en haut
+  const large = y => { let n = 0; for (let z = -0.475; z < 0.5; z += 0.05) if (S.d[S.indice(1.01, y, z) * 4 + 2] > 200) n++; return n; };
+  assert.ok(large(0.1) >= large(0.5), `étalement : ${large(0.1)} cases en bas, ${large(0.5)} en haut`);
+  for (let n = 0; n < 12; n++) S.seche(0.2);                   // 2,4 s plus tard : elle coule encore
+  assert.ok(S.d[c] > 200 && S.d[c] < 255, `après 2,4 s : ${S.d[c]}`);
+  for (let n = 0; n < 20; n++) S.seche(0.2);                   // 6,4 s : elle ne coule plus, mais c'est mouillé
+  assert.ok(S.d[c] <= 200 && S.d[c] > 190, `après 6,4 s : ${S.d[c]}`);
+  assert.equal(S.coulantes, null, 'plus aucune case ruisselante à suivre');
+});
+
+test('l\'eau s\'égoutte du dessous des pièces mouillées, avec la hauteur libre sous elles', () => {
+  // un auvent : plaque horizontale à y = 1 (de x = 0,5 à 1,5), au-dessus d'une seconde plaque à y = 0,4 sur la moitié x < 1
+  const S = new Salete({ boite: [0, -0.1, -1, 2, 1.5, 1], pas: 0.05 });
+  S.occupe(Float32Array.from([0.5, 1.01, -0.5, 1.5, 1.01, -0.5, 1.5, 1.01, 0.5, 0.5, 1.01, -0.5, 1.5, 1.01, 0.5, 0.5, 1.01, 0.5]));
+  S.occupe(Float32Array.from([0.5, 0.41, -0.5, 1.0, 0.41, -0.5, 1.0, 0.41, 0.5, 0.5, 0.41, -0.5, 1.0, 0.41, 0.5, 0.5, 0.41, 0.5]));
+  assert.equal(S.egouts(1.2, 1.0, 0).length, 0, 'rien ne goutte d\'une pièce sèche');
+  for (let n = 0; n < 20; n++) S.lave(1.2, 1.0, 0, 1 / 60);    // jet sur l'auvent, côté sans rien dessous
+  const libres = S.egouts(1.2, 1.0, 0, 50);
+  assert.ok(libres.length >= 4 && libres.length % 4 === 0, `points : ${libres.length / 4}`);
+  for (let i = 0; i < libres.length; i += 4) { pres(libres[i + 1], 1.0, 1e-9); assert.equal(libres[i + 3], 9, 'rien dessous : la goutte tombe jusqu\'au sol'); assert.ok(Math.hypot(libres[i] - 1.2, libres[i + 2]) < 0.2); }
+  for (let n = 0; n < 20; n++) S.lave(0.8, 1.0, 0, 1 / 60);    // jet de l'autre côté, au-dessus de la seconde plaque
+  const pts = S.egouts(0.8, 1.0, 0, 50);
+  assert.ok(pts.length >= 4);
+  let duHaut = 0, duBas = 0;
+  for (let i = 0; i < pts.length; i += 4) if (pts[i] < 0.95) {
+    if (pts[i + 1] > 0.9) { duHaut++; assert.ok(pts[i + 3] > 0.45 && pts[i + 3] < 0.65, `chute libre jusqu'à la plaque du dessous : ${pts[i + 3]}`); }
+    else { duBas++; pres(pts[i + 1], 0.4, 1e-9); assert.equal(pts[i + 3], 9, 'sous la plaque du bas, plus rien jusqu\'au sol'); }
+  }
+  assert.ok(duHaut > 0 && duBas > 0, `l'eau goutte de l'auvent (${duHaut}) puis de la plaque du dessous (${duBas})`);
+  assert.ok(S.egouts(0.8, 1.0, 0, 3).length <= 12, 'jamais plus de points que demandé');
+});

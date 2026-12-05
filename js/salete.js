@@ -5,7 +5,8 @@
 // d'usure (p3d/viewer/usure-shader.js, USURE_SALETE) à la position de chaque fragment :
 //   r  fond de saleté de la machine (crasse, boue séchée, poussière de roc) : 255 = jamais lavé, 0 = lavé ;
 //   g  cuttings frais projetés par le forage (0 = rien, 255 = croûte épaisse) ;
-//   b  mouillé (255 = ruisselant, 0 = sec) ;
+//   b  mouillé : au-dessus de 200 l'eau coule encore (filets et gouttes du shader, quelques secondes après le jet) ;
+//      en dessous la surface est seulement mouillée et sèche lentement (0 = sec) ;
 //   a  255 si une surface de la machine passe dans la case, 128 si ce n'est qu'une surface « tenace » (chenilles) :
 //      seules ces cases portent un volume de saleté (bilan). Le shader ne lit pas ce canal.
 // Les champs r, g, b sont écrits dans toutes les cases, occupées ou non : lus avec interpolation, ils restent lisses,
@@ -20,10 +21,13 @@ const E_FOND_BAS = 0.00025;    // m : fond de boue séchée dans le bas de la ma
 const E_FOND_HAUT = 0.00003;   // m : simple voile de poussière en hauteur
 const R_LAVE = 0.13;           // m : rayon nettoyé autour du point d'impact du jet
 const R_MOUILLE = 0.22;        // m : rayon mouillé (éclaboussures)
-const R_COULE = 0.09;          // m : rayon de l'eau qui dégouline sous l'impact
+const R_COULE = 0.11;          // m : rayon de l'eau qui dégouline sous l'impact…
+const ETALE = 0.07;            // … et qui s'étale en descendant (m de rayon par mètre de chute)
 const K_FRAIS = 9;             // 1/s : les cuttings frais partent en une passe du jet
 const K_FOND = 3.2;            // 1/s : la boue séchée demande d'insister
 const T_SEC = 240;             // s : une surface mouillée met ≈ 4 min à sécher (air humide de la mine)
+const B_COULE = 200;           // octet b au-dessus duquel l'eau coule encore sur la surface
+const T_COULE = 5;             // s : l'eau finit de ruisseler quelques secondes après le passage du jet
 const R_DEPOT = 1.9;           // m : les cuttings soufflés collent jusqu'à 1,9 m du trou…
 const H_DEPOT = 1.7;           // m : … et jusqu'à 1,7 m de haut
 const K_DEPOT = 0.85 / 1.524;  // par mètre foré : une tige de 5 pi encroûte presque (0,85) ce qui touche le collet
@@ -44,6 +48,7 @@ export class Salete {
     this.occupees = 0;
     this.sale = null;        // boîte de cases modifiées depuis le dernier envoi à la carte graphique [i0, j0, k0, i1, j1, k1]
     this.mouillees = null;   // boîte des cases mouillées (séchage)
+    this.coulantes = null;   // boîte des cases où l'eau coule encore (b > 200)
     this._g = 0x9e3779b9 | 0; this._depot = null;
   }
 
@@ -105,14 +110,15 @@ export class Salete {
           a = d[q];
           if (a) { const e = Math.min(a, Math.floor(aL * w + this._alea())); if (e) { d[q] = a - e; change = true; const o = d[q + 3]; if (o) vol += e * cL * (o === A_TENACE ? 1 - TENACE : 1); } }
         } } }
-    let jb = j0;
-    if (coule) {   // ruissellement : une colonne sous l'impact, jusqu'au bas du volume
-      const [c0, c1] = this._borne(px - R_COULE, px + R_COULE, x0, nx), [e0, e1] = this._borne(pz - R_COULE, pz + R_COULE, z0, nz), jh = Math.min(ny - 2, Math.floor((py - R_LAVE * 0.5 - y0) / pas));
-      jb = 1;
+    let jb = j0, ia = i0, ib = i1, ka = k0, kb = k1;
+    if (coule) {   // ruissellement : une colonne sous l'impact, jusqu'au bas du volume ; l'eau s'étale en descendant
+      const rMax = R_COULE + ETALE * Math.max(0, py - y0), R2max = rMax * rMax;
+      const [c0, c1] = this._borne(px - rMax, px + rMax, x0, nx), [e0, e1] = this._borne(pz - rMax, pz + rMax, z0, nz), jh = Math.min(ny - 2, Math.floor((py - R_LAVE * 0.5 - y0) / pas));
+      jb = 1; ia = Math.min(ia, c0); ib = Math.max(ib, c1); ka = Math.min(ka, e0); kb = Math.max(kb, e1);
       for (let k = e0; k <= e1; k++) { const dz = z0 + (k + 0.5) * pas - pz;
-        for (let i = c0; i <= c1; i++) { const dx = x0 + (i + 0.5) * pas - px, r2 = dx * dx + dz * dz; if (r2 >= C2) continue;
-          const w = 1 - r2 / C2, m = (215 * Math.min(1, w * 1.6)) | 0;
-          for (let j = 1; j <= jh; j++) { const q = ((k * ny + j) * nx + i) * 4;
+        for (let i = c0; i <= c1; i++) { const dx = x0 + (i + 0.5) * pas - px, r2 = dx * dx + dz * dz; if (r2 >= R2max) continue;
+          for (let j = 1; j <= jh; j++) { const q = ((k * ny + j) * nx + i) * 4, rc = R_COULE + ETALE * Math.max(0, py - (y0 + (j + 0.5) * pas)), c2 = rc * rc; if (r2 >= c2) continue;
+            const w = 1 - r2 / c2, m = (255 * Math.min(1, w * 3)) | 0;
             if (m > d[q + 2]) { d[q + 2] = m; change = true; }
             let a = d[q + 1];
             if (a) { const e = Math.min(a, Math.floor(aF * 0.22 * w + this._alea())); if (e) { d[q + 1] = a - e; change = true; if (d[q + 3]) vol += e * cF; } }
@@ -120,7 +126,7 @@ export class Salete {
             if (a) { const e = Math.min(a, Math.floor(aL * 0.07 * w + this._alea())); if (e) { d[q] = a - e; change = true; const o = d[q + 3]; if (o) vol += e * capL[j] / 255 * (o === A_TENACE ? 1 - TENACE : 1); } }
           } } }
     }
-    if (change) { const hj = Math.max(j1, jb); this.sale = this._touche(this.sale, i0, Math.min(jb, j0), k0, i1, hj, k1); this.mouillees = this._touche(this.mouillees, i0, Math.min(jb, j0), k0, i1, hj, k1); }
+    if (change && ia <= ib && ka <= kb) { const hj = Math.max(j1, jb), bj = Math.min(jb, j0); this.sale = this._touche(this.sale, ia, bj, ka, ib, hj, kb); this.mouillees = this._touche(this.mouillees, ia, bj, ka, ib, hj, kb); this.coulantes = this._touche(this.coulantes, ia, bj, ka, ib, hj, kb); }
     return vol;
   }
 
@@ -166,12 +172,53 @@ export class Salete {
     return vol;
   }
 
-  /** Séchage : dt en secondes (appel toutes les secondes environ). */
+  /**
+   * L'eau finit de couler : les cases « ruisselantes » (b > 200) redescendent à « mouillé » en quelques secondes.
+   * dt en secondes (appel plusieurs fois par seconde tant qu'il en reste : vrai tant qu'il y a des cases à suivre).
+   */
+  ecoule(dt) {
+    const B = this.coulantes; if (!B) return false;
+    const { nx, ny, d } = this, x = (255 - B_COULE) * dt / T_COULE; let n0 = null;
+    for (let k = B[2]; k <= B[5]; k++) for (let j = B[1]; j <= B[4]; j++) for (let i = B[0]; i <= B[3]; i++) {
+      const q = ((k * ny + j) * nx + i) * 4 + 2, a = d[q]; if (a <= B_COULE) continue;
+      const v = Math.max(B_COULE, a - Math.floor(x + this._alea())); d[q] = v;
+      if (v > B_COULE) n0 = this._touche(n0, i, j, k, i, j, k);
+    }
+    this.sale = this._touche(this.sale, ...B); this.coulantes = n0;
+    return true;
+  }
+
+  /**
+   * Points d'où l'eau s'égoutte sous l'impact (px, py, pz) : dessous des pièces mouillées de la colonne où l'eau
+   * dégouline (une case occupée et ruisselante au-dessus de deux cases vides). Renvoie [x, y, z, h, …] dans le repère
+   * du volume ; h : hauteur libre sous le point (m) jusqu'à la pièce suivante, 9 s'il n'y a plus rien jusqu'au sol.
+   */
+  egouts(px, py, pz, max = 8) {
+    const { nx, ny, pas, x0, y0, z0, d } = this, pts = [], L = nx * 4;
+    const [c0, c1] = this._borne(px - R_COULE, px + R_COULE, x0, nx), [e0, e1] = this._borne(pz - R_COULE, pz + R_COULE, z0, this.nz), jh = Math.min(ny - 2, Math.floor((py + R_LAVE - y0) / pas));
+    for (let k = e0; k <= e1; k++) for (let i = c0; i <= c1; i++) for (let j = jh; j >= 2; j--) {
+      const q = ((k * ny + j) * nx + i) * 4;
+      if (!d[q + 3] || d[q + 2] <= 150 || d[q - L + 3] || d[q - 2 * L + 3]) continue;
+      let jj = j - 3; while (jj >= 0 && !d[q - (j - jj) * L + 3]) jj--;
+      pts.push(x0 + (i + 0.2 + 0.6 * this._alea()) * pas, y0 + j * pas, z0 + (k + 0.2 + 0.6 * this._alea()) * pas, jj >= 0 ? (j - jj - 1) * pas : 9);
+    }
+    while (pts.length > max * 4) pts.splice(Math.floor(this._alea() * (pts.length / 4)) * 4, 4);
+    return pts;
+  }
+
+  /**
+   * Séchage : dt en secondes. Appel toutes les secondes environ, ou plusieurs fois par seconde tant que de l'eau coule
+   * (coulantes) : le ruissellement s'éteint en douceur, le séchage lent n'est refait qu'une fois par seconde.
+   */
   seche(dt) {
+    if (this.coulantes) this.ecoule(dt);
+    this._accS = (this._accS || 0) + dt; if (this._accS < 1 && this.coulantes) return true;
+    dt = this._accS; this._accS = 0;
     const B = this.mouillees; if (!B) return false;
-    const { nx, ny, d } = this, x = 255 * dt / T_SEC; let n0 = null;
+    const { nx, ny, d } = this, x = B_COULE * dt / T_SEC; let n0 = null;
     for (let k = B[2]; k <= B[5]; k++) for (let j = B[1]; j <= B[4]; j++) for (let i = B[0]; i <= B[3]; i++) {
       const q = ((k * ny + j) * nx + i) * 4 + 2, a = d[q]; if (!a) continue;
+      if (a > B_COULE) { n0 = this._touche(n0, i, j, k, i, j, k); continue; }   // l'eau y coule encore (ecoule)
       const v = Math.max(0, a - Math.floor(x + this._alea())); d[q] = v;
       if (v) n0 = this._touche(n0, i, j, k, i, j, k);
     }
