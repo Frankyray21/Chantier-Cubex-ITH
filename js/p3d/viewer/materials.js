@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { USURE_VERT_PARS, USURE_VERT, USURE_FRAG_PARS, USURE_FRAG, USURE_METAL, USURE_CC, USURE_AO, AO_UNIFORMS } from './usure-shader.js';
+import { USURE_VERT_PARS, USURE_VERT, USURE_FRAG_PARS, USURE_FRAG, USURE_METAL, USURE_CC, USURE_AO, AO_UNIFORMS, SALETE_UNIFORMS } from './usure-shader.js';
 
 // Palette d'après la photo de couverture (F01) et les rendus du manuel : rouge
 // MRI, chenilles jaunes, moteur bleu, acier, laiton. Chaque matériau a une
@@ -48,8 +48,14 @@ const PAINT = { metalness: 0, roughness: 0.42, specularIntensity: 1, clearcoat: 
 const defs = {
   red: { ...PAINT, color: 0xb5121a },
   redDark: { ...PAINT, color: 0x7a0c12, roughness: 0.46 },
+  // Rouge Machines Roger d'une Cubex en service (photos de terrain 2026-08) : plus sombre, vernis terni.
+  rougeMine: { ...PAINT, color: 0x8f1519, roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.3 },
+  // Moteur électrique de la Cubex : vert-gris (photo de terrain 20260915_094547).
+  vertMoteur: { ...PAINT, color: 0x5c6a60, roughness: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.35, fin: 'paintSatin' },
   // Rouge d'un outil qui a servi : peinture écaillée par endroits, acier rouillé dessous.
   redRust: { ...PAINT, color: 0xb5121a, fin: 'paintRust' },
+  // rouge orangé des foreuses de Machines Roger (photo d'une DU311 devant l'atelier, 2026-12-04)
+  rougeMRI: { ...PAINT, color: 0xd0421f },
   // Noir : gris très sombre verni ; les reflets du studio dessinent les faces.
   black: { ...PAINT, color: 0x2c2e33, roughness: 0.42, clearcoat: 0.85, clearcoatRoughness: 0.16, fin: 'paintDark' },
   rubber: { color: 0x1f2022, metalness: 0, roughness: 0.78, specularIntensity: 0.55, fin: 'rubber' },
@@ -328,7 +334,8 @@ function injectSurface(shader, fin) {
   // Usure de chantier (usure.js) : l'uniforme est partagé avec fin.usure (réglable après coup).
   const U = !!fin.usure;
   if (U) shader.uniforms.uUsure = fin.usure.uniform || (fin.usure.uniform = { value: new THREE.Vector4(...fin.usure.v) });
-  if (U) Object.assign(shader.uniforms, AO_UNIFORMS);
+  // Occlusion cuite et saleté lavable (jeu Cubex) : uniformes communs à tous les matériaux usés, sans effet ailleurs.
+  if (U) Object.assign(shader.uniforms, AO_UNIFORMS, SALETE_UNIFORMS);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', SURF_VERT_PARS + (G ? GRAIN_VERT : '') + (W ? '\nattribute float aWear;\nvarying float vWear;' : '') + (U ? USURE_VERT_PARS : ''))
     .replace('#include <begin_vertex>', SURF_VERT + (G ? '\nvGrain = aGrain;' : '') + (W ? '\nvWear = aWear;' : '') + (U ? USURE_VERT : ''));

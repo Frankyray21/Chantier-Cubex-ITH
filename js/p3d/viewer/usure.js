@@ -6,7 +6,10 @@
 //   racine : l'objet à user (la Cubex entière ou un sous-assemblage déjà en place) ;
 //   solY   : hauteur du sol dans le repère de reference (par défaut le bas de la boîte de racine) ;
 //   reference : objet dont le repère sert à mesurer les hauteurs (par défaut racine) ;
-//   ton    : assombrit les dépôts (boue, poussière) pour un éclairage de mine baissé (jeu : 0,6).
+//   ton    : assombrit les dépôts (boue, poussière) pour un éclairage de mine baissé (jeu : 0,6) ;
+//   feuilles : profils par assemblage d'un autre modèle, { P05: { graisse: 0.8, frotte: 1 } } ;
+//   neuve  : machine neuve et un peu sale (peinture intacte, ni éclats ni rouille ; simulateur DU).
+// Un objet peut fixer sa hauteur d'usure (userData.hautUsure, m) : pièces instanciées en hauteur.
 import * as THREE from 'three';
 import { withFinish } from './materials.js';
 
@@ -122,8 +125,8 @@ function typeDe(m) {
 
 const variantes = new Map();
 /** Variante usée (mise en cache) d'un matériau, pour un profil donné. */
-function variante(base, type, graisse, frot, ton) {
-  const cle = `${base.uuid}|${graisse}|${frot}|${ton}`;
+function variante(base, type, graisse, frot, ton, neuve = false) {
+  const cle = `${base.uuid}|${graisse}|${frot}|${ton}|${neuve ? 'n' : ''}`;
   let v = variantes.get(cle);
   if (v) return v;
   v = base.clone();
@@ -131,7 +134,7 @@ function variante(base, type, graisse, frot, ton) {
   const f = base.userData.fin;
   const preset = typeof f === 'string' ? f : type === 1 ? 'machined' : type === 2 ? 'rubber' : 'paint';
   const reglages = typeof f === 'object' && f ? { ...f } : {};
-  reglages.usure = { v: [type, graisse, frot, ton] };
+  reglages.usure = { v: [type + (neuve ? 4 : 0), graisse, frot, ton] };
   withFinish(v, preset, reglages);
   v.userData.usee = true;
   variantes.set(cle, v);
@@ -139,10 +142,10 @@ function variante(base, type, graisse, frot, ton) {
 }
 
 /** Feuille du manuel (F05, F14…) dont fait partie un objet. */
-function feuille(o, arret) {
+function feuille(o, arret, extra = null) {
   for (let p = o; p && p !== arret?.parent; p = p.parent) {
     const id = p.userData.assemblyId || (p.userData.isAssembly ? p.name : null);
-    if (id && (id in GRAISSE || id in FROTTE)) return id;
+    if (id && (id in GRAISSE || id in FROTTE || (extra && id in extra))) return id;
   }
   return null;
 }
@@ -171,17 +174,18 @@ export function usureCubex(racine, opts = {}) {
     const types = mats.map((m) => (m.userData?.usee ? -1 : typeDe(m)));
     if (types.every((t) => t == null || t === -1)) return;
     let g = o.geometry;
-    const fe = feuille(o, racine) || opts.feuille || null;
+    const fe = feuille(o, racine, opts.feuilles) || opts.feuille || null;
+    const prof = opts.feuilles?.[fe];
     if (!g.userData.usure) {
       // Arêtes : il faut des triangles à sommets propres ; le caoutchouc garde sa géométrie indexée.
       if (g.index && !types.includes(2)) { g = g.toNonIndexed(); o.geometry = g; }
       m4.multiplyMatrices(inv, o.matrixWorld);
       // Maillons de chenille (instanciés ou F06) : boue sur tout le tour, même au brin du haut.
-      cuireUsure(g, m4, solY, o.isInstancedMesh || fe === 'F06' ? 0.08 : null);
+      cuireUsure(g, m4, solY, o.userData.hautUsure ?? (o.isInstancedMesh || fe === 'F06' ? 0.08 : null));
     }
-    const graisse = (opts.graisse ?? (fe ? GRAISSE[fe] : 0.12)) || 0.12;
-    const frot = fe && FROTTE[fe] ? 1 : 0;
-    const nouveaux = mats.map((m, i) => (types[i] == null || types[i] === -1 ? m : variante(m, types[i], graisse, frot, ton)));
+    const graisse = (opts.graisse ?? prof?.graisse ?? (fe ? GRAISSE[fe] : 0.12)) || 0.12;
+    const frot = prof?.frotte ?? (fe && FROTTE[fe] ? 1 : 0);
+    const nouveaux = mats.map((m, i) => (types[i] == null || types[i] === -1 ? m : variante(m, types[i], graisse, frot, ton, !!opts.neuve)));
     o.material = Array.isArray(o.material) ? nouveaux : nouveaux[0];
     if (o.userData.baseMaterial) o.userData.baseMaterial = o.material;
     nb++;

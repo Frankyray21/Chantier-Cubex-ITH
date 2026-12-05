@@ -3,6 +3,31 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Saleté lavable de la foreuse (v47)
+
+Le jet du boyau d'arrosage lave maintenant la foreuse elle-même, et le forage la salit de nouveau.
+
+- `js/salete.js` : cœur du calcul, sans dépendance. Un volume de petites cases (5 cm, 8 cm sur téléphone) entoure la
+  machine ; chaque case porte quatre octets, qui sont aussi la texture 3D lue par le shader d'usure : fond de saleté
+  restant (crasse, boue séchée, poussière de roc), cuttings frais collés par le forage, mouillé, et présence d'une
+  surface de la machine (seules ces cases comptent dans l'inventaire).
+- Le jet (`lave`) nettoie et mouille autour de son point d'impact : les cuttings frais partent en une passe, la boue
+  séchée demande d'insister ; l'eau dégouline sous l'impact et rince lentement ce qui est dessous. Ce qui est arraché
+  tombe au sol avec l'eau, dans la simulation de la v46. La surface lavée brille tant qu'elle est mouillée, puis sèche
+  en 4 minutes environ.
+- Le forage (`depose`) recolle des cuttings sur tout ce qui entoure le collet (tables, pied du mât, capot), jusqu'à
+  1,9 m du trou et 1,7 m de haut : 5 % de la roche forée est offerte à la machine, ce qui ne colle pas tombe en couronne.
+- Rien n'apparaît ni ne disparaît : `arro.bilanTotal()` donne sol + machine + en attente = départ + roche forée.
+- Les chenilles vivent dans la boue : le jet les mouille mais n'enlève que 15 % de leur croûte (shader et inventaire).
+- La saleté est attachée à la machine : elle la suit quand on déplace la Cubex en aménageant le chantier. Les pièces
+  qui bougent dans la machine (tête de rotation, tiges) prennent la saleté de l'endroit où elles passent.
+- Shader : `js/p3d/viewer/usure-shader.js`, option `USURE_SALETE` (sans elle, rien ne change). Les trois fichiers
+  `usure-shader.js`, `usure.js` et `materials.js` sont de nouveau ceux du site pieces-3d, plus l'occlusion cuite du jeu.
+- Essais du calcul : `node --test essais/salete.test.mjs` (9 essais : occupation, arrachage, ruissellement, bords,
+  dépôt, saturation, séchage, boue tenace, conservation).
+- À confirmer sur le terrain : ce que les foreurs lavent en premier, le temps qu'ils y passent, et la couleur réelle
+  des patins de chenille (ceux du modèle sont jaunes sous la boue).
+
 ## Arrosage des cuttings (v46)
 
 Les foreurs arrosent entre chaque tige : ils nettoient la foreuse et chassent les cuttings du collet. En visite libre, le

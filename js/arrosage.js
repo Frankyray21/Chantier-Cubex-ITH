@@ -1,9 +1,13 @@
-// arrosage.js — (v46) arrosage du chantier au boyau.
+// arrosage.js — (v46) arrosage du chantier au boyau ; (v47) la foreuse se lave aussi.
 // Les foreurs arrosent entre chaque tige : ils nettoient la foreuse et chassent les cuttings du collet. Le bourrelet de
 // cuttings du trou en cours de forage, qui faisait partie du sol fixe, devient une couche lavable (lavage.js) : eau peu
 // profonde qui coule sur le relief du sol, gravier arraché, charrié puis redéposé là où l'eau ralentit, talus.
-// Simulation continue : rien n'apparaît ni ne disparaît (sim.bilan() : total = apports) ; le gravier chassé reste où
-// l'eau le laisse, le sol mouillé sèche lentement, le boyau reste où on le pose.
+// La saleté de la foreuse est un volume (salete.js) lu par son shader d'usure : le jet arrache la boue séchée, la
+// poussière et les cuttings frais là où il frappe, l'eau dégouline dessous et emporte la saleté jusqu'au sol ; le
+// forage, lui, en recolle autour du collet.
+// Simulation continue : rien n'apparaît ni ne disparaît (bilanTotal() : cuttings au sol + saleté de la foreuse =
+// départ + roche forée) ; le gravier chassé reste où l'eau le laisse, le sol et la foreuse sèchent lentement, le boyau
+// reste où on le pose.
 //
 //   degageCollet(racines)        au chargement du sol (scene.js) : met le collet du trou en cours sous la tige, sort
 //                                son bourrelet du sol fixe et en garde la forme pour la couche lavable ;
@@ -13,6 +17,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { SimLavage } from './lavage.js';
 import { CoucheLavage, JetEau, GerbeCuttings } from './rendu-lavage.js';
 import { RELIEF, hauteurSol } from './sol.js';
+import { Salete } from './salete.js';
+import { SALETE_UNIFORMS } from './p3d/viewer/usure-shader.js';
 
 // Trou en cours de forage : sur l'axe du mât de la Cubex à sa place d'origine (train de tiges, F14 : x 6,8548 ; z −0,40).
 export const TROU = { x: 6.8548, z: -0.4, r: 0.085 };
@@ -33,6 +39,11 @@ export const LOVE = { x: PRISE[0] + 0.66, z: PRISE[2] + 0.27, r: 0.5 };   // le 
 const R_FORE = 0.083, FOISONNE = 1.5, PART_COLLET = 0.55;
 const IRREG = a => 0.55 + 0.45 * Math.sin(a * 2 + 0.6) * Math.sin(a * 3 + 1.9);
 const SEUIL_OBSTACLE = 0.075;   // un objet à moins de 7,5 cm du sol dur (patins des chenilles, pieds) barre le passage de l'eau
+// Saleté lavable de la foreuse : le volume couvre toute la Cubex (console comprise), dans le repère de la machine
+// (celui du monde tant qu'elle est à sa place d'origine ; il la suit quand on la déplace en aménageant le chantier).
+const BOITE_SALETE = [1.0, -0.1, -1.6, 7.5, 3.5, 1.9];
+const PART_MACHINE = 0.05;      // au plus 5 % de la roche forée colle sur la foreuse (le reste : couronne et gravier soufflé)
+const DEPART_FORE = 0.5;        // m : au départ, la foreuse porte les éclaboussures du trou en cours (comme sa couronne)
 
 const liss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -221,7 +232,7 @@ export class Arrosage {
     this.litres = 0;                      // eau versée depuis le début (L)
     this.impact = new THREE.Vector3(); this.buse = new THREE.Vector3(); this.main = new THREE.Vector3();
     this.tObjet = Infinity; this.sondeT = 0; this.enLecture = false; this.synchrone = false;
-    this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._c = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._m = new THREE.Matrix4();
+    this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._c = new THREE.Vector3(); this._d = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._m = new THREE.Matrix4();
   }
 
   async prepare() {
@@ -253,6 +264,7 @@ export class Arrosage {
     RELIEF.uLavEtat.value = this.couche.tEtat; RELIEF.uLavZone.value.set(sim.x0, sim.z0, 1 / (nx * pas), 1 / (nz * pas));
     this._poseBoyau();
     this._sondeInit();
+    this._prepareSalete();
     this._interface();
     this.pret = true; this.prepMs = Math.round(performance.now() - t0);
   }
@@ -396,6 +408,71 @@ export class Arrosage {
     return hauteurSol(x, z) + Y_BASE;
   }
 
+  // ---------- saleté lavable de la foreuse (v47) ----------
+  // Tous les maillages au matériau usé (shader d'usure commun avec pieces-3d) lisent le volume de saleté à leur place
+  // dans le repère de la machine ; les cases que traversent les pièces de la Cubex portent son volume de saleté (bilan).
+  _prepareSalete() {
+    const { ch, mobile } = this, t0 = performance.now();
+    const S = this.salete = new Salete({ boite: BOITE_SALETE, pas: mobile ? 0.08 : 0.05 });
+    const boite = new THREE.Box3(new THREE.Vector3(S.x0, S.y0, S.z0), new THREE.Vector3(S.x0 + S.nx * S.pas, S.y0 + S.ny * S.pas, S.z0 + S.nz * S.pas));
+    // repère de la machine : l'enveloppe de la Cubex (amenagement.js), à l'identité tant qu'on ne l'a pas déplacée
+    this.cubexRacine = ch.equipements?.find(e => e.id === 'cubex')?.racine || null;
+    this._salInv = new THREE.Matrix4(); this._majRepereSalete();
+    const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), bb = new THREE.Box3(); let maillages = 0;
+    const surfaces = (o, M, tenace) => {
+      const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
+      M.premultiply(this._salInv);
+      if (!bb.copy(geo.boundingBox).applyMatrix4(M).intersectsBox(boite)) return;
+      const P = geo.attributes.position, W = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+      S.occupe(W, geo.index ? geo.index.array : null, tenace); maillages++;
+    };
+    const parcours = (o, visible, cubex) => {
+      visible = visible && o.visible; cubex = cubex || o === this.cubexRacine || /^Cubex_/.test(o.name);
+      if (o.isMesh && o.geometry?.attributes?.position) {
+        const mats = [].concat(o.material).filter(m => m?.userData?.usee);
+        for (const m of mats) if (!m.defines?.USURE_SALETE) { m.defines = { ...m.defines, USURE_SALETE: '' }; m.needsUpdate = true; }
+        if (mats.length && visible && cubex && !o.isSkinnedMesh) {
+          // chenilles et train de roulement (frottement = 1 dans usure.js) : boue tenace, le jet n'en enlève qu'une petite part
+          const tenace = mats.every(m => (m.userData.fin?.usure?.v?.[2] ?? 0) > 0.5);
+          if (o.isInstancedMesh) for (let n = 0; n < o.count; n++) { o.getMatrixAt(n, m4); surfaces(o, m4.premultiply(o.matrixWorld), tenace); }
+          else surfaces(o, m4.copy(o.matrixWorld), tenace);
+        }
+      }
+      for (const c of o.children) parcours(c, visible, cubex);
+    };
+    parcours(ch.scene, true, false);
+    // le trou en cours a déjà donné sa couronne : la foreuse en porte les éclaboussures (sèches)
+    S.depose(TROU.x, TROU.z, Y_BASE, DEPART_FORE, Infinity, false); S.sale = null;
+    const tex = this.salTex = new THREE.Data3DTexture(S.d, S.nx, S.ny, S.nz);
+    tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+    SALETE_UNIFORMS.uSalete.value = tex; SALETE_UNIFORMS.uSalMin.value.set(S.x0, S.y0, S.z0);
+    SALETE_UNIFORMS.uSalInv.value.set(1 / (S.nx * S.pas), 1 / (S.ny * S.pas), 1 / (S.nz * S.pas)); SALETE_UNIFORMS.uSalTrou.value.set(TROU.x, Y_BASE + 0.05, TROU.z, 1);
+    this.saleteDepart = S.volume().total * 1000;     // litres
+    this.salPool = 0; this.salMetres = 0; this.salRince = 0; this.salT = 0; this.salN = 0;
+    this._copieB = new THREE.Box3(); this._copieP = new THREE.Vector3();
+    this.saleteMs = Math.round(performance.now() - t0); this.saleteMaillages = maillages;
+  }
+  // monde → repère de la machine : le volume de saleté suit la Cubex quand on la déplace (aménagement du chantier)
+  _majRepereSalete() {
+    const R = this.cubexRacine; this.cubexLa = !R || R.visible;
+    if (R) this._salInv.copy(R.matrixWorld).invert(); else this._salInv.identity();
+    SALETE_UNIFORMS.uSalMonde.value.copy(this._salInv);
+  }
+  // les cases modifiées partent seules à la carte graphique (une boîte du volume, pas toute la texture)
+  _envoieSalete() {
+    const S = this.salete, B = S.sale; if (!B) return;
+    this._copieB.min.set(B[0], B[1], B[2]); this._copieB.max.set(B[3] + 1, B[4] + 1, B[5] + 1); this._copieP.set(B[0], B[1], B[2]);
+    this.renderer.copyTextureToTexture3D(this.salTex, this.salTex, this._copieB, this._copieP);
+    S.sale = null;
+  }
+  /** Inventaire complet (litres) : cuttings au sol + saleté portée par la foreuse. ecart doit rester nul. */
+  bilanTotal() {
+    const B = this.sim.bilan(), M = this.salete.volume(), machine = M.total * 1000, attente = (this.salPool + this.salRince) * 1000;
+    const attendu = this.volumeDepart + this.saleteDepart + (this.litresFores || 0), total = B.total + machine + attente;
+    return { sol: B.total, machine, fond: M.fond * 1000, frais: M.frais * 1000, attente, total, attendu, ecart: total - attendu };
+  }
+
   // ---------- boyau d'arrosage et lance ----------
   _poseBoyau() {
     const ch = this.ch, g = this.groupe;
@@ -520,8 +597,12 @@ export class Arrosage {
       if (this.eau) {
         this.litres += DEBIT * dt * 1000;
         const dansZone = this.impact.x > ZONE.x0 && this.impact.x < ZONE.x1 && this.impact.z > ZONE.z0 && this.impact.z < ZONE.z1;
-        if (!surObjet && dansZone && t < PORTEE) { J.actif = true; J.x = this.impact.x; J.z = this.impact.z; J.dx = dh > 1e-3 ? visee.x * d3 / dh : 1; J.dz = dh > 1e-3 ? visee.z * d3 / dh : 0; J.pousse = dh / d3; J.debit = DEBIT; J.rayon = R_JET; }
-        else if (dansZone) { sim.ajoute(this.impact.x, this.impact.z, DEBIT * dt, 0, 0.06, 1.2); this._apport = true; }   // l'eau ruisselle de l'objet jusqu'au sol, au plus près
+        // la foreuse se lave là où le jet frappe (et un peu au ras du sol, par les éclaboussures) : la saleté arrachée
+        // attend dans salRince de tomber au sol avec l'eau
+        if (t < PORTEE && this.cubexLa) { const q = this._d.copy(this.impact).applyMatrix4(this._salInv); this.salRince += this.salete.lave(q.x, q.y, q.z, dt, surObjet ? 1 : 0.6, surObjet); }
+        if (!surObjet && dansZone && t < PORTEE) { J.actif = true; J.x = this.impact.x; J.z = this.impact.z; J.dx = dh > 1e-3 ? visee.x * d3 / dh : 1; J.dz = dh > 1e-3 ? visee.z * d3 / dh : 0; J.pousse = dh / d3; J.debit = DEBIT; J.rayon = R_JET;
+          if (this.salRince > 0 && sim.ajoute(J.x, J.z, 0, this.salRince, R_JET, 0.6)) this.salRince = 0; }
+        else if (dansZone) { if (sim.ajoute(this.impact.x, this.impact.z, DEBIT * dt, this.salRince, 0.06, 1.2)) this.salRince = 0; this._apport = true; }   // l'eau ruisselle de l'objet jusqu'au sol, au plus près, avec la saleté
       }
       this.jet.maj(this.temps, this.buse, this.impact, this.eau);
       // le bout du boyau suit la main
@@ -548,6 +629,9 @@ export class Arrosage {
       this.couche.maj(this.temps); this._majT = this.temps;
     }
     this._sale = false;
+    // saleté de la foreuse : séchage une fois par seconde, puis envoi des cases modifiées ; le volume suit la machine
+    if ((this.salT += dt) >= 1) { this.salete.seche(this.salT); this.salT = 0; }
+    this._envoieSalete(); this._majRepereSalete();
     this._majIcone(visite);
   }
 
@@ -555,13 +639,15 @@ export class Arrosage {
    * Le marteau fore (pilotage). metres : avance du taillant depuis l'image précédente (0 : il ne fore pas) ;
    * (x, z) : pied du train de tiges ; eau : injection d'eau ouverte (les cuttings sortent mouillés, sans poussière) ;
    * force 0..1 : part de la pénétration maximale.
-   * Toute la roche forée ressort, foisonnée : 55 % en couronne au bord du trou, 45 % soufflés jusqu'à 2,8 m.
+   * Toute la roche forée ressort, foisonnée : 55 % en couronne au bord du trou, 45 % soufflés jusqu'à 2,8 m ; une
+   * petite part (5 % au plus) colle sur la foreuse autour du collet, et ce qui n'y tient pas retombe en couronne.
    */
   forage(metres, x = TROU.x, z = TROU.z, eau = true, force = 1, dt = DT) {
     if (!this.pret) return;
     const fore = metres > 0;
     if (fore) {
-      const sim = this.sim, vol = Math.PI * R_FORE * R_FORE * metres * FOISONNE;
+      const sim = this.sim, tout = Math.PI * R_FORE * R_FORE * metres * FOISONNE, vol = tout * (1 - PART_MACHINE);
+      this.salPool += tout - vol; this.salMetres += metres;
       const hum = eau ? 0.85 : 0, part = vol * (1 - PART_COLLET) / 3; let couronne = vol * PART_COLLET;
       for (let n = 0; n < 3; n++) {   // soufflé en cloche autour du côté ouvert (+x), de plus en plus clairsemé en s'éloignant
         const a = (this._alea() + this._alea() + this._alea() - 1.5) * 2.2, r = 0.4 + 2.4 * Math.pow(this._alea(), 2.2) * (0.75 + 0.25 * IRREG(a));
@@ -571,8 +657,14 @@ export class Arrosage {
       sim.ajouteCuttings(x, z, couronne, TROU.r + 0.03, 0.5, IRREG, hum);
       // le gravier soufflé s'entasse au pied des obstacles : talus refait autour du trou, 6 fois par seconde
       if ((this._nf = (this._nf || 0) + 1) % 10 === 0) { const i0 = Math.max(1, sim.i(x - 2.6)), i1 = Math.min(sim.nx - 2, sim.i(x + 2.6)); sim._eboule({ i0, j0: 1, i1, j1: sim.nz - 2 }, 1, false); }
-      this.litresFores = (this.litresFores || 0) + vol * 1000;
+      this.litresFores = (this.litresFores || 0) + tout * 1000;
       this._apport = true; this._sale = true;
+    }
+    // ce qui colle sur la foreuse : une fois par seconde, et à l'arrêt du forage ; le reste de la part réservée retombe
+    if (this.salMetres > 0 && (!fore || ++this.salN % 60 === 0)) {
+      if (this.cubexLa) this.salPool -= this.salete.depose(TROU.x, TROU.z, Y_BASE, this.salMetres, Math.max(0, this.salPool), eau);   // dans le repère de la machine, le collet est toujours sous le mât
+      this.salMetres = 0;
+      if (this.salPool > 1e-9) { this.sim.ajouteCuttings(x, z, this.salPool, TROU.r + 0.03, 0.5, IRREG, eau ? 0.85 : 0); this.salPool = 0; this._apport = true; this._sale = true; }
     }
     if (fore || this.gerbe.points.visible) this.gerbe.maj(this.temps, x, this.hauteur(x, z) + 0.03, z, fore, force, eau, 0);
   }
