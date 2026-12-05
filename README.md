@@ -3,6 +3,21 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Roches variées sur la place de travail (v52)
+
+Demande de François, avec 12 photos de places de travail : il manquait de roches et de variété. Le sol de cuttings fins
+est maintenant semé de roches scannées de toutes tailles (`js/scene.js : semeRoches`, modèle `modeles/roches_ith.glb`,
+scans 3D Poly Haven CC0 allégés dans Blender, les mêmes que le simulateur DU de pieces-3d, v719) :
+
+- cordon de blocs anguleux de 15 à 45 cm au pied des parois, par groupes, un gros entouré de plus petits ;
+- blocs moyens isolés et éclats plats de 8 à 18 cm, hors du passage central ;
+- cailloux de 3 à 12 cm semés sur toute la place, plus serrés vers les parois ;
+- teintes variées : roc gris foncé, gris moyen poussiéreux, blocs clairs de quartz, quelques faces rouillées ;
+- rien sous un objet posé, ni sur le trou en cours, les collets ou le boyau lové ; jamais d'amas au milieu.
+
+Les gros blocs noirs à facettes de la v42 sont retirés ; les petits éclats générés ne dépassent plus 3 cm et prennent
+eux aussi des teintes variées. Environ 940 roches sur ordinateur, 300 sur téléphone, en `InstancedMesh` (14 appels de dessin).
+
 ## Eau encore plus réaliste (v51)
 
 Jet plus épais, clair près de la buse puis blanc et aéré ; couronne d'éclaboussure à l'impact (nappe mince qui jaillit

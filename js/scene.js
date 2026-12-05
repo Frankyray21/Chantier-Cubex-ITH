@@ -14,6 +14,7 @@ import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 import { degageCollet, TROU, LOVE } from './arrosage.js';
+const TEINTE_ROCHES = 3.5;   // gain des teintes des roches scannées (semeRoches)
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
@@ -643,10 +644,10 @@ export class Chantier {
         if (Math.abs(h - brut) > 0.01 && brut > 0.02) continue;   // zone aplanie sous un objet : pas d'éclat
         const pres = collets.reduce((a, [cx, cz]) => Math.max(a, 1 - Math.hypot(x - cx, z - cz) / 2.2), 0) * 0.8 + Math.max(0, (Math.abs(z) - 1.6) / 0.9) * 0.6 + 0.12;
         if (rnd() > pres) continue;
-        const t = 0.008 + Math.pow(rnd(), 3) * 0.06;   // surtout de petits éclats, quelques gros
+        const t = Math.min(0.028, 0.008 + Math.pow(rnd(), 3) * 0.06);   // petits éclats seulement (v52 : au-delà de 3 cm, ce sont les roches scannées de semeRoches)
         e.set((rnd() - 0.5) * 0.6, rnd() * 6.28, (rnd() - 0.5) * 0.6); q.setFromEuler(e);
         po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.15, z); sc.set(t, t, t);   // à demi enfoncé dans les fines
-        const v = 0.012 + Math.pow(rnd(), 1.6) * 0.06;   // roc gris foncé, quelques éclats poussiéreux plus clairs
+        const uv = rnd(), v = uv > 0.93 ? 0.3 + (uv - 0.93) * 4 : uv > 0.62 ? 0.09 + (uv - 0.62) * 0.35 : 0.03 + Math.pow(uv, 1.6) * 0.09;   // (v52) roc gris foncé, un tiers gris moyen, quelques éclats clairs de quartz
         // (v46) rien au-dessus de la bouche du trou en cours ni sous le boyau d'arrosage lové (tirages faits quand même :
         // les autres éclats restent où ils étaient)
         if (Math.hypot(x - TROU.x, z - TROU.z) < 0.15 || Math.hypot(x - LOVE.x, z - LOVE.z) < LOVE.r) continue;
@@ -656,22 +657,79 @@ export class Chantier {
       im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = !this.mobile; im.receiveShadow = true; im.frustumCulled = false; groupe.add(im);
     }
-    // (v42) gros blocs de 10 à 25 cm tombés au pied des parois (écaillage) ou échappés du godet, dans le cordon de déblais
-    const gros = new THREE.InstancedMesh(formes[1], mat, this.mobile ? 40 : 110); let kg = 0;
-    for (let essai = 0; essai < 3000 && kg < gros.count; essai++) {
-      const x = Z.x + 0.8 + rnd() * (Z.z - Z.x - 1.6), z = (rnd() < 0.5 ? -1 : 1) * (1.75 + rnd() * 0.6);
-      const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas), h = data[j * nx + i] / 255 * H_ETENDUE + H_MIN;
-      if (Math.abs(h - this.reliefBrut[j * nx + i]) > 0.01) continue;
-      const t = 0.1 + Math.pow(rnd(), 2) * 0.15;
-      e.set((rnd() - 0.5) * 0.8, rnd() * 6.28, (rnd() - 0.5) * 0.8); q.setFromEuler(e);
-      po.set(x, hauteurSol(x, z) + solBase(x, z) - t * 0.2, z); sc.set(t, t * (0.8 + rnd() * 0.5), t);
-      const v = 0.012 + rnd() * 0.03;
-      if (Math.hypot(x - LOVE.x, z - LOVE.z) < LOVE.r + 0.2) continue;   // (v46) pas de bloc sous le boyau d'arrosage lové
-      gros.setMatrixAt(kg, m4.compose(po, q, sc)); gros.setColorAt(kg, c.setRGB(v, v, v * 1.03)); kg++;
-    }
-    gros.count = kg; gros.instanceMatrix.needsUpdate = true; if (gros.instanceColor) gros.instanceColor.needsUpdate = true;
-    gros.castShadow = true; gros.receiveShadow = true; gros.frustumCulled = false; groupe.add(gros);
+    // (v52) les gros blocs à facettes de la v42 sont remplacés par des roches scannées (semeRoches)
     this.scene.add(groupe); this.eclats3D = groupe;
+    this.semeRoches(groupe, { data, nx, pas, Z, solBase });
+  }
+
+  // ---------- roches scannées (v52) ----------
+  // D'après 12 photos de places de travail : le sol de cuttings fins est semé de roches de toutes tailles. Cailloux de
+  // 3 à 12 cm un peu partout, éclats plats de 8 à 18 cm, blocs anguleux de 15 à 45 cm en cordon au pied des parois (la
+  // chargeuse-navette y a poussé ce qu'elle n'a pas ramassé). Roc gris foncé, gris moyen poussiéreux, blocs clairs de
+  // quartz, quelques faces rouillées. Jamais d'amas au milieu de la galerie, rien sous un objet posé.
+  // Formes : roches_ith.glb (scans 3D Poly Haven, CC0, allégés dans Blender : eclat_01 à 09, gravier_01 à 05), les
+  // mêmes que le simulateur DU (pieces-3d, decor/cuttings.js). Elles remplacent les gros blocs à facettes de la v42.
+  async semeRoches(groupe, { data, nx, pas, Z, solBase }) {
+    let g; try { g = await this.charge('roches_ith.glb', true); } catch (e) { console.warn('roches', e); return; }
+    let alea = 20261205; const rnd = () => (alea = (alea * 16807) % 2147483647) / 2147483647;
+    const formes = { eclat: [], gravier: [] };
+    g.scene.traverse(o => { if (o.isMesh) formes[o.name.startsWith('eclat') ? 'eclat' : 'gravier'].push(o); });
+    const mats = new Set(); for (const o of [...formes.eclat, ...formes.gravier]) mats.add(o.material);
+    for (const m of mats) { m.metalness = 0; m.envMapIntensity = 0.25; for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.mobile ? 2 : 8; t.needsUpdate = true; } }
+    const mobile = this.mobile, x0 = Z.x + 0.8, x1 = Z.z - 0.8, W = 2.45;
+    const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];
+    // sol libre : le relief n'y est pas aplani sous un objet posé (foreuse, coffres, chariots, travailleurs)
+    const plat = (x, z) => { const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas), k = j * nx + i; if (i < 0 || j < 0 || i >= nx || !(k < data.length)) return true; return Math.abs(data[k] / 255 * H_ETENDUE + H_MIN - this.reliefBrut[k]) > 0.01; };
+    const libre = (x, z, r, petit) => Math.abs(z) < W - r && x > x0 && x < x1 && (petit || Math.abs(z) > 1.25 + r)
+      && !plat(x, z) && !plat(x + r, z) && !plat(x - r, z) && !plat(x, z + r) && !plat(x, z - r)
+      && Math.hypot(x - TROU.x, z - TROU.z) > (petit ? 0.3 : 0.8) + r && Math.hypot(x - LOVE.x, z - LOVE.z) > LOVE.r + 0.15 + r
+      && !collets.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < (petit ? 0.3 : 0.6) + r);
+    const places = [];
+    const tirer = (n, essais, f) => { let k = 0; for (let e = 0; e < essais && k < n; e++) { const p = f(); if (p && libre(p.x, p.z, p.r, p.petit) && !places.some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.r + p.r) * 0.85)) { places.push(p); k++; } } };
+    const long = () => x0 + rnd() * (x1 - x0);
+    // teintes (couleur d'instance, multipliée à la texture du scan) : [poids, r, g, b, écart]
+    const TEINTES = [[0.4, 1, 1, 1.02, 0.25], [0.31, 1.7, 1.7, 1.73, 0.35], [0.14, 2.1, 2.07, 1.98, 0.5], [0.08, 1.8, 1.45, 1.1, 0.25], [0.07, 0.62, 0.63, 0.66, 0.1]];
+    const teinte = () => { let t = rnd(), k = 0; while (k < TEINTES.length - 1 && t > TEINTES[k][0]) t -= TEINTES[k++][0]; const [, r, gg, b, e] = TEINTES[k], f = (1 + (rnd() - 0.5) * e) * TEINTE_ROCHES; return [r * f, gg * f, b * f]; };
+    const bloc = (x, z, s, plus = {}) => ({ x, z, s, r: 0.12 * s, type: 'eclat', kf: Math.floor(rnd() * formes.eclat.length), plat: 0.8 + rnd() * 0.4, c: teinte(), ...plus });
+    const caillou = (x, z, s) => ({ x, z, s, r: 0.03 * s, type: 'gravier', kf: Math.floor(rnd() * formes.gravier.length), plat: 0.7 + rnd() * 0.5, c: teinte(), petit: true });
+    // 1) cordon au pied des parois : groupes de 2 à 5, un gros bloc entouré de plus petits
+    for (let k = 0, ng = mobile ? 18 : 44; k < ng; k++) {
+      const cx = long(), cote = rnd() < 0.5 ? -1 : 1, gros = rnd() < 0.3 ? 1.4 + rnd() * 0.45 : 0.85 + rnd() * 0.5;
+      tirer(1, 30, () => bloc(cx + (rnd() - 0.5) * 0.3, cote * (W - 0.1 - 0.12 * gros - rnd() * 0.2), gros));
+      tirer(1 + Math.floor(rnd() * 4), 60, () => { const s = 0.45 + rnd() * 0.6; return bloc(cx + (rnd() - 0.5) * 1.5, cote * (W - 0.08 - 0.12 * s - rnd() * 0.55), s); });
+    }
+    // 2) blocs isolés le long des parois, blocs moyens restés sur la place de travail (hors du passage central)
+    tirer(mobile ? 14 : 36, 5000, () => { const s = 0.6 + rnd() * 0.7; return bloc(long(), (rnd() < 0.5 ? -1 : 1) * (W - 0.1 - 0.12 * s - rnd() * 0.45), s); });
+    tirer(mobile ? 16 : 40, 9000, () => { const s = 0.5 + rnd() * 0.5; return bloc(long(), (rnd() < 0.5 ? -1 : 1) * (1.4 + rnd() * (W - 1.6)), s); });
+    // 3) éclats plats épars (8 à 18 cm, couchés)
+    tirer(mobile ? 40 : 110, 14000, () => { const s = 0.32 + rnd() * 0.3; return bloc(long(), (rnd() < 0.5 ? -1 : 1) * (1.3 + rnd() * (W - 1.45)), s, { plat: 0.35 + rnd() * 0.25 }); });
+    // 4) cailloux détachés avec les blocs, puis semés sur toute la place (plus serrés vers les parois)
+    for (const p of places.slice()) {
+      if (p.s < 0.7) continue;
+      for (let i = 0, nb = 1 + Math.floor(rnd() * 4); i < nb; i++) { const a = rnd() * 6.283, d = p.r + 0.08 + rnd() * 0.4; tirer(1, 1, () => caillou(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0.7 + rnd() * 0.9)); }
+    }
+    tirer(mobile ? 170 : 600, 60000, () => {
+      const x = long(), z = (rnd() * 2 - 1) * (W - 0.05), bord = Math.abs(z) / W;
+      if (rnd() > 0.22 + 0.78 * bord * bord) return null;
+      return caillou(x, z, Math.abs(z) < 1.25 ? 0.6 + rnd() * 0.7 : 0.9 + rnd() * rnd() * 2.2);
+    });
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), po = new THREE.Vector3(), c = new THREE.Color();
+    for (const type of ['eclat', 'gravier']) formes[type].forEach((m, kf) => {
+      const miens = places.filter(p => p.type === type && p.kf === kf);
+      if (!miens.length) return;
+      const im = new THREE.InstancedMesh(m.geometry, m.material, miens.length);
+      miens.forEach((p, i) => {
+        e.set((rnd() - 0.5) * 0.25, rnd() * 6.283, (rnd() - 0.5) * 0.25); q.setFromEuler(e);
+        sc.set(p.s, p.s * p.plat, p.s);
+        po.set(p.x, hauteurSol(p.x, p.z) + solBase(p.x, p.z) - (type === 'eclat' ? 0.012 + rnd() * 0.02 : 0.003 + rnd() * 0.005) * p.s, p.z);
+        im.setMatrixAt(i, m4.compose(po, q, sc)); im.setColorAt(i, c.setRGB(p.c[0], p.c[1], p.c[2]));
+      });
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+      im.castShadow = type === 'eclat' && !mobile; im.receiveShadow = true; im.frustumCulled = false; im.name = 'Roches_' + m.name;
+      groupe.add(im);
+    });
+    this.roches3D = places.length;
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
   }
 
   // ---------- eau de forage (v37) ----------
