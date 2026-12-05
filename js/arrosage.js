@@ -17,6 +17,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { SimLavage } from './lavage.js';
 import { CoucheLavage, GerbeCuttings, MICRO } from './rendu-lavage.js';
 import { JetLance } from './rendu-jet.js';
+import { Cailloux } from './cailloux.js';
 import { RELIEF, hauteurSol, materiauReliefFin } from './sol.js';
 import { Salete } from './salete.js';
 import { SALETE_UNIFORMS } from './p3d/viewer/usure-shader.js';
@@ -264,6 +265,10 @@ export class Arrosage {
       debitGouttes: mobile ? 260 : 760, eclabousse: mobile ? 560 : 1300 });   // (v51) plus de gouttes
     this.groupe.add(this.jet.groupe);
     this.gerbe = new GerbeCuttings(THREE, { grains: mobile ? 300 : 700 }); this.groupe.add(this.gerbe.points);
+    // (v53) éclats de roc rejetés par le forage, que le jet et le courant poussent ; ceux des tiges déjà forées sont au sol
+    this.cailloux = new Cailloux(THREE, sim, { n: mobile ? 300 : 800, sol: (x, z) => this.hauteur(x, z), rayonJet: R_JET });
+    this.groupe.add(this.cailloux.mesh);
+    this.cailloux.ejecte(TROU.x, TROU.z, 2.0, TROU.r, 0, true);
     S.add(this.groupe);
     RELIEF.uLavEtat.value = this.couche.tEtat; RELIEF.uLavZone.value.set(sim.x0, sim.z0, 1 / (nx * pas), 1 / (nz * pas)); RELIEF.uLavTexel.value.set(1 / nx, 1 / nz);
     this._poseBoyau();
@@ -645,6 +650,7 @@ export class Arrosage {
       else UJ.w = Math.max(0, UJ.w - dt * 5); }
     // simulation à pas fixe (au plus 3 pas par image). Quand plus rien ne coule (nappe au repos), le calcul s'arrête :
     // le sol boit seulement les flaques et sèche, deux fois par seconde, jusqu'au prochain jet ou apport.
+    this.cailloux.pas(Math.min(dt, 1 / 30), sim.jet);   // (v53) éclats poussés par le jet et le courant
     if (sim.jet.actif || this._apport) { this.calme = 0; this._apport = false; }
     const mouille = sim.boite[2] >= sim.boite[0];
     if (!sim.jet.actif && (this.calme > 90 || !mouille)) {
@@ -714,6 +720,7 @@ export class Arrosage {
         if (!sim.seme(x + r * Math.cos(a), z + r * Math.sin(a), part, 0.04 + 0.07 * this._alea(), 0, hum * (0.35 + 0.5 * this._alea()))) couronne += part;
       }
       sim.ajouteCuttings(x, z, couronne, TROU.r + 0.03, 0.5, IRREG, hum);
+      this.cailloux.ejecte(x, z, metres, TROU.r, 0);
       // le gravier soufflé s'entasse au pied des obstacles : talus refait autour du trou, 6 fois par seconde
       if ((this._nf = (this._nf || 0) + 1) % 10 === 0) { const i0 = Math.max(1, sim.i(x - 2.6)), i1 = Math.min(sim.nx - 2, sim.i(x + 2.6)); sim._eboule({ i0, j0: 1, i1, j1: sim.nz - 2 }, 1, false); }
       this.litresFores = (this.litresFores || 0) + tout * 1000;

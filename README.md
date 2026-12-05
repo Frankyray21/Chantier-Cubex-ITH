@@ -18,6 +18,12 @@ scans 3D Poly Haven CC0 allégés dans Blender, les mêmes que le simulateur DU 
 Les gros blocs noirs à facettes de la v42 sont retirés ; les petits éclats générés ne dépassent plus 3 cm et prennent
 eux aussi des teintes variées. Environ 940 roches sur ordinateur, 300 sur téléphone, en `InstancedMesh` (14 appels de dessin).
 
+## Le jet déplace les éclats de roc (v53)
+
+`js/cailloux.js` (même fichier que le simulateur DU, pieces-3d v721) : éclats de 10 à 45 mm rejetés au collet par le
+forage (rien n'apparaît : ils sortent du trou), poussés par le jet et le courant de la nappe ; les petits filent, les
+gros bougent à peine ; ils roulent, glissent, butent sur la foreuse et restent où ils s'arrêtent.
+
 ## Eau encore plus réaliste (v51)
 
 Jet plus épais, clair près de la buse puis blanc et aéré ; couronne d'éclaboussure à l'impact (nappe mince qui jaillit
