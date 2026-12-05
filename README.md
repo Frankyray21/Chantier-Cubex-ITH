@@ -3,6 +3,12 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Zone du RodBot seulement à l'installation (v49)
+
+La zone de travail du RodBot tracée au sol (disques rouge et orange, limite rayée, axe de pivot jaune et noir) ne
+s'affiche plus que pendant « Aménager la place de travail », pour installer la machine. En visite libre, en pilotage
+et à l'arrosage, elle est cachée ; le RodBot reste en place.
+
 ## Saleté lavable de la foreuse (v47)
 
 Le jet du boyau d'arrosage lave maintenant la foreuse elle-même, et le forage la salit de nouveau.

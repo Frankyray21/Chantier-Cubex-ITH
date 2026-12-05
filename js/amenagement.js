@@ -240,8 +240,14 @@ export class Amenagement {
     this.majCatalogue();
   }
 
-  ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); }
-  ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; }
+  ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); this.majZones(); }
+  ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; this.majZones(); }
+
+  // (v49) la zone de travail du RodBot au sol ne sert qu'à l'installer : visible seulement pendant l'aménagement
+  // de la place de travail, cachée le reste du temps (visite libre, pilotage, arrosage). Le RodBot, lui, reste en place.
+  majZones() {
+    this.ch.scene.traverse(o => { if (o.name === 'RodBot_Axe_Fonctionnement') o.visible = this.actif; });
+  }
 
   majCatalogue() {
     const z = this.zoneCat; z.replaceChildren();
@@ -432,6 +438,7 @@ export class Amenagement {
       const m = await this.modeles.get(t.fichier);
       if (!m) { this.toast(`${t.nom} : chargement impossible.`); return null; }
       objet = m.clone();
+      objet.traverse(o => { if (o.name === 'RodBot_Axe_Fonctionnement') o.visible = this.actif; });
     } else if (t.copie) {
       // copie d'un équipement d'origine (géométries et matériaux partagés), remise à l'identité
       const src = this.liste.find(x => x.type === type && !x.ajoute);
