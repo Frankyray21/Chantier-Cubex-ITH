@@ -39,3 +39,12 @@ François : « il ne doit jamais y avoir de tige accotée au mur, et retire cell
   à la paroi, roulis -8°) ne sont plus posées ; retirées aussi du catalogue d'aménagement.
 - Le marteau 4 po couché au sol (`modeles/SM_Marteau_4po.glb`, X 1250, Y 205) n'est plus posé ; retiré du catalogue.
 - Les GLB restent dans `modeles/`. Les seules tiges de la scène sont dans le rack autoportant (js/rack.js) et dans le mât.
+
+## Support de panneaux de grillage entreposés au front (retiré en version 48, 2026-12-05)
+
+François : « pas besoin entreposé grillage ».
+
+- Berceau rouge avec 7 panneaux de grillage debout (`supportGrillage()` dans `js/rangee_ith.js`, panneau
+  `modeles/panneau_grillage.glb`), posé au front derrière le panier de la Cubex (X 55, Y 180, lacet 90°).
+- Il n'est plus posé : `SUPPORT_GRILLAGE = false` dans `poseRangee()` (`js/scene.js`). Le code et le GLB restent.
+- Pour le remettre : `SUPPORT_GRILLAGE = true`.

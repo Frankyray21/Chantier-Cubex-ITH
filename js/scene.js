@@ -386,7 +386,7 @@ export class Chantier {
   }
 
   // Place de travail type « Typical Cubex Work Place 2 » (dessin M.R.I.) : le long de la paroi +Y, après le R-55 rapproché du mât :
-  // conteneur rouge, palette de barils, coffre à outils ITH ; au front, derrière le panier de la Cubex : support grillagé.
+  // conteneur rouge, palette de barils, coffre à outils ITH (le support grillagé du front est en archive depuis la v48).
   async poseRangee() {
     const S = this.scene;
     const pose = (o, X, Y, lacet) => { o.position.copy(U(X, Y, 0)); o.rotation.y = -lacet * RAD; o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); S.add(o); this.solide(o, 0.04); return o; };
@@ -397,12 +397,17 @@ export class Chantier {
     const cof = (await this.charge('coffre_ith.glb')).scene; cof.name = 'Coffre_ITH';
     this.coffreITH = pose(cof, 2061, 210, 180);
     this.acteur('coffre_ith', this.coffreITH, 'Coffre à outils', { cible: false });
-    // panneau de grillage : pied au sol, centré
-    const pan = (await this.charge('panneau_grillage.glb')).scene;
-    const b = new THREE.Box3().setFromObject(pan), c = b.getCenter(new THREE.Vector3());
-    const panneau = new THREE.Group(); pan.position.set(-c.x, -b.min.y, -c.z); panneau.add(pan);
-    this.supportGrillage = pose(supportGrillage(panneau, 7), 55, 180, 90);
-    this.acteur('support_grillage', this.supportGrillage, 'Support de panneaux de grillage', { cible: false });
+    // (v48) support de panneaux de grillage entreposés au front : retiré de la scène (François : « pas besoin entreposé
+    // grillage »), gardé en archive (archive/LISEZMOI.md). Pour le remettre : SUPPORT_GRILLAGE = true.
+    const SUPPORT_GRILLAGE = false;
+    if (SUPPORT_GRILLAGE) {
+      // panneau de grillage : pied au sol, centré
+      const pan = (await this.charge('panneau_grillage.glb')).scene;
+      const b = new THREE.Box3().setFromObject(pan), c = b.getCenter(new THREE.Vector3());
+      const panneau = new THREE.Group(); pan.position.set(-c.x, -b.min.y, -c.z); panneau.add(pan);
+      this.supportGrillage = pose(supportGrillage(panneau, 7), 55, 180, 90);
+      this.acteur('support_grillage', this.supportGrillage, 'Support de panneaux de grillage', { cible: false });
+    }
   }
 
   // sort un nœud de son lot en gardant sa place monde, dans un pivot posé au bas-centre de sa boîte
