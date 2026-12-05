@@ -3,6 +3,13 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Eau encore plus réaliste (v51)
+
+Jet plus épais, clair près de la buse puis blanc et aéré ; couronne d'éclaboussure à l'impact (nappe mince qui jaillit
+en éventail au sol, en corolle sur une pièce, et se déchire en doigts) ; gouttes plus nombreuses et plus brillantes ;
+eau de lavage moins laiteuse ; sol arrosé plus foncé et luisant. Même `js/rendu-jet.js` que le simulateur DU
+(pieces-3d v718).
+
 ## Eau plus réaliste : jet, ruissellement, lavage (v50)
 
 Demande : voir l'eau ruisseler et mieux voir le nettoyage. Le calcul des v46 et v47 ne change presque pas ; c'est ce

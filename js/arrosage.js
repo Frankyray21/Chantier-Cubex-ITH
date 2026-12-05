@@ -260,8 +260,8 @@ export class Arrosage {
       micro: this._cuitReliefFin(), microZone: true, simple: mobile });
     this.groupe = new THREE.Group(); this.groupe.name = 'Arrosage'; this.groupe.userData.sansRelief = true;   // rien d'ici n'aplanit le sol
     this.groupe.add(this.couche.groupe);
-    this.jet = new JetLance(THREE, { ondes: this.couche.uniforms.tOndes.value, sol: (x, z) => this.hauteur(x, z), gouttes: mobile ? 600 : 1500, brume: mobile ? 30 : 70, grains: mobile ? 200 : 500,
-      debitGouttes: mobile ? 220 : 420, eclabousse: mobile ? 500 : 950 });
+    this.jet = new JetLance(THREE, { ondes: this.couche.uniforms.tOndes.value, sol: (x, z) => this.hauteur(x, z), gouttes: mobile ? 700 : 2600, brume: mobile ? 30 : 80, grains: mobile ? 200 : 500,
+      debitGouttes: mobile ? 260 : 760, eclabousse: mobile ? 560 : 1300 });   // (v51) plus de gouttes
     this.groupe.add(this.jet.groupe);
     this.gerbe = new GerbeCuttings(THREE, { grains: mobile ? 300 : 700 }); this.groupe.add(this.gerbe.points);
     S.add(this.groupe);

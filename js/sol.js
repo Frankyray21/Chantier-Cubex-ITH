@@ -211,7 +211,9 @@ ${RELIEF_PEINT}
   // (v50) l'arrosage mouille le sol sans y peindre de flaque : l'eau qui reste est celle du calcul (arrosage.js)
   w = max(w, arrose);
   col *= mix(1.0, 0.6, w);
+  col *= mix(1.0, 0.7, arrose);                                     // (v51) poussière de roc détrempée : nettement plus foncée
   rug = mix(0.95, 0.45, w);
+  rug = mix(rug, 0.3, arrose*0.6);
   rug = mix(rug, mix(0.75, 0.35, w), ga*presA);
   rug = mix(rug, mix(0.3, 0.2, ga*presA), pellicule*0.85);
   rug = clamp(rug * mix(1.0, mix(0.85, 1.15, n3(vec3(p*120.0, 0.0))), 1.0 - smoothstep(0.002, 0.006, pxm)), 0.0, 1.0);   // grain fin : de près seulement

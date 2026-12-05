@@ -142,10 +142,10 @@ export class CoucheLavage {
       tMicro: { value: micro }, uMicro: { value: new THREE.Vector2(o.microZone ? 1 : 0, 1 / (micro.userData?.cote || 1.6)) },
       uJet: { value: new THREE.Vector4(0, 0, 0, 0) },                 // x, z de l'impact du jet, force (0 : fermé)
       uEauClair: { value: new THREE.Color(0.040, 0.040, 0.037).multiplyScalar(o.tonEau?.[0] ?? 1) },
-      uEauTrouble: { value: new THREE.Color(0.215, 0.208, 0.188).multiplyScalar(o.tonEau?.[1] ?? 1) },
+      uEauTrouble: { value: new THREE.Color(0.125, 0.121, 0.11).multiplyScalar(o.tonEau?.[1] ?? 1) },
       // x, y : absorption (1/m) de l'eau claire, et par unité de charge en gravier ; z : charge de fines que l'eau
       // prend toujours sur un sol de mine (elle n'est jamais limpide)
-      uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.2) },
+      uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.14) },
     };
     const sub = o.subdivisions || Math.min(nx, 220), L = nx * pas, P = nz * pas;
     const grille = () => { const g = o.centres ? new THREE.PlaneGeometry(L - pas, P - pas, nx - 1, nz - 1) : new THREE.PlaneGeometry(L, P, sub, Math.round(sub * P / L)); g.rotateX(-Math.PI / 2); g.translate(sim.x0 + L / 2, 0, sim.z0 + P / 2); return g; };

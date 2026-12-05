@@ -1,4 +1,4 @@
-// rendu-jet.js — (v50) jet de la lance d'arrosage.
+// rendu-jet.js — (v51) jet de la lance d'arrosage.
 // Le filet d'eau garde la mémoire du geste : chaque tranche d'eau quitte la buse avec la visée du moment et suit sa
 // propre trajectoire. Le jet se courbe donc quand on balaie, son front avance quand on ouvre la vanne et sa queue finit
 // de tomber quand on la ferme : l'eau arrive au sol un temps de vol après avoir quitté la buse (maj() renvoie où).
@@ -30,7 +30,7 @@ export class JetLance {
     this._tr = { on: false, objet: false, portee: true, bx: 0, by: 0, bz: 0, vx: 0, vy: 0, vz: 0, D: 0 };
     this._alea = 0x1f2e3d4c; this.accG = 0; this.accE = 0; this.accB = 0; this.accS = 0;
     this.groupe = new THREE.Group(); this.groupe.name = 'Jet';
-    this._filetInit(o.ondes); this._particulesInit();
+    this._filetInit(o.ondes); this._particulesInit(); this._couronneInit(o.ondes);
   }
 
   rnd() { let t = (this._alea = (this._alea + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -56,7 +56,7 @@ export class JetLance {
         .replace('#include <common>', '#include <common>\nvarying vec3 vJet; varying float vTour; uniform sampler2D tOndes;\nfloat ljBlanc = 0.0; vec4 ljB2;')
         .replace('#include <map_fragment>', `#include <map_fragment>
   // vJet : distance à la buse (m), instant du départ (s), tranche encore en l'air. Le motif voyage avec l'eau.
-  float ljMousse = smoothstep(0.03, 0.5, vJet.x);                             // verre au sortir de la buse, blanc dès 40 cm
+  float ljMousse = smoothstep(0.03, 0.35, vJet.x);                            // verre au sortir de la buse, blanc dès 30 cm
   vec2 ljQ = vec2(vJet.y * 62.0, vTour);
   vec4 ljB1 = texture2D(tOndes, ljQ); ljB2 = texture2D(tOndes, ljQ * vec2(2.0, 2.0) + 0.37);
   float ljFace = abs(dot(normalize(vNormal), normalize(vViewPosition)));      // 1 au milieu du filet, 0 au bord
@@ -65,8 +65,10 @@ export class JetLance {
   float ljCorps = smoothstep(ljRonge, ljRonge + 0.28, ljFace + (ljB2.a - 0.5) * 0.55 * ljMousse);
   ljBlanc = ljMousse * (0.6 + 0.4 * ljB2.a);
   // l'eau blanche renvoie la lumière dans tous les sens (bulles, gouttes) : plus claire qu'une surface mate
-  diffuseColor.rgb = mix(vec3(0.05, 0.055, 0.06), vec3(1.35, 1.38, 1.4), ljBlanc);
-  diffuseColor.a = vJet.z * ljCorps * mix(0.22 + 0.6 * pow(1.0 - ljFace, 2.0), 0.6 + 0.4 * ljB1.b, ljMousse);`)
+  // l'eau claire renvoie ce qu'il y a derrière (réfraction) : claire sur un sol clair, jamais une tige grise ; un trait
+  // lumineux court au milieu du filet (lentille cylindrique)
+  diffuseColor.rgb = mix(vec3(0.55, 0.57, 0.6) + 0.9 * pow(ljFace, 8.0), vec3(1.9, 1.93, 1.95), ljBlanc);
+  diffuseColor.a = vJet.z * ljCorps * mix(0.3 + 0.6 * pow(1.0 - ljFace, 2.0), 0.7 + 0.3 * ljB1.b, ljMousse);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.06, 0.5, ljBlanc);')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + vec3(ljB2.rg - 0.5, 0.0) * (0.3 + 1.1 * ljBlanc));')
         // les reflets ne sont pas atténués par la transparence (le verre brille même là où on voit au travers)
@@ -120,7 +122,7 @@ export class JetLance {
       // le filet ondule un peu en s'éloignant (le motif part avec l'eau) et s'épaissit
       const amp = 0.0016 * dist * Math.min(dist, 2.5), o1 = (Math.sin(te * 31) + 0.6 * Math.sin(te * 53 + 1.3)) * amp, o2 = (Math.sin(te * 37 + 2.1) + 0.6 * Math.sin(te * 61 + 0.4)) * amp;
       x += ux * o1 + wx * o2; y += uy * o1 + wy * o2; z += uz * o1 + wz * o2;
-      const loin = Math.min(1, dist / 0.5), r = (0.0058 * (1 + 0.6 * loin * loin * (3 - 2 * loin)) + 0.0045 * dist) * (1 + 0.14 * Math.sin(te * 87) * Math.min(1, dist));
+      const loin = Math.min(1, dist / 0.5), r = (0.0068 * (1 + 0.6 * loin * loin * (3 - 2 * loin)) + 0.012 * dist) * (1 + 0.14 * Math.sin(te * 87) * Math.min(1, dist));
       if (on) this.longueur = dist;
       for (let k = 0; k <= COT; k++) { const an = k / COT * 6.283185307, c = Math.cos(an), sn = Math.sin(an), q = (s * (COT + 1) + k) * 3, nx = ux * c + wx * sn, ny = uy * c + wy * sn, nz = uz * c + wz * sn;
         N[q] = nx; N[q + 1] = ny; N[q + 2] = nz; P[q] = x + nx * r; P[q + 1] = y + ny * r; P[q + 2] = z + nz * r;
@@ -184,7 +186,7 @@ varying vec2 vCoin; varying vec3 vLum; varying vec3 vPar; varying float vAllonge
 void main() {
   // forme : gélule (bouts ronds), en demi-largeurs
   float dx = max(0.0, abs(vCoin.x) * vAllonge - (vAllonge - 1.0)), d = length(vec2(dx, vCoin.y)), a; vec3 col;
-  if (vPar.y < 0.5) { a = smoothstep(1.0, 0.3, d) * vPar.x; col = vLum * 0.3; }                                     // goutte : éclat blanc
+  if (vPar.y < 0.5) { a = smoothstep(1.0, 0.3, d) * vPar.x; col = vLum * (0.42 + 0.3 * smoothstep(0.6, 0.0, d)); }   // reflet au cœur                                     // goutte : éclat blanc
   else if (vPar.y < 1.5) { a = exp(-d * d * 3.4) * (1.0 - smoothstep(0.75, 1.0, d)) * vPar.x; col = vLum * 0.06; }    // brume : voile doux
   else { a = smoothstep(1.0, 0.72, d) * vPar.x; col = vLum * RECIPROCAL_PI * mix(0.16, 0.42, vPar.z); }               // grain : gravier mouillé
   if (a < 0.003) discard;
@@ -206,6 +208,100 @@ void main() {
     const P = this.pP, V = this.pV, q = i * 3;
     P[q] = x; P[q + 1] = y; P[q + 2] = z; V[q] = vx; V[q + 1] = vy; V[q + 2] = vz;
     this.pVie[i] = this.pVie0[i] = vie; this.pTaille[i] = taille; this.pAlpha[i] = alpha; this.pEtat[i] = 0; this.pGraine[i] = this.rnd();
+  }
+
+  // ---------- couronne d'éclaboussure ----------
+  // À l'arrivée du jet, l'eau ne se contente pas de gouttes : elle s'étale en une nappe mince qui jaillit du point
+  // d'impact, plus loin vers l'avant (sens du jet) au sol, en corolle renvoyée vers l'arrière sur une pièce. La nappe
+  // se déchire en doigts à son bord, d'où partent les gouttes (particules plus haut). Grille polaire (rayon × angle)
+  // déformée dans le vertex shader : rien n'est refait sur le processeur, seuls les uniforms changent.
+  _couronneInit(ondes) {
+    const THREE = this.THREE, NR = 14, NA = 48, pos = [], idx = [];
+    for (let a = 0; a <= NA; a++) for (let r = 0; r <= NR; r++) pos.push(r / NR, a / NA, 0);
+    for (let a = 0; a < NA; a++) for (let r = 0; r < NR; r++) { const i = a * (NR + 1) + r, j = i + NR + 1; idx.push(i, j, i + 1, i + 1, j, j + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    this.uCour = { uC: { value: new THREE.Vector3() }, uAx: { value: new THREE.Vector3(0, 1, 0) }, uDir: { value: new THREE.Vector3(1, 0, 0) },
+      uP: { value: new THREE.Vector4(0.3, 0.12, 0, 0) }, uT: { value: 0 }, tOndes: { value: ondes || null } };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {}]), lights: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`
+#include <common>
+#include <lights_pars_begin>
+uniform vec3 uC, uAx, uDir; uniform vec4 uP; uniform float uT;   // uP : rayon (m), hauteur (m), force 0…1, part vers l'avant
+varying vec2 vRA; varying vec3 vLum; varying float vVue;
+void main() {
+  float s = position.x, an = position.y * 6.2831853;
+  vec3 w = normalize(cross(uAx, uDir)), u = cross(w, uAx);
+  float c = cos(an);
+  // portée de la nappe selon la direction : longue vers l'avant, courte vers l'arrière ; elle bat un peu
+  float R = uP.x * (1.0 - uP.w + uP.w * (0.55 + 0.45 * c) * (0.55 + 0.45 * c) * 1.9) * (0.85 + 0.15 * sin(an * 5.0 + uT * 9.0));
+  float r = R * s;
+  float h = uP.y * (0.35 + 0.65 * (1.0 - uP.w * 0.6 * (1.0 + c) * 0.5)) * 4.0 * s * (1.0 - 0.72 * s);   // parabole : monte puis retombe
+  vec3 p = uC + (u * c + w * sin(an)) * r + uAx * h;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  vRA = vec2(s, position.y);
+  vec3 n = normalize(uAx - (u * c + w * sin(an)) * 0.6);
+  vVue = abs(dot(normalize(mat3(viewMatrix) * n), normalize(-mv.xyz)));
+  vec3 lum = ambientLightColor; IncidentLight dl;
+  #if NUM_POINT_LIGHTS > 0
+  for (int i = 0; i < NUM_POINT_LIGHTS; i++) { getPointLightInfo(pointLights[i], mv.xyz, dl); lum += dl.color; }
+  #endif
+  #if NUM_SPOT_LIGHTS > 0
+  for (int i = 0; i < NUM_SPOT_LIGHTS; i++) { getSpotLightInfo(spotLights[i], mv.xyz, dl); lum += dl.color; }
+  #endif
+  #if NUM_HEMI_LIGHTS > 0
+  for (int i = 0; i < NUM_HEMI_LIGHTS; i++) lum += 0.5 * (hemisphereLights[i].skyColor + hemisphereLights[i].groundColor);
+  #endif
+  vLum = lum;
+}`,
+      fragmentShader: /* glsl */`
+#include <common>
+uniform sampler2D tOndes; uniform vec4 uP; uniform float uT;
+varying vec2 vRA; varying vec3 vLum; varying float vVue;
+void main() {
+  float s = vRA.x;
+  // le motif part du centre avec l'eau : stries rayonnantes, déchirures en doigts au bord
+  vec4 b1 = texture2D(tOndes, vec2(vRA.y * 3.0, s * 0.35 - uT * 1.7));
+  vec4 b2 = texture2D(tOndes, vec2(vRA.y * 7.0 + 0.31, s * 0.6 - uT * 2.6));
+  float stries = 0.55 + 0.9 * (b2.a - 0.5) + 0.5 * (b1.a - 0.5);
+  float bord = smoothstep(1.0, 0.45 + 0.4 * b1.b, s + 0.25 * (b2.b - 0.5));      // le bord se déchire
+  float coeur = smoothstep(0.0, 0.12, s);
+  float a = uP.z * coeur * bord * clamp(stries, 0.0, 1.0) * mix(0.85, 0.45, s);
+  a *= mix(0.55, 1.0, 1.0 - vVue);                                                 // vue par la tranche : plus dense
+  if (a < 0.004) discard;
+  // eau aérée : blanche et lumineuse, avec des reflets là où la nappe se présente de biais
+  vec3 col = vLum * (0.55 + 0.35 * pow(1.0 - vVue, 3.0) + 0.25 * b2.b);
+  gl_FragColor = vec4(col, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    });
+    Object.assign(mat.uniforms, this.uCour);
+    this.couronne = new THREE.Mesh(g, mat); this.couronne.name = 'Jet_Couronne'; this.couronne.frustumCulled = false; this.couronne.renderOrder = 5; this.couronne.visible = false;
+    this.forceC = 0;
+    this.groupe.add(this.couronne);
+  }
+
+  _couronne(dt, C) {
+    const U = this.uCour; U.uT.value = this.temps % 64;
+    // la nappe s'établit en un dixième de seconde et retombe en deux dixièmes quand l'eau cesse d'arriver
+    this.forceC += ((C.actif ? 1 : 0) - this.forceC) * (1 - Math.exp(-dt / (C.actif ? 0.06 : 0.12)));
+    if (this.forceC < 0.01) { this.couronne.visible = false; return; }
+    this.couronne.visible = true;
+    if (C.actif) {
+      const v = Math.hypot(C.vx, C.vy, C.vz) || 1;
+      U.uC.value.set(C.x, C.y + 0.004, C.z);
+      if (C.objet) {   // sur une pièce : corolle autour de l'axe du jet, ouverte vers l'arrière
+        U.uAx.value.set(-C.vx / v, -C.vy / v, -C.vz / v);
+        const ax = U.uAx.value; U.uDir.value.set(Math.abs(ax.y) < 0.9 ? 0 : 1, Math.abs(ax.y) < 0.9 ? 1 : 0, 0);
+        U.uP.value.set(0.14, 0.06, 0, 0.15);
+      } else {         // au sol : éventail vers l'avant, d'autant plus long que le jet est rasant
+        U.uAx.value.set(0, 1, 0); U.uDir.value.set(C.dx, 0, C.dz);
+        U.uP.value.set(0.22 + 0.4 * C.pousse, 0.07 + 0.1 * (1 - C.pousse), 0, 0.35 + 0.6 * C.pousse);
+      }
+    }
+    U.uP.value.z = this.forceC * 0.9;
   }
 
   _particules(dt) {
@@ -278,7 +374,7 @@ void main() {
         // deux directions perpendiculaires au filet
         let ax = -tz, ay = 0, az = tx; const la = Math.hypot(ax, az) || 1; ax /= la; az /= la; const bx = ty * az - tz * ay, by = tz * ax - tx * az, bz = tx * ay - ty * ax;
         const rx = ax * c1 + bx * s1, ry = ay * c1 + by * s1, rz = az * c1 + bz * s1, r0 = 0.006 + 0.004 * dist;
-        this._nait(GOUTTE, tr.bx + tr.vx * age + rx * r0, tr.by + tr.vy * age + 0.5 * G * age * age + ry * r0, tr.bz + tr.vz * age + rz * r0, vx * k + rx * e, vy * k + ry * e, vz * k + rz * e, 0.1 + 0.22 * this.rnd(), 0.0016 + 0.0026 * this.rnd(), 0.75);
+        this._nait(GOUTTE, tr.bx + tr.vx * age + rx * r0, tr.by + tr.vy * age + 0.5 * G * age * age + ry * r0, tr.bz + tr.vz * age + rz * r0, vx * k + rx * e, vy * k + ry * e, vz * k + rz * e, 0.1 + 0.22 * this.rnd(), 0.002 + 0.0036 * this.rnd(), 0.8);
       }
     } else this.accG = 0;
     // 4) à l'arrivée : éclaboussures (basses et vers l'avant au sol, renvoyées par un objet) et brume
@@ -296,7 +392,7 @@ void main() {
           vx = (-ix * k + s2 * Math.cos(a1) * 0.8) * u; vy = (-iy * k + c2 * 0.8 + 0.25) * u; vz = (-iz * k + s2 * Math.sin(a1) * 0.8) * u;
         }
         const j = 0.035;
-        this._nait(GOUTTE, C.x + (this.rnd() - 0.5) * j - ix * 0.02, C.y + 0.012 + this.rnd() * 0.02 - (C.objet ? iy * 0.02 : 0), C.z + (this.rnd() - 0.5) * j - iz * 0.02, vx, vy, vz, 0.25 + 0.6 * this.rnd(), 0.0018 + 0.0036 * Math.pow(this.rnd(), 1.5), 0.8);
+        this._nait(GOUTTE, C.x + (this.rnd() - 0.5) * j - ix * 0.02, C.y + 0.012 + this.rnd() * 0.02 - (C.objet ? iy * 0.02 : 0), C.z + (this.rnd() - 0.5) * j - iz * 0.02, vx, vy, vz, 0.25 + 0.6 * this.rnd(), 0.0022 + 0.0048 * Math.pow(this.rnd(), 1.5), 0.85);
       }
       while (this.accB >= 1) { this.accB -= 1;
         const a1 = this.rnd() * 6.283, u = 0.25 + 0.6 * this.rnd();
@@ -304,6 +400,7 @@ void main() {
           (C.objet ? -ix : C.dx) * u * 0.9 + Math.cos(a1) * 0.35, 0.35 + 0.7 * this.rnd(), (C.objet ? -iz : C.dz) * u * 0.9 + Math.sin(a1) * 0.35, 1.0 + 1.3 * this.rnd(), 0.1 + 0.08 * this.rnd(), 0.06 + 0.05 * this.rnd());
       }
     } else { this.accE = 0; this.accB = 0; }
+    this._couronne(dt, C);
     this._particules(dt);
     return C;
   }
@@ -328,6 +425,13 @@ void main() {
     this._nait(GOUTTE, x, y, z, (this.rnd() - 0.5) * 0.08, -0.05 - 0.15 * this.rnd(), (this.rnd() - 0.5) * 0.08, vie, 0.0028 + 0.0026 * this.rnd(), 0.85);
   }
 
+  /** Remise à zéro (départ d'un scénario du simulateur DU) : plus d'eau en l'air ni de particules. */
+  raz() {
+    this.hi = -1; this.hn = 0; this.chute.actif = false; this.accG = this.accE = this.accB = this.accS = 0;
+    this.pVie.fill(0); this.vivantes = 0; this.forceC = 0; this.couronne.visible = false; this.points.visible = false; this.filet.visible = false; this.longueur = 0;
+    const ia = this.iPar.array; for (let a = 0; a < ia.length; a += 4) ia[a] = 0; this.iPar.needsUpdate = true;
+  }
+
   /** vrai tant qu'il reste de l'eau en l'air ou des particules en vol */
-  get actif() { return this.filet.visible || this.vivantes > 0; }
+  get actif() { return this.filet.visible || this.vivantes > 0 || this.couronne.visible; }
 }
