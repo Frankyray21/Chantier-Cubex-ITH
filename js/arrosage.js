@@ -241,13 +241,15 @@ export class Arrosage {
     const { ch, renderer, mobile } = this, S = ch.scene, t0 = performance.now();
     const tl = new THREE.TextureLoader(), ani = Math.min(mobile ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
     const tex = async (f, srgb) => { const t = await tl.loadAsync('textures/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = ani; return t; };
-    const [cuttings, cuttingsN, cuttingsR] = await Promise.all([tex('cuttings_c.jpg', true), tex('cuttings_n.jpg'), tex('cuttings_r.jpg')]);
+    const [cuttings, cuttingsN, cuttingsR, rocLave, rocLaveH] = await Promise.all([tex('cuttings_c.jpg', true), tex('cuttings_n.jpg'), tex('cuttings_r.jpg'), tex('roc_lave_c.jpg', true), tex('roc_lave_h.jpg')]);
+    RELIEF.uRocLave.value = rocLave; RELIEF.uRocLaveH.value = rocLaveH;   // (v55) roc de fond mis à nu par le lavage (Poly Haven, CC0)
     // grille : cases de 2,5 cm (4 cm sur téléphone) ; l'eau quitte la zone par ses bouts en x, les parois ferment en z
     const pas = mobile ? 0.04 : 0.025, nx = Math.round((ZONE.x1 - ZONE.x0) / pas), nz = Math.round((ZONE.z1 - ZONE.z0) / pas);
     const sim = this.sim = new SimLavage({ nx, nz, pas, x0: ZONE.x0, z0: ZONE.z0, puitsX: true });
     S.updateMatrixWorld(true);
     this._rasteriseSol();
     this.empreintes = new Map(); this.fixes = new Uint8Array(nx * nz);
+    const micro = this._cuitReliefFin();   // avant le sol dur : son relief moyen s'y ajoute
     this._majSol(); this._majObstacles();
     // le bourrelet du collet devient la couche de cuttings de départ
     const Bo = ch.bourrelet, ep = new Float32Array(nx * nz);
@@ -258,7 +260,7 @@ export class Arrosage {
     this.volumeDepart = sim.chargeCuttings(ep) * 1000;
     // affichage : couche par-dessus le sol du jeu, eau, jet
     this.couche = new CoucheLavage(THREE, sim, renderer, { textures: { cuttings, cuttingsN, cuttingsR }, recouvre: true, centres: true, tonCuttings: 0.95, decal: 0.0015, couvert: this.couvert,
-      micro: this._cuitReliefFin(), microZone: true, simple: mobile });
+      micro, microZone: true, simple: mobile });
     this.groupe = new THREE.Group(); this.groupe.name = 'Arrosage'; this.groupe.userData.sansRelief = true;   // rien d'ici n'aplanit le sol
     this.groupe.add(this.couche.groupe);
     this.jet = new JetLance(THREE, { ondes: this.couche.uniforms.tOndes.value, sol: (x, z) => this.hauteur(x, z), gouttes: mobile ? 700 : 2600, brume: mobile ? 30 : 80, grains: mobile ? 200 : 500,
@@ -321,7 +323,18 @@ export class Arrosage {
     r.toneMapping = THREE.NoToneMapping; r.autoClear = true; r.setRenderTarget(cible); r.setClearColor(new THREE.Color(-MICRO.h0 / MICRO.etendue, 0.5, 0.5), 1); r.clear(); r.render(sc, cam);
     r.setRenderTarget(rt); r.setClearColor(coul, alpha); r.autoClear = auto; r.toneMapping = tm;
     for (const m of [...sc.children]) sc.remove(m); mat.dispose();
-    this.cibleFin = cible; this.finMs = Math.round(performance.now() - t0); this.finTaille = [W, H];
+    this.cibleFin = cible; this.finTaille = [W, H];
+    // (v55) le relief fin compte aussi pour l'écoulement : moyenne par case de la simulation, ajoutée au sol dur. L'eau
+    // file alors dans les fissures et les creux du roc que l'on voit, au lieu de couler sur un sol lissé.
+    const px = new Uint8Array(W * H * 4), sim = this.sim, nx = sim.nx, n = nx * sim.nz, som = new Float32Array(n), nb = new Uint16Array(n);
+    r.readRenderTargetPixels(cible, 0, 0, W, H, px);
+    for (let row = 0; row < H; row++) {
+      const z = ZONE.z1 - (row + 0.5) * mpp, j = sim.j(z); if (j < 0 || j >= sim.nz) continue;
+      for (let col = 0; col < W; col++) { const i = sim.i(ZONE.x0 + (col + 0.5) * mpp); if (i < 0 || i >= nx) continue; const k = j * nx + i; som[k] += px[(row * W + col) * 4]; nb[k]++; }
+    }
+    const fin = this.relFin = new Float32Array(n);
+    for (let k = 0; k < n; k++) fin[k] = nb[k] ? som[k] / nb[k] / 255 * MICRO.etendue + MICRO.h0 : 0;
+    this.finMs = Math.round(performance.now() - t0);
     return cible.texture;
   }
 
@@ -331,7 +344,7 @@ export class Arrosage {
     for (let i = 0; i < rel.length; i++) rel[i] = hauteurSol(sx[i], sz[i]);
     for (let k = 0; k < n; k++) {
       const a = tri[k * 3]; let h = yb[k];
-      if (a >= 0) { const w0 = pw[k * 2], w1 = pw[k * 2 + 1]; h += w0 * rel[a] + w1 * rel[tri[k * 3 + 1]] + (1 - w0 - w1) * rel[tri[k * 3 + 2]]; }
+      if (a >= 0) { const w0 = pw[k * 2], w1 = pw[k * 2 + 1]; h += w0 * rel[a] + w1 * rel[tri[k * 3 + 1]] + (1 - w0 - w1) * rel[tri[k * 3 + 2]] + (this.relFin ? this.relFin[k] : 0); }
       else h += hauteurSol(sim.x(k % sim.nx), sim.z((k / sim.nx) | 0));
       if (Math.abs(h - b[k]) > 0.0002) { b[k] = h; change = true; }
     }

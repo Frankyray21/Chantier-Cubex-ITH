@@ -35,6 +35,14 @@ const K_ECUME_VIT = 1.2;    // 1/s par m/s au-dessus de V_ECUME : eau rapide sur
 const V_ECUME = 0.8;        // m/s
 const T_ECUME = 0.45;       // s : durée de vie des bulles (eau boueuse : elles crèvent vite)
 const ECUME_MAX = 1.2;
+// Fines (silt et argile de forage) : l'eau du premier arrosage sort grise et s'éclaircit à mesure que la surface se lave
+// (« premier flot » : la charge lessivée décroît à mesure que la réserve de fines en surface s'épuise). Les fines ne
+// pèsent rien dans le bilan : c'est la teinte de l'eau. Elles décantent lentement (dizaines de secondes) en eau calme.
+const K_FINES = 1.6;        // 1/s par m/s de « moteur » : vitesse à laquelle l'eau se charge sur une surface sale
+const F_SAT = 1;            // concentration maximale (indice de trouble, 1 = eau grise opaque)
+const K_LAVE = 0.11;        // 1/s par m/s de moteur : la surface s'épuise en fines (sous le jet : lavée en ≈ 3 s)
+const F_GRAVIER = 6;        // le gravier arraché libère ses fines : indice ajouté par m de gravier mis en suspension / m d'eau
+const T_DECANTE = 28;       // s : décantation des fines en eau calme (plus lente quand l'eau coule)
 
 export class SimLavage {
   /**
@@ -53,6 +61,8 @@ export class SimLavage {
     this.m = F();                                                 // écume (0 … 1,6), emportée par le courant
     this.h = F(); this.cc = F(); this.w2 = F(); this.c2 = F(); this.ds = F();   // tampons
     this.cm = F(); this.m2 = F();
+    this.f = F(); this.cf = F(); this.f2 = F();                   // fines en suspension (indice × hauteur d'eau), emportées par le courant
+    this.lave = F();                                              // 0 surface sale (fines à lessiver) … 1 lavée
     this.solide = new Uint8Array(n);                              // 1 : obstacle (tubage, chenille…), ni eau ni gravier
     this.puits = new Uint8Array(n);                               // 1 : case de bord où l'eau quitte la zone
     this._bords();
@@ -98,8 +108,12 @@ export class SimLavage {
   chargeCuttings(tab) {
     let v = 0; const a = this.pas * this.pas;
     for (let k = 0; k < tab.length; k++) { const e = this.solide[k] ? 0 : Math.max(0, tab[k]); this.s[k] = e; v += e * a; }
+    this.lave.fill(0);
     this.apports += v; return v;
   }
+
+  // Gravier frais posé sur une case : il apporte ses fines, la surface redevient sale en proportion.
+  _salit(k, e) { const a = this.s[k] + 0.001; this.lave[k] *= a / (a + e); }
 
   _etend(i0, j0, i1, j1) { const B = this.boite; if (i0 < B[0]) B[0] = i0; if (j0 < B[1]) B[1] = j0; if (i1 > B[2]) B[2] = i1; if (j1 > B[3]) B[3] = j1; }
 
@@ -119,7 +133,7 @@ export class SimLavage {
       ks.push(k); qs.push(q); somme += q;
     }
     if (!somme) return 0;
-    for (let n = 0; n < ks.length; n++) { this.s[ks[n]] += volume * qs[n] / somme / (l * l); if (humide > this.mouille[ks[n]]) this.mouille[ks[n]] = humide; }
+    for (let n = 0; n < ks.length; n++) { const e = volume * qs[n] / somme / (l * l); this._salit(ks[n], e); this.s[ks[n]] += e; if (humide > this.mouille[ks[n]]) this.mouille[ks[n]] = humide; }
     this.apports += volume; this._eboulis = { i0: Math.max(1, ci - R - 2), j0: Math.max(1, cj - R - 2), i1: Math.min(nx - 2, ci + R + 2), j1: Math.min(this.nz - 2, cj + R + 2) };
     this._eboule(this._eboulis, 2, false);
     return volume;
@@ -151,7 +165,7 @@ export class SimLavage {
   ajoute(x, z, eau, sediments = 0, rayon = 0.05, cherche = 0.8) {
     const ks = this._disque(x, z, rayon, cherche); if (!ks) return false;
     const a = this.pas * this.pas * ks.length;
-    for (const k of ks) { this.w[k] += eau / a; this.c[k] += sediments / a; }
+    for (const k of ks) { this.w[k] += eau / a; this.c[k] += sediments / a; this.f[k] += F_GRAVIER * sediments / a; }
     this.apports += sediments; this._etend(ks.ci - ks.R, ks.cj - ks.R, ks.ci + ks.R, ks.cj + ks.R);
     return true;
   }
@@ -164,7 +178,7 @@ export class SimLavage {
   seme(x, z, volume, rayon = 0.06, cherche = 0.8, humide = 0) {
     const ks = this._disque(x, z, rayon, cherche); if (!ks) return false;
     const e = volume / (this.pas * this.pas * ks.length), m = this.mouille;
-    for (const k of ks) { this.s[k] += e; if (humide > m[k]) m[k] = humide; }
+    for (const k of ks) { this._salit(k, e); this.s[k] += e; if (humide > m[k]) m[k] = humide; }
     this.apports += volume;
     return true;
   }
@@ -222,7 +236,7 @@ export class SimLavage {
   // ---------- un pas de simulation ----------
   /** dt en secondes (≤ 1/60 conseillé pour des cases de 2,5 cm). */
   avance(dt) {
-    const { nx, nz, pas: l, b, s, w, c, fL, fR, fT, fB, u, v, force, px, pz, solide, puits, h, cc, w2, c2, mouille, m, cm, m2 } = this;
+    const { nx, nz, pas: l, b, s, w, c, fL, fR, fT, fB, u, v, force, px, pz, solide, puits, h, cc, w2, c2, mouille, m, cm, m2, f, cf, f2, lave } = this;
     if (this.boiteJet) { const [a, bb, cI, d] = this.boiteJet; for (let j = bb; j <= d; j++) { const k0 = j * nx; force.fill(0, k0 + a, k0 + cI + 1); px.fill(0, k0 + a, k0 + cI + 1); pz.fill(0, k0 + a, k0 + cI + 1); } this.boiteJet = null; }
     if (this.jet.actif) this._jet(dt);
     this.t += dt;
@@ -232,7 +246,7 @@ export class SimLavage {
     const aire = l * l, gdt = G * l * dt, volMax = aire / dt;
     // niveau de l'eau et concentration, avec une case de marge
     for (let j = j0 - 1; j <= j1 + 1; j++) for (let k = j * nx + i0 - 1, kf = j * nx + i1 + 1; k <= kf; k++) {
-      h[k] = b[k] + s[k] + w[k]; const wk = w[k]; if (wk > 1e-7) { cc[k] = Math.min(c[k] / wk, C_MAX); cm[k] = m[k] / wk; } else { cc[k] = 0; cm[k] = 0; }
+      h[k] = b[k] + s[k] + w[k]; const wk = w[k]; if (wk > 1e-7) { cc[k] = Math.min(c[k] / wk, C_MAX); cm[k] = m[k] / wk; cf[k] = f[k] / wk; } else { cc[k] = 0; cm[k] = 0; cf[k] = 0; }
     }
     // 1. débits sortants
     for (let j = j0; j <= j1; j++) for (let k = j * nx + i0, kf = j * nx + i1; k <= kf; k++) {
@@ -256,38 +270,47 @@ export class SimLavage {
     const kdt = dt / aire;
     let ni0 = nx, nj0 = nz, ni1 = -1, nj1 = -1, agite = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const k = j * nx + i; if (solide[k]) { w2[k] = 0; c2[k] = 0; m2[k] = 0; continue; }
+      const k = j * nx + i; if (solide[k]) { w2[k] = 0; c2[k] = 0; m2[k] = 0; f2[k] = 0; continue; }
       const eL = fR[k - 1], eR = fL[k + 1], eT = fB[k - nx], eB = fT[k + nx], sort = fL[k] + fR[k] + fT[k] + fB[k];
-      if (eL + eR + eT + eB + sort === 0) { w2[k] = w[k]; c2[k] = c[k]; m2[k] = m[k]; u[k] = 0; v[k] = 0; if (w[k] > 1e-6) { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; } continue; }
+      if (eL + eR + eT + eB + sort === 0) { w2[k] = w[k]; c2[k] = c[k]; m2[k] = m[k]; f2[k] = f[k]; u[k] = 0; v[k] = 0; if (w[k] > 1e-6) { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; } continue; }
       let wn = w[k] + kdt * (eL + eR + eT + eB - sort); if (wn < 0) wn = 0;
       let cn = c[k] + kdt * (eL * cc[k - 1] + eR * cc[k + 1] + eT * cc[k - nx] + eB * cc[k + nx] - sort * cc[k]); if (cn < 0) cn = 0;
       let mn = m[k] + kdt * (eL * cm[k - 1] + eR * cm[k + 1] + eT * cm[k - nx] + eB * cm[k + nx] - sort * cm[k]); if (mn < 0) mn = 0;
-      w2[k] = wn; c2[k] = cn; m2[k] = mn;
+      let fn = f[k] + kdt * (eL * cf[k - 1] + eR * cf[k + 1] + eT * cf[k - nx] + eB * cf[k + nx] - sort * cf[k]); if (fn < 0) fn = 0;
+      w2[k] = wn; c2[k] = cn; m2[k] = mn; f2[k] = fn;
       const wm = Math.max(0.0006, 0.5 * (w[k] + wn));
       u[k] = (eL - fL[k] + fR[k] - eR) * 0.5 / (l * wm); v[k] = (eT - fT[k] + fB[k] - eB) * 0.5 / (l * wm);
       if (wn > 0.0004 && Math.abs(u[k]) + Math.abs(v[k]) > 0.03) agite++;
       if (wn > 1e-6) { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; }
     }
     // 3. arrachement et dépôt du gravier, infiltration, sol mouillé
-    const perteM = Math.exp(-dt / T_ECUME); let arr = 0;
+    const perteM = Math.exp(-dt / T_ECUME), decCalme = Math.exp(-dt / T_DECANTE), decCourant = Math.exp(-dt / (3 * T_DECANTE)); let arr = 0;
     for (let j = j0; j <= j1; j++) for (let k = j * nx + i0, kf = j * nx + i1; k <= kf; k++) {
       if (solide[k]) continue;
-      let wk = w2[k], ck = c2[k], sk = s[k], mk = m2[k];
+      let wk = w2[k], ck = c2[k], sk = s[k], mk = m2[k], fk2 = f2[k];
+      if (force[k] > 0) lave[k] += (1 - lave[k]) * Math.min(1, K_LAVE * V_JET * force[k] * dt);   // l'impact lave même sans lame d'eau
       if (wk > 0) {
         let vit = Math.sqrt(u[k] * u[k] + v[k] * v[k]); if (vit > 3) vit = 3;
         const fk = force[k], moteur = Math.max(0, vit - V_SEUIL) + V_JET * fk;
         let cap = K_CAP * (wk < W_CAP ? wk : W_CAP) * moteur; const plafond = C_MAX * wk; if (cap > plafond) cap = plafond;
-        if (cap > ck) { let q = K_ARRACHE * (cap - ck) * dt; if (q > sk) q = sk; sk -= q; ck += q; if (fk > 0) arr += q; }
+        if (cap > ck) { let q = K_ARRACHE * (cap - ck) * dt; if (q > sk) q = sk; sk -= q; ck += q; if (fk > 0) arr += q; fk2 += F_GRAVIER * q * (1 - 0.7 * lave[k]); }
         else { const q = Math.min(ck, K_DEPOT * (ck - cap) * dt); sk += q; ck -= q; }
         // écume : faite sous le jet et par l'eau rapide, elle crève peu à peu (plus vite sur une pellicule)
+        // fines : l'eau qui frotte une surface encore sale se charge, et la surface s'épuise ; elles décantent lentement
+        if (moteur > 0) {
+          const sale = (1 - lave[k]) * (sk > 0.002 ? 1 : 0.35 + 0.65 * sk / 0.002), sat = F_SAT * wk;
+          if (sale > 0 && fk2 < sat) { fk2 += Math.min(sat - fk2, K_FINES * moteur * sale * wk * dt); }
+          if (fk <= 0) lave[k] += (1 - lave[k]) * Math.min(1, K_LAVE * moteur * dt);
+        }
+        fk2 *= vit > 0.15 || fk > 0 ? decCourant : decCalme; if (fk2 > F_SAT * 1.5 * wk) fk2 = F_SAT * 1.5 * wk;
         mk = (mk + dt * (K_ECUME_JET * fk + (vit > V_ECUME && wk > 0.001 ? K_ECUME_VIT * (vit - V_ECUME) : 0))) * (wk < 0.0008 ? perteM * perteM : perteM);
         if (mk > ECUME_MAX) mk = ECUME_MAX; else if (mk < 0.002) mk = 0;
-        wk -= (wk < FILM ? 25 : 1) * INFILTRE * dt;
-        if (puits[k]) { wk *= Math.max(0, 1 - 9 * dt); sk += ck; ck = 0; }   // bord ouvert : l'eau continue plus loin, sans son gravier
-        if (wk <= 1e-7) { wk = 0; sk += ck; ck = 0; mk = 0; }
+        { const w0 = wk; wk -= (wk < FILM ? 25 : 1) * INFILTRE * dt; if (wk > 0) fk2 *= wk / w0; }   // l'eau bue laisse ses fines au sol
+        if (puits[k]) { const kp = Math.max(0, 1 - 9 * dt); wk *= kp; fk2 *= kp; sk += ck; ck = 0; }   // bord ouvert : l'eau continue plus loin, sans son gravier
+        if (wk <= 1e-7) { wk = 0; sk += ck; ck = 0; mk = 0; fk2 = 0; }
         const hum = wk > 0.0012 ? 1 : wk / 0.0012; if (hum > mouille[k]) mouille[k] += (hum - mouille[k]) * Math.min(1, dt * 12);
-      } else { mk = 0; if (ck > 0) { sk += ck; ck = 0; } }
-      w[k] = wk; c[k] = ck; s[k] = sk; m[k] = mk;
+      } else { mk = 0; fk2 = 0; if (ck > 0) { sk += ck; ck = 0; } }
+      w[k] = wk; c[k] = ck; s[k] = sk; m[k] = mk; f[k] = fk2;
     }
     this.arrache += arr * aire;
     // 4. le gravier miné par l'eau s'éboule
@@ -303,15 +326,15 @@ export class SimLavage {
    * tant que rien ne vient troubler l'eau (jet, apport, obstacle déplacé) ; dt peut être long (une seconde).
    */
   repos(dt) {
-    const { nx, nz, w, c, s, u, v, mouille, m } = this, B = this.boite, perteM = Math.exp(-dt / (0.5 * T_ECUME)); this.t += dt;
+    const { nx, nz, w, c, s, u, v, mouille, m, f } = this, B = this.boite, perteM = Math.exp(-dt / (0.5 * T_ECUME)), dec = Math.exp(-dt / T_DECANTE); this.t += dt;
     if (B[2] >= B[0]) {
       const i0 = Math.max(1, B[0]), j0 = Math.max(1, B[1]), i1 = Math.min(nx - 2, B[2]), j1 = Math.min(nz - 2, B[3]);
       let ni0 = nx, nj0 = nz, ni1 = -1, nj1 = -1;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const k = j * nx + i; let wk = w[k]; if (m[k] > 0) m[k] = wk > 0 && m[k] > 0.01 ? m[k] * perteM : 0; if (wk <= 0) continue;
+        const k = j * nx + i; let wk = w[k]; if (m[k] > 0) m[k] = wk > 0 && m[k] > 0.01 ? m[k] * perteM : 0; if (f[k] > 0) f[k] = wk > 0 && f[k] > 1e-6 * wk ? f[k] * dec : 0; if (wk <= 0) continue;
         if (c[k] > 0) { s[k] += c[k]; c[k] = 0; }
-        wk -= (wk < FILM ? 25 : 1) * INFILTRE * dt; u[k] = 0; v[k] = 0;
-        if (wk <= 1e-7) wk = 0; else { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; if (wk > 0.0012) mouille[k] = 1; }
+        const w0 = wk; wk -= (wk < FILM ? 25 : 1) * INFILTRE * dt; u[k] = 0; v[k] = 0; if (wk > 0) f[k] *= wk / w0;
+        if (wk <= 1e-7) { wk = 0; f[k] = 0; } else { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; if (wk > 0.0012) mouille[k] = 1; }
         w[k] = wk;
       }
       this.boite = [ni0, nj0, ni1, nj1];

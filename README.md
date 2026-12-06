@@ -18,6 +18,17 @@ scans 3D Poly Haven CC0 allégés dans Blender, les mêmes que le simulateur DU 
 Les gros blocs noirs à facettes de la v42 sont retirés ; les petits éclats générés ne dépassent plus 3 cm et prennent
 eux aussi des teintes variées. Environ 940 roches sur ordinateur, 300 sur téléphone, en `InstancedMesh` (14 appels de dessin).
 
+## Eau grise, roc lavé, ruissellement sur le relief (v55)
+
+- **Eau qui ne sort pas claire tout de suite** : l'eau se charge des fines (silt de forage) des surfaces encore sales et
+  sort grise laiteuse ; chaque case garde combien elle est déjà lavée, l'eau s'éclaircit donc à mesure que l'endroit se
+  lave (« premier flot »). Les fines suivent le courant et décantent en une trentaine de secondes en eau calme ; du
+  gravier frais resalit la surface. Même calcul que le simulateur DU (`js/lavage.js`, champs `f` et `lave`).
+- **Roc lavé** : là où le jet a emporté les cuttings, le sol montre un scan de roc gris (Poly Haven « Rock Boulder Dry »,
+  CC0, `textures/roc_lave_*.jpg`), désaturé, avec ses creux où restent un peu de fines.
+- **Ruissellement** : le relief fin du sol que l'on voit (éclats, fissures, ornières) est maintenant moyenné case par
+  case dans le sol de la simulation ; l'eau file dans les creux du relief au lieu de couler sur un sol lissé.
+
 ## Grain des roches (v54)
 
 Les roches scannées paraissaient lisses de près. Leur matériau reçoit maintenant, sur ordinateur, un relief calculé

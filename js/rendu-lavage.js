@@ -29,6 +29,10 @@ vec4 lvBicub(sampler2D t, vec2 uv) {
 `;
 
 // tirage reproductible (mulberry32)
+// Charge visible que donnent les fines en suspension (indice 1 de la simulation) : eau grise laiteuse, presque opaque
+// sur quelques millimètres. L'eau qui a fini de laver une surface ne garde que la charge de fond (uAbsorbe.z).
+const TROUBLE_FINES = 0.2;
+
 const tirage = graine => { let g = graine | 0; return () => { g = (g + 0x6D2B79F5) | 0; let t = Math.imul(g ^ (g >>> 15), g | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 /**
@@ -118,7 +122,7 @@ export class CoucheLavage {
    *   micro : texture du relief fin du sol (codage MICRO) et microZone : vrai si elle couvre la zone simulée (cuite
    *   d'après le sol du jeu, voir arrosage.js), sinon elle se répète tous les micro.userData.cote mètres ;
    *   simple : rendu allégé de l'eau (téléphone) ; tonEau : [clair, trouble] (multiplicateurs de couleur) ;
-   *   fines : charge de fines de l'eau (0,2 : grise laiteuse) ; reflets : force des reflets de l'environnement.
+   *   fines : charge de fond de l'eau propre (0,025 ; les fines lessivées s'y ajoutent, 0,2 : grise laiteuse) ; reflets : force des reflets de l'environnement.
    */
   constructor(THREE, sim, renderer, o = {}) {
     this.THREE = THREE; this.sim = sim; this.couvert = o.couvert || null; this.simple = !!o.simple; this.reflets = o.reflets ?? 2.5;
@@ -143,9 +147,9 @@ export class CoucheLavage {
       uJet: { value: new THREE.Vector4(0, 0, 0, 0) },                 // x, z de l'impact du jet, force (0 : fermé)
       uEauClair: { value: new THREE.Color(0.040, 0.040, 0.037).multiplyScalar(o.tonEau?.[0] ?? 1) },
       uEauTrouble: { value: new THREE.Color(0.125, 0.121, 0.11).multiplyScalar(o.tonEau?.[1] ?? 1) },
-      // x, y : absorption (1/m) de l'eau claire, et par unité de charge en gravier ; z : charge de fines que l'eau
-      // prend toujours sur un sol de mine (elle n'est jamais limpide)
-      uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.14) },
+      // x, y : absorption (1/m) de l'eau claire, et par unité de charge en gravier ; z : charge de fond (l'eau d'une
+      // mine n'est jamais limpide ; les fines lessivées par le jet s'ajoutent case par case, voir lavage.js)
+      uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.025) },
     };
     const sub = o.subdivisions || Math.min(nx, 220), L = nx * pas, P = nz * pas;
     const grille = () => { const g = o.centres ? new THREE.PlaneGeometry(L - pas, P - pas, nx - 1, nz - 1) : new THREE.PlaneGeometry(L, P, sub, Math.round(sub * P / L)); g.rotateX(-Math.PI / 2); g.translate(sim.x0 + L / 2, 0, sim.z0 + P / 2); return g; };
@@ -243,6 +247,8 @@ ${GLSL_COMMUN}${GLSL_BICUB}`)
   // relief fin du sol sous l'eau (sur les cuttings : celui des grains)
   vec4 lvMt = uMicro.x > 0.5 ? texture2D(tMicro, vec2(lvUv.x, 1.0 - lvUv.y)) : texture2D(tMicro, vMondeL.xz * uMicro.y);
   lvMi = vec3(lvMt.r * ${MICRO.etendue.toFixed(3)} + (${MICRO.h0.toFixed(3)}), (lvMt.gb - 0.5) * ${MICRO.pente.toFixed(1)});
+  // relief de la zone (cuit) : sa moyenne sur une case est déjà dans le sol de la simulation, on n'en garde que l'écart
+  if (uMicro.x > 0.5) lvMi.x -= texture2D(tMicro, vec2(lvUv.x, 1.0 - lvUv.y), 3.0).r * ${MICRO.etendue.toFixed(3)} + (${MICRO.h0.toFixed(3)});
   float lvGrav = smoothstep(0.0008, 0.004, lvE.r);
   lvMi = mix(lvMi, vec3((dot(texture2D(tCut, vMondeL.xz / 1.3).rgb, vec3(0.333)) - 0.12) * 0.012, 0.0, 0.0), lvGrav);
   // l'eau emplit d'abord les creux : niveau atteint par une lame d'épaisseur moyenne lvProf sur un relief de 8 mm
@@ -315,7 +321,7 @@ ${GLSL_COMMUN}${GLSL_BICUB}`)
 
   /** Recopie l'état de la simulation dans les textures. tout : aussi le sol dur (à refaire s'il change). */
   maj(temps, tout = false) {
-    const { sim, etat, fond, surf, _h: H } = this, { s, w, c, mouille, b, u, v, m, solide, nx, nz } = sim, n = nx * nz, inv = 0.5 / sim.pas;
+    const { sim, etat, fond, surf, _h: H } = this, { s, w, c, mouille, b, u, v, m, f, solide, nx, nz } = sim, n = nx * nz, inv = 0.5 / sim.pas;
     this.uniforms.uTemps.value = temps;
     for (let k = 0; k < n; k++) H[k] = b[k] + s[k] + w[k];
     const h = this.demi ? this.THREE.DataUtils.toHalfFloat : null;
@@ -326,7 +332,7 @@ ${GLSL_COMMUN}${GLSL_BICUB}`)
         pz = ((w[k + nx] > 1e-5 && !solide[k + nx] ? H[k + nx] : hk) - (w[k - nx] > 1e-5 && !solide[k - nx] ? H[k - nx] : hk)) * inv;
         if (px > 1.2) px = 1.2; else if (px < -1.2) px = -1.2; if (pz > 1.2) pz = 1.2; else if (pz < -1.2) pz = -1.2;
       }
-      const ch = wk > 1e-6 ? Math.min(1, c[k] / wk) : 0, mk = m ? m[k] : 0;
+      const ch = wk > 1e-6 ? Math.min(1, (c[k] + (f ? TROUBLE_FINES * f[k] : 0)) / wk) : 0, mk = m ? m[k] : 0;
       if (h) {
         etat[q] = h(s[k]); etat[q + 1] = h(wk); etat[q + 2] = h(mouille[k]); etat[q + 3] = h(ch);
         if (tout) { fond[q] = h(b[k]); fond[q + 3] = h(this.couvert ? this.couvert[k] : 0); } fond[q + 1] = h(u[k]); fond[q + 2] = h(v[k]);

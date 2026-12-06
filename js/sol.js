@@ -32,6 +32,8 @@ export const RELIEF = {
   uLavEtat: { value: null },
   uLavZone: { value: new THREE.Vector4(0, 0, 0, 0) },  // x0, z0, 1/largeur, 1/profondeur de la zone simulée (0 : pas encore prête)
   uLavTexel: { value: new THREE.Vector2(1, 1) },       // (v50) 1/nx, 1/nz : lecture lissée du mouillé (le bord ne suit plus les cases)
+  // (v55) roc de fond mis à nu par le lavage : scan Poly Haven « Rock Boulder Dry » (CC0), couleur et hauteur
+  uRocLave: { value: null }, uRocLaveH: { value: null },
 };
 // La carte de hauteur est calculée une fois sur le processeur (5 cm) puis multipliée par le masque : le vertex shader
 // et la marche du visiteur (hauteurSol) lisent exactement la même hauteur. Codage : octet → -0,10 à +0,50 m.
@@ -155,19 +157,21 @@ export function materiauSol(mode = 0, k = 2.6) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += hr / length(modelMatrix[1].xyz);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDonnees = vec3(uv1, uv2.x);\nvNm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\nvarying float vRelief;\nuniform sampler2D uEau;\nuniform sampler2D uMasque;\nuniform float uRelief;\nuniform vec4 uMasqueZone;\nuniform sampler2D uLavEtat;\nuniform vec4 uLavZone;\nuniform vec2 uLavTexel;\nfloat solH = 0.0, solK = 1.0;\n' + BRUIT + LAV_LISSE)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vDonnees;\nvarying vec3 vNm;\nvarying float vRelief;\nuniform sampler2D uEau;\nuniform sampler2D uMasque;\nuniform float uRelief;\nuniform vec4 uMasqueZone;\nuniform sampler2D uLavEtat;\nuniform vec4 uLavZone;\nuniform vec2 uLavTexel;\nuniform sampler2D uRocLave;\nuniform sampler2D uRocLaveH;\nfloat solH = 0.0, solK = 1.0;\n' + BRUIT + LAV_LISSE)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   // repère Unreal : x, y horizontaux (m), z vertical
   vec3 P = vec3(vMonde.x, vMonde.z, vMonde.y); vec2 p = P.xy;
   float wet = clamp(vDonnees.x,0.0,1.0), cut = clamp(vDonnees.y,0.0,1.0), sl = clamp(vDonnees.z,0.0,1.0);
   // (v46) sol arrosé au boyau : mouillé là où l'eau de la simulation est passée (il sèche lentement).
   // (v50) lecture lissée et seuil irrégulier : le bord du mouillé ne suit plus les cases du calcul, et le sol sèche par plaques.
-  float arrose = 0.0, pellicule = 0.0, wet0 = wet;
+  float arrose = 0.0, pellicule = 0.0, wet0 = wet, aNu = 0.0;
   { vec2 ul = (p - uLavZone.xy) * uLavZone.zw;
     if (uLavZone.z > 0.0 && ul.x > 0.0 && ul.y > 0.0 && ul.x < 1.0 && ul.y < 1.0) {
-      float hum = lavLisse(ul).b, seuil = 0.12 + 0.42*fbm(vec3(p*5.0, 81.0)) + 0.14*n3(vec3(p*38.0, 83.0));
+      vec4 lvL = lavLisse(ul); float hum = lvL.b, seuil = 0.12 + 0.42*fbm(vec3(p*5.0, 81.0)) + 0.14*n3(vec3(p*38.0, 83.0));
       arrose = smoothstep(seuil, seuil + 0.22, hum);
       pellicule = arrose * smoothstep(0.8, 0.97, hum);          // les deux premières minutes : l'eau luit encore entre les grains
+      // (v55) roc mis à nu : le jet a emporté les cuttings et la poussière (bords irréguliers, comme le mouillé)
+      aNu = arrose * (1.0 - smoothstep(0.0004, 0.0025 + 0.002*fbm(vec3(p*6.0, 87.0)), lvL.r));
     } }
   vec3 col; float rug;
   ${mode === 0 ? `
@@ -208,6 +212,18 @@ ${RELIEF_PEINT}
   float flaque = smoothstep(0.83 - lF, 0.83 + lF, aF) * clamp(sl + wet + trace*0.8, 0.0, 1.0);
   flaque *= 1.0 - smoothstep(0.0275 - lH, 0.0275 + lH, Hfl);
   flaque = max(flaque, smoothstep(0.45, 0.75, eau) * (1.0 - smoothstep(0.02, 0.04, Hfl - Hs)));   // filet d'eau, éclats émergés
+  // (v55) roc de fond lavé : scan de roc gris (Poly Haven, CC0) à l'échelle 1,2 m, désaturé et ramené aux teintes du
+  // roc concassé ; ses creux et fissures sont ceux du relief (solH plus bas) et gardent un peu de fines grises.
+  float rlH = 0.5, rlNu = 0.0;
+  if (aNu > 0.001) {
+    vec2 ur = p / 1.2 + vec2(0.37, 0.11);
+    vec3 rc = texture2D(uRocLave, ur).rgb; rlH = texture2D(uRocLaveH, ur).r;
+    float lum = dot(rc, vec3(0.2126, 0.7152, 0.0722));
+    vec3 rocNu = mix(vec3(lum), rc, 0.25) * vec3(0.095, 0.096, 0.1) * mix(0.85, 1.15, fbm(vec3(p*0.8, 91.0)));
+    rocNu = mix(rocNu, fines*0.95, smoothstep(0.45, 0.2, rlH) * 0.6);   // fines restées dans les creux
+    rlNu = aNu;
+    col = mix(col, rocNu, aNu);
+  }
   // (v50) l'arrosage mouille le sol sans y peindre de flaque : l'eau qui reste est celle du calcul (arrosage.js)
   w = max(w, arrose);
   col *= mix(1.0, 0.6, w);
@@ -225,7 +241,9 @@ ${RELIEF_PEINT}
   float presGros = 1.0 - smoothstep(0.005, 0.012, pxm), presFin = 1.0 - smoothstep(0.002, 0.005, pxm);
   solH = Hs - (1.0 - presGros)*0.008*grain + (1.0 - presFin)*(0.01*fis + 0.0036*botte*cran)
        + (0.014*ga*presA*(0.5 + 0.5*ida)*presGros + 0.003*gb*presB*presFin)*(1.0 - botte);
-  solK = 1.0 - flaque;` : mode === 1 ? `
+  solK = 1.0 - flaque;
+  solH = mix(solH, solH*0.35 + (rlH - 0.5)*0.012*presGros + (rlH - 0.5)*0.004*(1.0 - presGros), rlNu);   // relief du roc lavé
+  rug = mix(rug, mix(0.55, 0.32, arrose) + (0.5 - rlH)*0.15, rlNu*0.8);` : mode === 1 ? `
   vec3 p3 = P;
   float id = h1(floor(P*25.0) + 0.37);
   float v = fbm(p3*60.0);
