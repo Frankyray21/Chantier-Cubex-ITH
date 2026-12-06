@@ -58,6 +58,67 @@ function t2Deforme(o) {
   p.needsUpdate = true;
 }
 
+// (v54) Grain de la roche, ajouté par-dessus le scan (allégé dans Blender, sa texture est trop douce de près) :
+// relief fin par dérivées écran (grains de 2 à 15 mm, cupules, petites arêtes vives), mouchetures de minéraux clairs et
+// sombres, fissures fines plus foncées, rugosité qui varie d'un grain à l'autre. Calculé dans l'espace du monde
+// (triplanaire implicite : le bruit est en 3D), donc la même échelle de grain sur chaque roche, quelle que soit sa
+// taille. Chaque motif s'efface quand il devient plus fin que le pixel (pas de grésillement au loin).
+function grainRoche(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRocP;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  { vec4 rp = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+    rp = instanceMatrix * rp;
+    #endif
+    vRocP = (modelMatrix * rp).xyz; }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vRocP;
+float rkH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float rkN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(rkH(i), rkH(i + vec3(1,0,0)), f.x), mix(rkH(i + vec3(0,1,0)), rkH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(rkH(i + vec3(0,0,1)), rkH(i + vec3(1,0,1)), f.x), mix(rkH(i + vec3(0,1,1)), rkH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// cellules (Worley) : grains de minéraux et arêtes entre eux
+vec2 rkW(vec3 p) { vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 o = vec3(x, y, z), c = o + vec3(rkH(i + o), rkH(i + o + 17.3), rkH(i + o + 41.1)) - f; float d = dot(c, c); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+  return vec2(sqrt(d1), sqrt(d2)); }
+float rkPx = 0.0, rkH0 = 0.0, rkTache = 0.0, rkFis = 0.0, rkGr = 0.0;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    vec3 p = vRocP;
+    rkPx = max(length(dFdx(p)), length(dFdy(p)));                        // taille d'un pixel sur la roche (m)
+    float f1 = 1.0 - smoothstep(0.15, 0.5, rkPx / 0.012), f2 = 1.0 - smoothstep(0.15, 0.5, rkPx / 0.004), f3 = 1.0 - smoothstep(0.15, 0.5, rkPx / 0.05);
+    vec2 w = rkW(p * 70.0);                                               // grains de ~14 mm
+    float arete = 1.0 - smoothstep(0.0, 0.12, w.y - w.x);                 // joints entre grains
+    float cup = rkN(p * 26.0) * 0.6 + rkN(p * 61.0) * 0.4;                // cupules, bosses douces
+    float fin = rkN(p * 240.0) * 0.6 + rkN(p * 520.0) * 0.4;              // grain fin (1 à 4 mm)
+    rkH0 = (cup - 0.5) * 0.005 * f3 + (0.5 - w.x) * 0.0025 * f1 - arete * 0.0009 * f1 + (fin - 0.5) * 0.0006 * f2;
+    // fissures : lignes sinueuses d'un bruit étiré, plus foncées
+    float fl = abs(rkN(p * vec3(9.0, 23.0, 9.0) + rkN(p * 14.0) * 1.7) - 0.5);
+    rkFis = (1.0 - smoothstep(0.0, 0.025 + rkPx * 6.0, fl)) * smoothstep(0.62, 0.8, rkN(p * 3.1 + 7.0)) * f3;
+    rkH0 -= rkFis * 0.0015;
+    // mouchetures : minéraux clairs (quartz, feldspath) et sombres (amphibole, biotite)
+    float id = rkH(floor(p * 70.0 + w.x * 0.001) + 3.0);
+    rkTache = (smoothstep(0.86, 0.9, rkN(p * 140.0)) * 0.35 - smoothstep(0.8, 0.86, rkN(p * 95.0 + 5.0)) * 0.3) * f2;
+    rkGr = (id - 0.5) * f1;
+    diffuseColor.rgb *= (1.0 + rkTache + rkGr * 0.18 + (cup - 0.5) * 0.25 * f3) * (1.0 - 0.35 * rkFis) * (1.0 - 0.18 * arete * f1);
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = clamp(roughnessFactor * (1.0 + rkGr * 0.35 - rkTache * 0.4) + rkFis * 0.1, 0.25, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+    vec2 dH = vec2(dFdx(rkH0), dFdy(rkH0));
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+    normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
+  }`);
+  };
+  m.customProgramCacheKey = () => 'roche-grain-1';
+  m.needsUpdate = true;
+}
+
 export class Chantier {
   // opts.mobile : qualité téléphone (2 projecteurs avec ombre au lieu de 3, distance de rendu, travailleur allégé)
   constructor(renderer, opts = {}) {
@@ -676,6 +737,7 @@ export class Chantier {
     g.scene.traverse(o => { if (o.isMesh) formes[o.name.startsWith('eclat') ? 'eclat' : 'gravier'].push(o); });
     const mats = new Set(); for (const o of [...formes.eclat, ...formes.gravier]) mats.add(o.material);
     for (const m of mats) { m.metalness = 0; m.envMapIntensity = 0.25; for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.mobile ? 2 : 8; t.needsUpdate = true; } }
+    if (!this.mobile) for (const m of mats) grainRoche(m);   // (v54) grain, arêtes et fissures : le scan seul paraissait lisse
     const mobile = this.mobile, x0 = Z.x + 0.8, x1 = Z.z - 0.8, W = 2.45;
     const collets = [[7.02, -0.41], [6.9, 1.2], [7.8, 1.1]];
     // sol libre : le relief n'y est pas aplani sous un objet posé (foreuse, coffres, chariots, travailleurs)

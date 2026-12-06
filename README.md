@@ -18,6 +18,13 @@ scans 3D Poly Haven CC0 allégés dans Blender, les mêmes que le simulateur DU 
 Les gros blocs noirs à facettes de la v42 sont retirés ; les petits éclats générés ne dépassent plus 3 cm et prennent
 eux aussi des teintes variées. Environ 940 roches sur ordinateur, 300 sur téléphone, en `InstancedMesh` (14 appels de dessin).
 
+## Grain des roches (v54)
+
+Les roches scannées paraissaient lisses de près. Leur matériau reçoit maintenant, sur ordinateur, un relief calculé
+dans le shader (`grainRoche` dans `js/scene.js`) : cupules et bosses douces, grains minéraux d'environ 14 mm avec
+leurs joints, grain fin de 1 à 4 mm, quelques fissures sinueuses, mouchetures claires et sombres, rugosité variable.
+Les détails trop petits pour l'écran s'estompent selon la distance (pas de scintillement). Le téléphone garde le scan seul.
+
 ## Le jet déplace les éclats de roc (v53)
 
 `js/cailloux.js` (même fichier que le simulateur DU, pieces-3d v721) : éclats de 10 à 45 mm rejetés au collet par le
