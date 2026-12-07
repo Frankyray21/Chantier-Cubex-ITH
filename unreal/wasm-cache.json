@@ -1,0 +1,18 @@
+[
+  {"url":"Engine/Config/StagedBuild_PlancherWeb59.ini","size":3,"sha1":"57218c316b6921e2cd61027a2387edc31a2d9471"},
+  {"url":"Engine/Content/Renderer/TessellationTable.bin","size":259568,"sha1":"3a3402ca2d3531ab8352c818ea1181288bd78c72"},
+  {"url":"Engine/GlobalShaderCache-SP_WEBGPU_ES3_1_DEFERRED.bin","size":855282,"sha1":"e7606f5d0281a5d0eae0885846fd3dbbc793d230"},
+  {"url":"PlancherWeb59/Binaries/Wasm/PlancherWeb59.js","size":434785,"sha1":"d532690e14b0f6d7a4d3792e85aff132b5a0dc55"},
+  {"url":"PlancherWeb59/Binaries/Wasm/PlancherWeb59.wasm","size":201603080,"sha1":"8a0e60916699c40ad84340db93243b24eca7b15b","code":"994be2d801649d69cdd6069a10c34294616a0fec","parts":[{"url":"PlancherWeb59/Binaries/Wasm/PlancherWeb59.wasm.part0","sha1":"2efb0cff25a04ec5c17ad2e27836be839cf78af2"},{"url":"PlancherWeb59/Binaries/Wasm/PlancherWeb59.wasm.part1","sha1":"9e017fba198dab398dc864a4deb4e51e111775d5"},{"url":"PlancherWeb59/Binaries/Wasm/PlancherWeb59.wasm.part2","sha1":"fc984e697eafb2b5e5b9c6dab69fc9639685c8b9"}]},
+  {"url":"PlancherWeb59/Content/Paks/PlancherWeb59-Wasm.pak","size":9138657,"sha1":"97c4cbe55fe865e701585e2f64d06196ce6a7675"},
+  {"url":"PlancherWeb59/Content/Paks/PlancherWeb59-Wasm.ucas","size":184676208,"sha1":"e4ef09df08540e464f869f53478b57b3ae486d7b","parts":[{"url":"PlancherWeb59/Content/Paks/PlancherWeb59-Wasm.ucas.part0","sha1":"4a6a3ab6f4a820ea9863cd6827cc3d62e1162664"},{"url":"PlancherWeb59/Content/Paks/PlancherWeb59-Wasm.ucas.part1","sha1":"98a8897ef05d62a13fd8c5721409fd21cc405674"}]},
+  {"url":"PlancherWeb59/Content/Paks/PlancherWeb59-Wasm.utoc","size":309393,"sha1":"9abf4c4a8f6a47e029c40d8842853136ca4cc9cf"},
+  {"url":"PlancherWeb59/Content/Paks/global.ucas","size":3481456,"sha1":"9d75792e7e80c9a5c85aa0d4b95d803809b4ac20"},
+  {"url":"PlancherWeb59/Content/Paks/global.utoc","size":842,"sha1":"3b3393594234214808bcb0e4cc38fcf98c0e5daf"},
+  {"url":"PlancherWeb59/Content/ShaderArchive-Global-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.ushaderbytecode","size":5682546,"sha1":"3adfa03cad004b059eadc8e2330b2660bf3d0202"},
+  {"url":"PlancherWeb59/Content/ShaderArchive-PlancherWeb59-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.ushaderbytecode","size":2135453,"sha1":"1d9cde90510fb49403ca3e1dc7eabbce6da82212"},
+  {"url":"PlancherWeb59/Content/ShaderAssetInfo-Global-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.assetinfo.json","size":18290,"sha1":"976dfc1664a977c96093d60cc2abdae98a954a08"},
+  {"url":"PlancherWeb59/Content/ShaderAssetInfo-PlancherWeb59-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.assetinfo.json","size":27406,"sha1":"84de24fe68cea7785c9f0263cad75cb6694d5782"},
+  {"url":"PlancherWeb59/Content/ShaderTypeInfo-Global-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.stinfo","size":23636,"sha1":"2a592415009c0cdae56eb560e887055ac543d558"},
+  {"url":"PlancherWeb59/Content/ShaderTypeInfo-PlancherWeb59-SF_WEBGPU_ES3_1_DEFERRED-SP_WEBGPU_ES3_1_DEFERRED.stinfo","size":8180,"sha1":"2cc9c601ab7e145be88636f98e0c5e034f54d86b"}
+]

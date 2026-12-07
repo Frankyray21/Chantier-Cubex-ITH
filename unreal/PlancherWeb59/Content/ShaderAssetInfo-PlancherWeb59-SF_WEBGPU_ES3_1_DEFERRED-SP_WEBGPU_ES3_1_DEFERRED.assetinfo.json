@@ -1,0 +1,874 @@
+{
+	"AssetInfoVersion": 2,
+	"ShaderCodeToAssets": [
+		{
+			"ShaderMapHash": "01148F55B7D713F4",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Default_Blend_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "03D4737B0C892BBE",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/LayerVisMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "052CB439F58ECFC2",
+			"Assets": [
+				"/Engine/BasicShapes/BasicShapeMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "06ABDBFA11F15950",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Masked"
+			]
+		},
+		{
+			"ShaderMapHash": "0A21CB1F4E3CD9B6",
+			"Assets": [
+				"/Game/Cubex/Materiaux/M_Use_Mine_v2_Masque"
+			]
+		},
+		{
+			"ShaderMapHash": "0CA9AE08C4338AB4",
+			"Assets": [
+				"/Engine/EditorMaterials/Dataflow/M_Dataflow_CheckerBoard"
+			]
+		},
+		{
+			"ShaderMapHash": "0E88B17228E18929",
+			"Assets": [
+				"/Engine/EngineDebugMaterials/DebugMeshMaterial",
+				"/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent"
+			]
+		},
+		{
+			"ShaderMapHash": "11269231433B7166",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_SpecularGlossiness_Mask_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "1412CA5B0C366C87",
+			"Assets": [
+				"/Engine/EngineMaterials/EmissiveMeshMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "14EF4A7418CD26C9",
+			"Assets": [
+				"/Game/Cubex/Decor/SM_Chiffon/SM_Chiffon/Materials/M_Chiffon",
+				"/Game/Cubex/Decor/SM_Gaine_Ventilation/SM_Gaine_Ventilation/Materials/M_Gaine_Ventilation",
+				"/Game/Cubex/Decor/SM_Tas_Roche_A/SM_Tas_Roche_A/Materials/M_Tas_Roche_A",
+				"/Game/Cubex/Decor/SM_Tas_Roche_B/SM_Tas_Roche_B/Materials/M_Tas_Roche_B"
+			]
+		},
+		{
+			"ShaderMapHash": "168EB74AAA7E5480",
+			"Assets": [
+				"/Game/Lavage/Materiaux/M_Lavage_Acier"
+			]
+		},
+		{
+			"ShaderMapHash": "17322D17BD422665",
+			"Assets": [
+				"/ControlRig/Controls/ControlRigGizmoMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "17961477B36326A6",
+			"Assets": [
+				"/Engine/EngineDebugMaterials/M_VolumeRenderSphereTracePP"
+			]
+		},
+		{
+			"ShaderMapHash": "1C4E981BFD937C76",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/SplineEditorMeshMat"
+			]
+		},
+		{
+			"ShaderMapHash": "1D14FEBD0CD69670",
+			"Assets": [
+				"/CommonUI/M_UI_HoldProgress"
+			]
+		},
+		{
+			"ShaderMapHash": "1E72AF450DD099B7",
+			"Assets": [
+				"/Engine/EditorMaterials/WidgetVertexColorMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "1EE22B180F8E5A2A",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_SpecularGlossiness_Blend_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "20BF91A8F3465CE0",
+			"Assets": [
+				"/Engine/EngineMaterials/PhAT_JointLimitMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "22436242A877FF12",
+			"Assets": [
+				"/HairStrands/Materials/HairMeshesDefaultMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "254E7146FC726F3B",
+			"Assets": [
+				"/Engine/EngineMaterials/RemoveSurfaceMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "25D9CFB25652B4C4",
+			"Assets": [
+				"/Game/Cubex/Materiaux/M_Use_Mine",
+				"/Game/Cubex/Materiaux/MI_Boue_Mouillee"
+			]
+		},
+		{
+			"ShaderMapHash": "25E92E0BD9131C78",
+			"Assets": [
+				"/Game/Cubex/Cubex5200/cubex_F04/Materials/glass"
+			]
+		},
+		{
+			"ShaderMapHash": "25F37A7FCBAB1780",
+			"Assets": [
+				"/CommonUI/VideoPlayerMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "278CE72F38EC5A9C",
+			"Assets": [
+				"/Engine/EngineMaterials/FlattenMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "2B7B706ED033E915",
+			"Assets": [
+				"/Engine/EngineMaterials/WorldGridMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "2DFBB172EF5320E2",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_SpecularGlossiness_Blend"
+			]
+		},
+		{
+			"ShaderMapHash": "2E662E43554947E2",
+			"Assets": [
+				"/Landmass/Landscape/BlueprintBrushes/Materials/Internal/BrushBounds"
+			]
+		},
+		{
+			"ShaderMapHash": "352A01CAD89594E3",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_ClearCoat_Mask"
+			]
+		},
+		{
+			"ShaderMapHash": "386E7B3DC32C487C",
+			"Assets": [
+				"/Landmass/Landscape/BlueprintBrushes/Materials/Sprite/M_BrushSprite_01"
+			]
+		},
+		{
+			"ShaderMapHash": "3B09C89817B75F62",
+			"Assets": [
+				"/Engine/VREditor/TransformGizmo/TranslucentTransformGizmoMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "3BC09B82FD1D9D34",
+			"Assets": [
+				"/Engine/EditorMaterials/Dataflow/DataflowVertexMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "3EFA3F084694D53E",
+			"Assets": [
+				"/SpeedTreeImporter/SpeedTree9/SpeedTreeBillboardMaster"
+			]
+		},
+		{
+			"ShaderMapHash": "3F2C83B054E8943F",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Translucent"
+			]
+		},
+		{
+			"ShaderMapHash": "400CB7C6363BCBA9",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Translucent_OutputDepthAndVelocity"
+			]
+		},
+		{
+			"ShaderMapHash": "41357CE221BE947B",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_ClearCoat_Mask_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "41420EF120CC53CF",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_SpecularGlossiness_Mask"
+			]
+		},
+		{
+			"ShaderMapHash": "44985350F73D3644",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Default_Mask"
+			]
+		},
+		{
+			"ShaderMapHash": "454D1CE805C60A1B",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Sheen_Mask"
+			]
+		},
+		{
+			"ShaderMapHash": "45ADFA20477E9084",
+			"Assets": [
+				"/Engine/EditorMaterials/Dataflow/DataflowSelection"
+			]
+		},
+		{
+			"ShaderMapHash": "49A4467EB08B0D94",
+			"Assets": [
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Polycarbonate",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Verre_Cadran"
+			]
+		},
+		{
+			"ShaderMapHash": "4AF16A694EB2CDC8",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/LandscapeDirtyMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "4C2167AC12993FD0",
+			"Assets": [
+				"/Paper2D/DefaultSpriteMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "4CE16263E835B862",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_ClearCoat_Blend_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "526270E668065726",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough",
+				"/Engine/EngineMaterials/Widget3DPassThrough_Translucent_OneSided"
+			]
+		},
+		{
+			"ShaderMapHash": "527AEE00B0AC2A0E",
+			"Assets": [
+				"/Game/Cubex/TrainForage/SM_Bit_10po/SM_Bit_10po/Materials/M_Bit_10po",
+				"/Game/Cubex/TrainForage/SM_Bit_10po/SM_Bit_10po/Materials/M_Train_carbure",
+				"/Game/Cubex/TrainForage/SM_Bit_10po/SM_Bit_10po/Materials/M_Train_plastique",
+				"/Game/Cubex/TrainForage/SM_Bit_6_1_2po/SM_Bit_6_1_2po/Materials/M_Bit_6_1_2po",
+				"/Game/Cubex/TrainForage/SM_Bit_6_1_2po/SM_Bit_6_1_2po/Materials/M_Train_carbure",
+				"/Game/Cubex/TrainForage/SM_Bit_6_1_2po/SM_Bit_6_1_2po/Materials/M_Train_plastique",
+				"/Game/Cubex/TrainForage/SM_Bit_6po/SM_Bit_6po/Materials/M_Bit_6po",
+				"/Game/Cubex/TrainForage/SM_Bit_6po/SM_Bit_6po/Materials/M_Train_carbure",
+				"/Game/Cubex/TrainForage/SM_Bit_6po/SM_Bit_6po/Materials/M_Train_plastique",
+				"/Game/Cubex/TrainForage/SM_CasseBit_6po/SM_CasseBit_6po/Materials/M_CasseBit_6po",
+				"/Game/Cubex/TrainForage/SM_CasseBit_6po/SM_CasseBit_6po/Materials/M_Train_casse",
+				"/Game/Cubex/TrainForage/SM_Chariot_Chaine/SM_Chariot_Chaine/Materials/M_Train_chaine",
+				"/Game/Cubex/TrainForage/SM_Chariot_Marteau/SM_Chariot_Marteau/Materials/M_Train_acier-chariot",
+				"/Game/Cubex/TrainForage/SM_Chariot_Marteau/SM_Chariot_Marteau/Materials/M_Train_gaine",
+				"/Game/Cubex/TrainForage/SM_Chariot_Marteau/SM_Chariot_Marteau/Materials/M_Train_pneu",
+				"/Game/Cubex/TrainForage/SM_Chariot_Marteau/SM_Chariot_Marteau/Materials/M_Train_rouge",
+				"/Game/Cubex/TrainForage/SM_DriverSub_6po/SM_DriverSub_6po/Materials/M_DriverSub_6po",
+				"/Game/Cubex/TrainForage/SM_Marteau_4po/SM_Marteau_4po/Materials/M_Marteau_4po",
+				"/Game/Cubex/TrainForage/SM_Marteau_6po/SM_Marteau_6po/Materials/M_Marteau_6po",
+				"/Game/Cubex/TrainForage/SM_Tige_5_1_2po_5pi_Jaune/SM_Tige_5_1_2po_5pi_Jaune/Materials/M_Tige_5_1_2po_5pi_Jaune",
+				"/Game/Cubex/TrainForage/SM_Tige_5_1_2po_5pi_Noire/SM_Tige_5_1_2po_5pi_Noire/Materials/M_Tige_5_1_2po_5pi_Noire",
+				"/Game/Cubex/TrainForage/SM_Tige_5_1_2po_6pi_Jaune/SM_Tige_5_1_2po_6pi_Jaune/Materials/M_Tige_5_1_2po_6pi_Jaune",
+				"/Game/Cubex/TrainForage/SM_Tige_5pi_Jaune/SM_Tige_5pi_Jaune/Materials/M_Tige_5pi_Jaune",
+				"/Game/Cubex/TrainForage/SM_Tige_5pi_Noire/SM_Tige_5pi_Noire/Materials/M_Tige_5pi_Noire"
+			]
+		},
+		{
+			"ShaderMapHash": "52F14F9689139B92",
+			"Assets": [
+				"/Engine/EditorMaterials/Dataflow/DataflowTwoSidedVertexMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "52F499C710B97260",
+			"Assets": [
+				"/Paper2D/OpaqueUnlitSpriteMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "544C4F644AC65A2B",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Sheen_Blend_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "54743A06CB56FBF4",
+			"Assets": [
+				"/Engine/EngineMaterials/DefaultPostProcessMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "555C911EE216AE05",
+			"Assets": [
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-cb1",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-contacteur",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-danger-600v",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-danger-transfo",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-estop",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_etiquette-gfb",
+				"/Game/Cubex/Securite/SM_Extincteur_5lb/SM_Extincteur_5lb/Materials/manometre",
+				"/Game/Cubex/Securite/SM_Extincteur_5lb/SM_Extincteur_5lb/Materials/marque",
+				"/Game/Cubex/Securite/SM_Extincteur_5lb/SM_Extincteur_5lb/Materials/mode-emploi",
+				"/Game/Cubex/Securite/SM_Trousse_Premiers_Soins/SM_Trousse_Premiers_Soins/Materials/trousse",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Etiquette_Danger",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Plaque_Signaletique"
+			]
+		},
+		{
+			"ShaderMapHash": "5562C160AC36600A",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/LandscapeLayerUsageMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "59C504B8F13900E4",
+			"Assets": [
+				"/Game/Cubex/Decor/SM_Gaine_Ventilation/SM_Gaine_Ventilation/Materials/M_Gaine_Suspension_Acier",
+				"/Game/Cubex/Galerie/Galerie_Mine4/Materials/Sangle_Acier",
+				"/Game/Cubex/Galerie/Galerie_Mine4/Materials/Treillis_Galvanise",
+				"/Game/Cubex/Galerie/Galerie_Mine4/Materials/Treillis_Rouille",
+				"/Game/Cubex/Galerie_Ouverte/Galerie_Mine4_Ouverte/Materials/Sangle_Acier",
+				"/Game/Cubex/Galerie_Ouverte/Galerie_Mine4_Ouverte/Materials/Treillis_Galvanise",
+				"/Game/Cubex/Galerie_Ouverte/Galerie_Mine4_Ouverte/Materials/Treillis_Rouille"
+			]
+		},
+		{
+			"ShaderMapHash": "5F50EAC97B10EEE4",
+			"Assets": [
+				"/Engine/EngineDebugMaterials/DebugEditorMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "63A515C47AD814F8",
+			"Assets": [
+				"/Game/CubexWeb/Materiaux/M_GLTF_Squelette"
+			]
+		},
+		{
+			"ShaderMapHash": "6625A4298A5D2399",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/SelectBrushMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "66B813AE7B2657B1",
+			"Assets": [
+				"/HairStrands/Materials/HairCardsDefaultMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "68677942E59DB2B2",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Sheen_Opaque_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "6B930A87081226A6",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_Transmission"
+			]
+		},
+		{
+			"ShaderMapHash": "6ED078AAF89FFE0B",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "6FB5FBE4E5D3EB66",
+			"Assets": [
+				"/Engine/VREditor/SnapGrid/SnapGridMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "6FF3FFACC42154F2",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Opaque"
+			]
+		},
+		{
+			"ShaderMapHash": "719297F7521FB444",
+			"Assets": [
+				"/Engine/EditorMaterials/Camera/CineMat"
+			]
+		},
+		{
+			"ShaderMapHash": "72572A97D01A2037",
+			"Assets": [
+				"/MeshModelingToolsetExp/Materials/LineSetOverlaidComponentMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "76B16CDF54E5995D",
+			"Assets": [
+				"/HairStrands/Materials/HairDebugMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "7B0E575610564BCF",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Masked_OneSided"
+			]
+		},
+		{
+			"ShaderMapHash": "7C856115A2CF53A4",
+			"Assets": [
+				"/Engine/EngineMaterials/PPM_DefaultCalibrationGrayscale"
+			]
+		},
+		{
+			"ShaderMapHash": "81D772BD08D67621",
+			"Assets": [
+				"/Engine/EngineMaterials/DefaultDeferredDecalMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "823826C9D111294E",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Opaque_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "833B72151E74D2E1",
+			"Assets": [
+				"/Game/Cubex/Sol/M_Sol_Chantier"
+			]
+		},
+		{
+			"ShaderMapHash": "84DAFFEA743E556E",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/MaskBrushMaterial",
+				"/Engine/EditorLandscapeResources/MaskBrushMaterial_MaskedRegion"
+			]
+		},
+		{
+			"ShaderMapHash": "8652FFC356192A6C",
+			"Assets": [
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_acier-zingue",
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_boyau-air-bp",
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_boyau-air-hp",
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_cable-acier",
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_spirale",
+				"/Game/Cubex/AirEauElec_Pieces/P01_Air/SM_AEE_P01_Air_Pieces/Materials/M_AEE_tresse-inox",
+				"/Game/Cubex/AirEauElec_Pieces/P02_Eau/SM_AEE_P02_Eau_Pieces/Materials/M_AEE_acier-zingue",
+				"/Game/Cubex/AirEauElec_Pieces/P02_Eau/SM_AEE_P02_Eau_Pieces/Materials/M_AEE_boyau-eau",
+				"/Game/Cubex/AirEauElec_Pieces/P02_Eau/SM_AEE_P02_Eau_Pieces/Materials/M_AEE_cable-acier",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_acier-zingue",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_gaine-600v",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_gris-peint",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_inox-sale",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_jaune-plastique",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_rouge-bouton",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_rouge-peint",
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_spirale",
+				"/Game/Cubex/AirEauElec_Pieces/P04_Balisage/SM_AEE_P04_Balisage_Pieces/Materials/M_AEE_acier-zingue",
+				"/Game/Cubex/AirEauElec_Pieces/P04_Balisage/SM_AEE_P04_Balisage_Pieces/Materials/M_AEE_orange-peint",
+				"/Game/Cubex/AirEauElec_Pieces/P04_Balisage/SM_AEE_P04_Balisage_Pieces/Materials/M_AEE_orange-plastique",
+				"/Game/Cubex/Galerie/Galerie_Mine4/Materials/Roc_Galerie",
+				"/Game/Cubex/Galerie_Ouverte/Galerie_Mine4_Ouverte/Materials/Roc_Galerie"
+			]
+		},
+		{
+			"ShaderMapHash": "8A5C1CD4EA823072",
+			"Assets": [
+				"/Engine/EngineMaterials/M_InvalidLightmapSettings"
+			]
+		},
+		{
+			"ShaderMapHash": "8B613A335BD55497",
+			"Assets": [
+				"/Game/Lavage/Materiaux/M_Lavage_Levier"
+			]
+		},
+		{
+			"ShaderMapHash": "8B7859DC586EF905",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Mask",
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Mask_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "8CD2B6B393EF07CC",
+			"Assets": [
+				"/Game/Cubex/AirEauElec_Pieces/P04_Balisage/SM_AEE_P04_Balisage_Pieces/Materials/M_AEE_banderole"
+			]
+		},
+		{
+			"ShaderMapHash": "8EF6C07C22EB4348",
+			"Assets": [
+				"/Game/Lavage/Web/M_LavWeb_Boyau"
+			]
+		},
+		{
+			"ShaderMapHash": "8F003D8B60533E15",
+			"Assets": [
+				"/ControlRig/M_Manip"
+			]
+		},
+		{
+			"ShaderMapHash": "95E62D66F49993BA",
+			"Assets": [
+				"/Engine/EngineMaterials/PPM_DefaultCalibrationColor"
+			]
+		},
+		{
+			"ShaderMapHash": "9B1548B0DC8CB3A5",
+			"Assets": [
+				"/Game/Lavage/Materiaux/M_Lavage_Conduite"
+			]
+		},
+		{
+			"ShaderMapHash": "9BA68C7C4F58DB5D",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Default_Mask_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "9CFCB47471CC9B0C",
+			"Assets": [
+				"/Game/Cubex/AirEauElec_Pieces/P03_Electricite/SM_AEE_P03_Electricite_Pieces/Materials/M_AEE_vitre"
+			]
+		},
+		{
+			"ShaderMapHash": "9FE7D39DEE67390E",
+			"Assets": [
+				"/Engine/EditorMaterials/PhAT_UnselectedMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "A11E7EBF38563F44",
+			"Assets": [
+				"/Engine/EditorMaterials/PreviewShadowIndicatorMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "A1A4BFD76229CCC7",
+			"Assets": [
+				"/Game/Lavage/Materiaux/M_Lavage_Laiton"
+			]
+		},
+		{
+			"ShaderMapHash": "A1FF5B8E68A06E07",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Transmission_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "A32E24A4666AC841",
+			"Assets": [
+				"/Game/Cubex/Decor/SM_Bidon_Huile_20L/SM_Bidon_Huile_20L/Materials/M_Bidon_Huile_20L",
+				"/Game/Cubex/Decor/SM_Boite_Cles/SM_Boite_Cles/Materials/M_Boite_Cles",
+				"/Game/Cubex/Decor/SM_Chaudiere_Graisse/SM_Chaudiere_Graisse/Materials/M_Chaudiere_Graisse",
+				"/Game/Cubex/Decor/SM_Chevalet_Bois/SM_Chevalet_Bois/Materials/M_Chevalet_Bois",
+				"/Game/Cubex/Decor/SM_Racloir_Monterie/SM_Racloir_Monterie/Materials/M_Racloir_Monterie",
+				"/Game/Cubex/Decor/SM_Tete_V30/SM_Tete_V30/Materials/M_Tete_V30",
+				"/Game/Cubex/Galerie_Ouverte/Galerie_Mine4_Ouverte/Materials/Sol_Galerie",
+				"/Game/Cubex/Securite/SM_Affiche_Acces_Interdit/SM_Affiche_Acces_Interdit/Materials/M_Affiche_acces-interdit",
+				"/Game/Cubex/Securite/SM_Affiche_Forage_En_Cours/SM_Affiche_Forage_En_Cours/Materials/M_Affiche_forage-en-cours",
+				"/Game/Cubex/Securite/SM_Barricade_Ruban/SM_Barricade_Ruban/Materials/M_Carte_Barricade",
+				"/Game/Cubex/Securite/SM_Barricade_Ruban/SM_Barricade_Ruban/Materials/M_Ruban_Danger",
+				"/Game/Cubex/Securite/SM_Bloc_Retractable/SM_Bloc_Retractable/Materials/M_Bloc_Carter",
+				"/Game/Cubex/Securite/SM_Bloc_Retractable/SM_Bloc_Retractable/Materials/M_Bloc_Etiquette",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Boite_Cadenassage",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Boite_Cadenassage_Facade",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Cadenas_1f5fb4",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Cadenas_c8161c",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Cadenas_Etiquette",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Etiquette_Cadenassage",
+				"/Game/Cubex/Securite/SM_Cadenassage_Ensemble/SM_Cadenassage_Ensemble/Materials/M_Pince_Vinyle",
+				"/Game/Cubex/Securite/SM_Carte_Barricade/SM_Carte_Barricade/Materials/M_Carte_Barricade",
+				"/Game/Cubex/Securite/SM_Casing_Rouge/SM_Casing_Rouge/Materials/M_Casing_Dedans",
+				"/Game/Cubex/Securite/SM_Casing_Rouge/SM_Casing_Rouge/Materials/M_Casing_Rouge_0",
+				"/Game/Cubex/Securite/SM_Cone_Collet/SM_Cone_Collet/Materials/M_Cone_Base",
+				"/Game/Cubex/Securite/SM_Cone_Collet/SM_Cone_Collet/Materials/M_Cone_Rouge",
+				"/Game/Cubex/Securite/SM_Couvercle_Monterie/SM_Couvercle_Monterie/Materials/M_Monterie_Dessous",
+				"/Game/Cubex/Securite/SM_Couvercle_Monterie/SM_Couvercle_Monterie/Materials/M_Monterie_Jaune",
+				"/Game/Cubex/Securite/SM_Couvercle_Trou/SM_Couvercle_Trou/Materials/M_Couvercle_Trou",
+				"/Game/Cubex/Securite/SM_Harnais_Avec_Longe/SM_Harnais_Avec_Longe/Materials/M_Harnais_Plaque",
+				"/Game/Cubex/Securite/SM_Harnais_Avec_Longe/SM_Harnais_Avec_Longe/Materials/M_Harnais_Sangle",
+				"/Game/Cubex/Securite/SM_Harnais_Avec_Longe/SM_Harnais_Avec_Longe/Materials/M_Longe_Etiquette",
+				"/Game/Cubex/Securite/SM_Harnais_Avec_Longe/SM_Harnais_Avec_Longe/Materials/M_Longe_Housse",
+				"/Game/Cubex/Securite/SM_Harnais_Avec_Longe/SM_Harnais_Avec_Longe/Materials/M_Longe_Sangle",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Acier_Nu",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Fonte_Peinte_Huileuse",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Laiton_Terni",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Moteur_Bleu_Use",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Peinture_Grise_Use",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Peinture_Jaune_Use",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Peinture_Rouge_Use",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Tole_Larmee",
+				"/Game/Cubex/Surcompresseur/SM_Surcompresseur/Materials/M_Tuyau_Galvanise"
+			]
+		},
+		{
+			"ShaderMapHash": "AA5157759FDEE2A5",
+			"Assets": [
+				"/InterchangeAssets/gltf/Substrate/M_GLTF"
+			]
+		},
+		{
+			"ShaderMapHash": "AA929ABB8FB38C74",
+			"Assets": [
+				"/CommonUI/M_UI_VirtualPointer"
+			]
+		},
+		{
+			"ShaderMapHash": "ACA9AA9B32F4821F",
+			"Assets": [
+				"/Engine/EngineMaterials/DefaultTextMaterialOpaque"
+			]
+		},
+		{
+			"ShaderMapHash": "ACFBDABA89F62764",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Sheen_Blend"
+			]
+		},
+		{
+			"ShaderMapHash": "AE1B4C963A78F905",
+			"Assets": [
+				"/Engine/EngineMaterials/DefaultLightFunctionMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "B13149AD244E6EAE",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_Sheen"
+			]
+		},
+		{
+			"ShaderMapHash": "B2BE2B2974ED3F84",
+			"Assets": [
+				"/Engine/EngineMaterials/FlattenMaterial_VT"
+			]
+		},
+		{
+			"ShaderMapHash": "B2DBA93004098569",
+			"Assets": [
+				"/Engine/EngineMaterials/GizmoMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "B66FAAF7730E8535",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Default_Blend"
+			]
+		},
+		{
+			"ShaderMapHash": "B89998D45F441200",
+			"Assets": [
+				"/Engine/EngineMaterials/FlattenMaterial_WS_Normal_VT"
+			]
+		},
+		{
+			"ShaderMapHash": "B98B2F4A2FAB5136",
+			"Assets": [
+				"/HairStrands/Materials/HairDefaultMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "C22FB1234B61D237",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_Default"
+			]
+		},
+		{
+			"ShaderMapHash": "C30D60332EFABBF2",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Sheen_Mask_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "C3FB020D1AEE24FB",
+			"Assets": [
+				"/Engine/EngineMaterials/DefaultMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "C92E6BD818F12141",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_SpecularGlossiness"
+			]
+		},
+		{
+			"ShaderMapHash": "CA8674F3B13CBD6E",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_ClearCoat"
+			]
+		},
+		{
+			"ShaderMapHash": "CB3C0BC03D47C083",
+			"Assets": [
+				"/Engine/VREditor/TransformGizmo/Xray"
+			]
+		},
+		{
+			"ShaderMapHash": "D1E147EBDB7D202B",
+			"Assets": [
+				"/ControlRig/Controls/ControlRigXRayMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "D4FE72797F114AE8",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_OutputDepthAndVelocity",
+				"/Engine/EngineMaterials/Widget3DPassThrough_Translucent_OutputDepthAndVelocity_OneSided"
+			]
+		},
+		{
+			"ShaderMapHash": "D691AE463CB5DBE5",
+			"Assets": [
+				"/SpeedTreeImporter/SpeedTree9/SpeedTreeMaster"
+			]
+		},
+		{
+			"ShaderMapHash": "D82B7C54496430E0",
+			"Assets": [
+				"/Engine/VREditor/TransformGizmo/TransformGizmoMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "DE87C2BA3E7DC06D",
+			"Assets": [
+				"/Game/Lavage/Web/M_LavWeb6_Boue"
+			]
+		},
+		{
+			"ShaderMapHash": "DF63D882F379D1B0",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_ClearCoat_Blend"
+			]
+		},
+		{
+			"ShaderMapHash": "E2D808385B40A072",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_SpecularGlossiness_Opaque_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "E64D0F075D5F1F59",
+			"Assets": [
+				"/InterchangeAssets/gltf/M_Unlit"
+			]
+		},
+		{
+			"ShaderMapHash": "E6D9AAF598772C11",
+			"Assets": [
+				"/Engine/EngineMaterials/NaniteHiddenSectionMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "E712CC0EAD68AC97",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_ClearCoat_Opaque_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "E979749BF105C104",
+			"Assets": [
+				"/Game/Lavage/Materiaux/M_Lavage_Raccord"
+			]
+		},
+		{
+			"ShaderMapHash": "ECB0A44B22D4DAFC",
+			"Assets": [
+				"/Engine/EditorMaterials/Dataflow/DataflowTwoSidedVertexMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "F130942DDF995E91",
+			"Assets": [
+				"/Engine/EngineMaterials/Widget3DPassThrough_Opaque_OneSided"
+			]
+		},
+		{
+			"ShaderMapHash": "F314DBC7FF6A2B56",
+			"Assets": [
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Blend",
+				"/InterchangeAssets/gltf/MaterialInstances/MI_Unlit_Blend_DS"
+			]
+		},
+		{
+			"ShaderMapHash": "F42DCB6D1522C1DB",
+			"Assets": [
+				"/Game/Cubex/Materiaux/M_Use_Mine_v2"
+			]
+		},
+		{
+			"ShaderMapHash": "F576EA83B76CF017",
+			"Assets": [
+				"/Engine/VREditor/TransformGizmo/Main"
+			]
+		},
+		{
+			"ShaderMapHash": "F5868DEC525EC835",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/ColorMaskBrushMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "F6AC341C3EC79AE5",
+			"Assets": [
+				"/Engine/EditorMaterials/PhAT_NoCollisionMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "F74AD40B2DF5D7F3",
+			"Assets": [
+				"/Engine/EditorLandscapeResources/SelectBrushMaterial_SelectedRegion"
+			]
+		},
+		{
+			"ShaderMapHash": "F82BB3C0809DFAEA",
+			"Assets": [
+				"/MeshModelingToolsetExp/Materials/PointSetOverlaidComponentMaterial"
+			]
+		},
+		{
+			"ShaderMapHash": "F9C9AA0D09F8BFCD",
+			"Assets": [
+				"/Game/Cubex/Details/Decals/M_Decal_Use"
+			]
+		},
+		{
+			"ShaderMapHash": "FBAD64CDF8CED744",
+			"Assets": [
+				"/Game/Lavage/Web/M_LavWeb6_BoueNet"
+			]
+		},
+		{
+			"ShaderMapHash": "FDC9E69233C6A28A",
+			"Assets": [
+				"/Game/Cubex/Details/M_Lentille_DEL"
+			]
+		}
+	]
+}

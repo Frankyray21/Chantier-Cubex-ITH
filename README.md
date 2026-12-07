@@ -3,6 +3,16 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Version Unreal (lavage)
+
+Page : https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/ (lien « Version Unreal (lavage) » en bas à gauche du jeu).
+
+Chantier Cubex rendu par Unreal Engine 5.9 en WebAssembly (build web « Version 6 ») : sol mouillé et rigole, boue sur la Cubex, déblais au collet, boyau jaune. Sans travailleur ni jet.
+
+- Taille : 390 Mo (premier chargement long, ensuite en cache). PlancherWeb59.wasm (202 Mo) et PlancherWeb59-Wasm.ucas (185 Mo) sont coupés en morceaux de 90 Mo, recollés par le service worker (sw.js).
+- L’isolation COOP/COEP exigée par Unreal est ajoutée par le service worker (GitHub Pages ne permet pas d’en-têtes) : la page se recharge une fois au premier accès.
+- Ordinateur avec navigateur récent (Chrome/Edge) conseillé ; WebGPU ou WebGL2 requis.
+
 ## Roches variées sur la place de travail (v52)
 
 Demande de François, avec 12 photos de places de travail : il manquait de roches et de variété. Le sol de cuttings fins
