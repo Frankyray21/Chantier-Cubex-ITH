@@ -3,12 +3,17 @@ package ca.cubex.chantier;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -22,12 +27,15 @@ import java.util.Map;
 
 /**
  * Jeu Chantier Cubex ITH hors ligne : le site est dans les assets de l'APK (dossier « site ») et servi par la WebView
- * sous une adresse https fixe (aucune requête réseau). Le jeu est ouvert en qualité maximale (?qualite=max) ;
- * s'il manque de mémoire graphique, la page redescend d'elle-même (qualité tablette, puis allégée).
+ * sous une adresse https fixe (aucune requête réseau). Le jeu est ouvert en qualité maximale (?qualite=max).
+ * (v58) Si l'appareil manque de mémoire (moteur de la WebView tué pendant l'envoi des textures, ou appli fermée par
+ * Android pendant le chargement), le jeu est relancé un cran plus bas : max → tablette → allégée. La qualité qui a
+ * chargé est retenue pour les lancements suivants ; une nouvelle version de l'appli réessaie la qualité maximale.
  */
 public class Principale extends Activity {
     static final String HOTE = "appassets.androidplatform.net";
-    static final String DEPART = "https://" + HOTE + "/index.html?qualite=max";
+    static final String[] NIVEAUX = { "max", "mobile", "legere" };
+    static final String[] NOMS = { "maximale", "tablette", "allégée" };
 
     static final Map<String, String> TYPES = new HashMap<>();
     static {
@@ -51,13 +59,51 @@ public class Principale extends Activity {
     }
 
     WebView vue;
+    FrameLayout cadre;
+    SharedPreferences pref;
+    int version;
 
-    @SuppressLint("SetJavaScriptEnabled")
+    int niveau() {
+        String n = pref.getString("niveau", "max");
+        for (int i = 0; i < NIVEAUX.length; i++) if (NIVEAUX[i].equals(n)) return i;
+        return 0;
+    }
+
+    void retiens(String n, boolean enCours) {
+        pref.edit().putString("niveau", n).putBoolean("enCours", enCours).putInt("version", version).commit();
+    }
+
+    /** appelé par le jeu (js/main.js) quand il a fini de charger, avec la qualité réellement utilisée */
+    public class Pont {
+        @JavascriptInterface
+        public void charge(String qualite) { retiens(qualite == null ? "max" : qualite, false); }
+    }
+
     @Override
     protected void onCreate(Bundle etat) {
         super.onCreate(etat);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        pref = getSharedPreferences("cubex", MODE_PRIVATE);
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception ignore) { }
+        // nouvelle version de l'appli : on réessaie la qualité maximale
+        if (pref.getInt("version", -1) != version) retiens("max", false);
+        // le chargement précédent ne s'est pas terminé (appli fermée par Android faute de mémoire) : un cran plus bas
+        else if (pref.getBoolean("enCours", false)) {
+            int i = Math.min(niveau() + 1, NIVEAUX.length - 1);
+            retiens(NIVEAUX[i], false);
+            Toast.makeText(this, "Mémoire insuffisante au dernier lancement : qualité " + NOMS[i], Toast.LENGTH_LONG).show();
+        }
+        cadre = new FrameLayout(this);
+        cadre.setBackgroundColor(0xFF000000);
+        setContentView(cadre);
+        pleinEcran();
+        creeVue(etat);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    void creeVue(Bundle etat) {
         vue = new WebView(this);
+        vue.addJavascriptInterface(new Pont(), "CubexAndroid");
         vue.setBackgroundColor(0xFF000000);
         WebSettings r = vue.getSettings();
         r.setJavaScriptEnabled(true);
@@ -70,6 +116,7 @@ public class Principale extends Activity {
         String ver = "?";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignore) { }
         r.setUserAgentString(r.getUserAgentString() + " CubexAPK/" + ver);
+        r.setOffscreenPreRaster(false);
         vue.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
@@ -96,6 +143,21 @@ public class Principale extends Activity {
                 }
             }
 
+            // le moteur de la WebView a été tué (mémoire pleine) : sans ceci, Android ferme toute l'appli.
+            // On remplace la vue et on relance le jeu un cran plus bas.
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                int i = Math.min(niveau() + 1, NIVEAUX.length - 1);
+                retiens(NIVEAUX[i], false);
+                cadre.removeView(v);
+                v.destroy();
+                if (v == vue) {
+                    Toast.makeText(Principale.this, "Mémoire graphique pleine : relance en qualité " + NOMS[i], Toast.LENGTH_LONG).show();
+                    cadre.postDelayed(() -> creeVue(null), 400);
+                }
+                return true;
+            }
+
             // liens hors de l'appli (ex. version Unreal en ligne) : ouverts dans le navigateur
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
@@ -105,10 +167,11 @@ public class Principale extends Activity {
                 return true;
             }
         });
-        setContentView(vue);
-        pleinEcran();
-        if (etat != null) vue.restoreState(etat);
-        else vue.loadUrl(DEPART);
+        cadre.addView(vue, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (etat != null && vue.restoreState(etat) != null) return;
+        String n = NIVEAUX[niveau()];
+        retiens(n, true);
+        vue.loadUrl("https://" + HOTE + "/index.html?qualite=" + n);
     }
 
     void pleinEcran() {
@@ -134,18 +197,18 @@ public class Principale extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle etat) {
         super.onSaveInstanceState(etat);
-        vue.saveState(etat);
+        if (vue != null) vue.saveState(etat);
     }
 
     @Override
-    protected void onPause() { super.onPause(); vue.onPause(); }
+    protected void onPause() { super.onPause(); if (vue != null) vue.onPause(); }
 
     @Override
-    protected void onResume() { super.onResume(); vue.onResume(); }
+    protected void onResume() { super.onResume(); if (vue != null) vue.onResume(); }
 
     @Override
     public void onBackPressed() {
-        if (vue.canGoBack()) vue.goBack();
+        if (vue != null && vue.canGoBack()) vue.goBack();
         else super.onBackPressed();
     }
 }

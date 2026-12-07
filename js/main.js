@@ -82,7 +82,16 @@ async function prepareAffichage() {
   const textures = new Set();
   S.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k in m) { const v = m[k]; if (v?.isTexture && v.image && !v.isRenderTargetTexture) textures.add(v); } });
   let i = 0;
-  for (const t of textures) { renderer.initTexture(t); if (++i % 12 === 0) { etape(`textures ${i} / ${textures.size}`, 0.2 + 0.4 * i / textures.size); await image(); } }
+  // (v58) tablette, téléphone et appli Android : la copie de chaque image (mémoire vive) est libérée dès que sa texture
+  // est sur la carte graphique, lot par lot, pour ne jamais garder les deux en entier en même temps (pic de mémoire)
+  const libereAuFil = mobile || apk;
+  for (const t of textures) {
+    renderer.initTexture(t);
+    if (++i % 12 === 0) {
+      if (libereAuFil) try { libereImages(renderer, S); } catch (_) { }
+      etape(`textures ${i} / ${textures.size}`, 0.2 + 0.4 * i / textures.size); await image();
+    }
+  }
   // 3) une passe sans tri ni masque : toutes les géométries (pièces cachées, niveaux de détail proches) et toutes les variantes
   //    de shaders (ombres comprises) sont prêtes avant qu'elles servent. L'écran de chargement couvre le canevas.
   etape('géométries et ombres', 0.65); await image();
@@ -129,8 +138,10 @@ async function prepareAffichage() {
   $('#charge-txt').textContent = 'Préparation de l’affichage… textures';
   try { window.__cubex.textures = adapteTextures(ch.scene, { mobile, budgetMo: legere ? 220 : 480 }); } catch (e) { console.warn('textures non adaptées :', e); }
   await prepareAffichage();
-  if (mobile) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
+  if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
   $('#chargement').hidden = true; $('#accueil').hidden = false;
+  // (v58) appli Android : le jeu est chargé, l'appli retient cette qualité comme celle qui marche sur l'appareil
+  try { window.CubexAndroid?.charge(window.__cubex.qualite); } catch (_) { }
 
   // ---------- bandeau d'invite (style « Bandeau ») près de l'objet visé ----------
   let survol = null;
@@ -306,7 +317,7 @@ async function prepareAffichage() {
   if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
   // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
   if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
-  if (apk && $('#version')) $('#version').textContent += ' · appli Android' + (mobile ? ' (qualité réduite : mémoire)' : '');
+  if (apk && $('#version')) $('#version').textContent += ' · appli Android · qualité ' + ({ max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'allégée' }[window.__cubex.qualite] || window.__cubex.qualite);
 
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
