@@ -7,16 +7,29 @@ import { Amenagement } from './amenagement.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 import { Arrosage } from './arrosage.js';
+import { adapteTextures, libereImages } from './qualite.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
 const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const params = new URLSearchParams(location.search);
-// qualité auto : « mobile » sur écran tactile / téléphone, forçable par ?qualite=mobile|haute
-const mobile = params.has('qualite') ? params.get('qualite') === 'mobile'
-  : (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+// qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
+// forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
+const qualite = params.get('qualite');
+const legere = qualite === 'legere';
+const mobile = qualite ? qualite === 'mobile' || legere
+  : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
-renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, legere ? 1 : mobile ? 1.5 : 1.75));
+// (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  const el = document.querySelector('#charge-txt'); document.querySelector('#chargement').hidden = false;
+  if (!legere) {
+    if (el) el.textContent = 'Mémoire graphique pleine : rechargement en qualité allégée…';
+    const u = new URL(location.href); u.searchParams.set('qualite', 'legere'); setTimeout(() => location.replace(u.href), 800);
+  } else if (el) el.textContent = 'Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.';
+});
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
@@ -32,7 +45,7 @@ const ch = new Chantier(renderer, { mobile }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
-window.__cubex = { ch, camera, ctl, THREE, U, qualite: mobile ? 'mobile' : 'haute' };
+window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : 'haute' };
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function vise(x, y) {
@@ -106,7 +119,11 @@ async function prepareAffichage() {
   await arro.prepare().catch(e => console.warn('arrosage non préparé :', e));
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
+  // (v56) mémoire graphique : images en double partagées partout ; sur tablette et téléphone, résolution selon l'objet
+  $('#charge-txt').textContent = 'Préparation de l’affichage… textures';
+  try { window.__cubex.textures = adapteTextures(ch.scene, { mobile, budgetMo: legere ? 220 : 480 }); } catch (e) { console.warn('textures non adaptées :', e); }
   await prepareAffichage();
+  if (mobile) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
   $('#chargement').hidden = true; $('#accueil').hidden = false;
 
   // ---------- bandeau d'invite (style « Bandeau ») près de l'objet visé ----------
@@ -279,6 +296,8 @@ async function prepareAffichage() {
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
+  // (v56) la version Unreal pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
+  if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
 
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }

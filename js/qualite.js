@@ -1,0 +1,161 @@
+// qualite.js : mémoire graphique adaptée à l'appareil (v56).
+// Le jeu chargeait ~940 Mo de textures (non compressées en mémoire graphique) : trop pour une tablette ou un téléphone,
+// où le navigateur perd le contexte WebGL ou recharge la page. Deux passes, faites une fois après le chargement :
+//  1) partout : une image identique chargée par plusieurs modèles (mêmes pixels, même taille) n'est envoyée qu'une fois
+//     à la carte graphique (les deux travailleurs, les lots air/eau/électricité, etc.). Aucun changement à l'image.
+//  2) tablette et téléphone seulement : chaque texture garde la résolution que l'écran peut montrer pour l'objet qui la
+//     porte (taille de l'objet × densité de pixels vue de près). Un gros objet garde 1024 ; une botte, un gant, un œil
+//     descendent à 512, 256 ou 128 sans différence visible à l'écran. Occlusion et rugosité (variations douces) :
+//     un cran de moins. L'ordinateur garde toutes ses textures telles quelles.
+// Rien n'est retiré de la scène : seuls les octets des images changent.
+import * as THREE from '../vendor/three.module.min.js';
+
+const ROLES_DOUX = new Set(['aoMap', 'roughnessMap', 'metalnessMap', 'specularIntensityMap', 'lightMap']);
+const ROLES = ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'specularIntensityMap', 'bumpMap', 'alphaMap', 'lightMap', 'clearcoatNormalMap'];
+
+const dims = im => [im?.naturalWidth || im?.videoWidth || im?.width || 0, im?.naturalHeight || im?.videoHeight || im?.height || 0];
+const estImage = im => im && (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap
+  || typeof HTMLImageElement !== 'undefined' && im instanceof HTMLImageElement
+  || typeof HTMLCanvasElement !== 'undefined' && im instanceof HTMLCanvasElement
+  || typeof OffscreenCanvas !== 'undefined' && im instanceof OffscreenCanvas);
+
+// empreinte des pixels (image réduite à 16 × 16) pour reconnaître deux fois la même image
+function empreinte(im, w, h, cv) {
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.clearRect(0, 0, 16, 16); c.drawImage(im, 0, 0, w, h, 0, 0, 16, 16);
+  const d = c.getImageData(0, 0, 16, 16).data;
+  let a = 2166136261 >>> 0, b = 5381;
+  for (let i = 0; i < d.length; i++) { a = Math.imul(a ^ d[i], 16777619) >>> 0; b = (Math.imul(b, 33) + d[i]) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+
+// réduction par moitiés successives (filtrage propre, comme une chaîne de mipmaps)
+function reduit(im, w, h, W, H) {
+  let src = im, sw = w, sh = h;
+  while (sw > W || sh > H) {
+    const nw = Math.max(W, sw >> 1), nh = Math.max(H, sh >> 1);
+    const cv = document.createElement('canvas'); cv.width = nw; cv.height = nh;
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(src, 0, 0, sw, sh, 0, 0, nw, nh);
+    src = cv; sw = nw; sh = nh;
+  }
+  return src;
+}
+
+const p2 = v => 2 ** Math.round(Math.log2(Math.max(1, v)));
+
+/**
+ * scene : la scène chargée ; mobile : tablette ou téléphone.
+ * Renvoie un bilan { avantMo, apresMo, partagees, reduites }.
+ */
+export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
+  const t0 = performance.now();
+  // sources d'images → textures qui les utilisent, rôle et taille des objets qui les portent
+  const sources = new Map();
+  const sphere = new THREE.Sphere(), boite = new THREE.Box3(), ech = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!o.isMesh && !o.isPoints && !o.isLine) return;
+    let D = 0;
+    if (o.geometry) {
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      boite.copy(o.geometry.boundingBox);
+      if (o.isInstancedMesh) { D = 99; }   // instances semées sur toute la place : garder la texture
+      else if (!boite.isEmpty()) { boite.getBoundingSphere(sphere); o.matrixWorld.decompose(ech, new THREE.Quaternion(), ech); D = 2 * sphere.radius * Math.max(Math.abs(ech.x), Math.abs(ech.y), Math.abs(ech.z)); }
+    }
+    for (const m of [o.material].flat()) {
+      if (!m) continue;
+      for (const k of ROLES) {
+        const t = m[k];
+        if (!t?.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isData3DTexture || t.isCompressedTexture || !t.source) continue;
+        let e = sources.get(t.source);
+        if (!e) sources.set(t.source, e = { textures: new Set(), D: 0, doux: true, transparent: false, rep: 1 });
+        e.textures.add(t); e.D = Math.max(e.D, D);
+        if (!ROLES_DOUX.has(k)) e.doux = false;
+        if (m.transparent || m.alphaTest > 0 || k === 'alphaMap') e.transparent = true;
+        e.rep = Math.max(e.rep, Math.abs(t.repeat.x), Math.abs(t.repeat.y));
+      }
+    }
+  });
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16;
+  const octets = (w, h) => w * h * 4 * 1.333;
+  let avant = 0, apres = 0, partagees = 0, reduites = 0; const detail = [];
+  const parCle = new Map();
+  for (const [src, e] of sources) {
+    const im = src.data; if (!estImage(im)) continue;
+    const [w, h] = dims(im); if (!w || !h) continue;
+    avant += octets(w, h);
+    // 1) même image déjà vue : les textures pointent vers la première source (une seule copie en mémoire graphique)
+    let cle = null;
+    try { cle = `${w}x${h}:${empreinte(im, w, h, cv)}`; } catch (_) { /* image d'un autre domaine : on la garde */ }
+    const deja = cle && parCle.get(cle);
+    if (deja) {
+      for (const t of e.textures) { t.source = deja.src; t.needsUpdate = true; }
+      deja.e.D = Math.max(deja.e.D, e.D); deja.e.doux &&= e.doux; deja.e.transparent ||= e.transparent; deja.e.rep = Math.max(deja.e.rep, e.rep);
+      for (const t of e.textures) deja.e.textures.add(t);
+      partagees++; continue;
+    }
+    if (cle) parCle.set(cle, { src, e });
+  }
+  // 2) tablette / téléphone : résolution selon la taille de l'objet à l'écran, dans un budget de mémoire.
+  //    Vu de près (≈ 1,5 m) sur tablette, un objet de D m couvre ~800 × D pixels ; le dépliage UV en demande ~1000 × D texels.
+  //    Si le total dépasse le budget, la densité baisse par paliers (les gros objets gardent toujours plus que les petits).
+  const liste = [...parCle.values()].map(({ src, e }) => { const [w, h] = dims(src.data); return { src, e, w, h, W: w, H: h }; });
+  const taille = (x, k) => {
+    if (!mobile || x.e.transparent) return 1;
+    let cible = p2(x.e.D * x.e.rep * k);
+    if (x.e.doux) cible /= 2;
+    cible = Math.min(1024, Math.max(128, cible));
+    return Math.min(1, cible / Math.max(x.w, x.h));
+  };
+  let k = 1000;
+  for (let essai = 0; essai < 8; essai++) {
+    let tot = 0;
+    for (const x of liste) { const f = taille(x, k); x.W = Math.max(4, Math.round(x.w * f)); x.H = Math.max(4, Math.round(x.h * f)); tot += octets(x.W, x.H); }
+    if (!mobile || tot <= budgetMo * 1e6 || k < 300) break;
+    k /= Math.SQRT2;
+  }
+  for (const { src, e, w, h, W, H } of liste) {
+    let w2 = W, h2 = H;
+    if (W < w) {
+      try {
+        const im = src.data;
+        src.data = reduit(im, w, h, W, H); src.needsUpdate = true;
+        for (const t of e.textures) t.needsUpdate = true;
+        if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close?.();
+        reduites++;
+      } catch (err) { console.warn('texture non réduite :', err); w2 = w; h2 = h; }
+    }
+    apres += octets(w2, h2);
+    detail.push([+(octets(w2, h2) / 1e6).toFixed(1), [...e.textures][0].name || '?', `${w}→${w2}`, +e.D.toFixed(2), e.doux ? 'doux' : '', e.transparent ? 'alpha' : '']);
+  }
+  detail.sort((a, b) => b[0] - a[0]);
+  const bilan = { densite: Math.round(k), budgetMo: mobile ? budgetMo : null, avantMo: Math.round(avant / 1e6), apresMo: Math.round(apres / 1e6), partagees, reduites, ms: Math.round(performance.now() - t0), detail: detail.slice(0, 40) };
+  return bilan;
+}
+
+/**
+ * Tablette et téléphone : une fois les textures envoyées à la carte graphique, la copie des images gardée par le
+ * navigateur est remplacée par une vignette de 8 × 8 (sur ces appareils, la mémoire graphique et la mémoire vive sont
+ * la même : la copie doublait la place prise). Si une texture devait être renvoyée plus tard, elle le serait depuis la
+ * vignette (floue) au lieu de faire planter la page ; aucun code du jeu ne renvoie ces images après le chargement.
+ */
+export function libereImages(renderer, scene) {
+  const vues = new Set(); let n = 0, mo = 0;
+  scene.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k of ROLES) { const t = m[k]; if (t?.isTexture && t.source && !t.isDataTexture && !t.isData3DTexture && !t.isCompressedTexture) vues.add(t); } });
+  const parSource = new Map();
+  for (const t of vues) { const l = parSource.get(t.source) || []; l.push(t); parSource.set(t.source, l); }
+  for (const [src, ts] of parSource) {
+    const im = src.data; if (!estImage(im)) continue;
+    // toutes les textures de cette image doivent déjà être sur la carte graphique, à jour
+    if (!ts.every(t => { const p = renderer.properties.get(t); return p.__webglTexture && p.__version === t.version; })) continue;
+    const [w, h] = dims(im); if (w <= 8 && h <= 8) continue;
+    try {
+      src.data = reduit(im, w, h, 8, 8);
+      if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close?.();
+      n++; mo += w * h * 4 / 1e6;
+    } catch (_) { /* on garde l'image */ }
+  }
+  return { images: n, mo: Math.round(mo) };
+}

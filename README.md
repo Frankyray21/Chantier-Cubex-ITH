@@ -3,6 +3,22 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Tablette et téléphone (v56)
+
+Le jeu ne marchait pas sur la tablette de François : il demandait ~920 Mo de textures et ~240 Mo de géométrie à la carte
+graphique, plus une copie de chaque image en mémoire vive (sur tablette et téléphone, c'est la même mémoire). Le
+navigateur perdait le contexte WebGL ou rechargeait la page. `js/qualite.js` :
+
+- **Partout** : une image identique chargée par plusieurs modèles (mêmes pixels) n'est envoyée qu'une fois (69 images,
+  920 → 750 Mo). Aucun changement visible ; l'ordinateur garde toutes ses textures en pleine résolution.
+- **Tablette et téléphone** (écran tactile, iPad compris) : chaque texture garde la résolution que l'écran peut montrer
+  pour l'objet qui la porte (≈ 1000 texels par mètre d'objet, un cran de moins pour occlusion et rugosité), dans un budget
+  de 480 Mo : 750 → 425 Mo. Les grands objets gardent leurs 1024 ; une botte, un œil, un petit outil descendent.
+  Une fois envoyées à la carte graphique, les copies des images (≈ 330 Mo) sont libérées.
+- **Repli** : si la carte graphique manque quand même de mémoire, la page se recharge seule en `?qualite=legere`
+  (budget 220 Mo, définition d'écran 1×) au lieu de rester noire.
+- Le lien de la version Unreal (390 Mo) indique sur tablette qu'elle est faite pour l'ordinateur.
+
 ## Version Unreal (lavage)
 
 Page : https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/ (lien « Version Unreal (lavage) » en bas à gauche du jeu).
