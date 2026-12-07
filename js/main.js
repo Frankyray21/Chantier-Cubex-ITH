@@ -23,8 +23,12 @@ const legere = qualite === 'legere';
 const max = qualite === 'max';
 const mobile = qualite ? qualite === 'mobile' || legere
   : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+// (v59) effets de l'appareil (ombres, nombre de roches et de gouttes, distance de rendu) : allégés sur tablette et dans
+// l'appli Android ; les textures, elles, restent en pleine résolution en qualité max (adapteTextures reçoit « mobile »).
+const tablette = mobile || apk;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
-renderer.setPixelRatio(Math.min(devicePixelRatio, legere ? 1 : mobile ? 1.5 : max ? 2 : 1.75));
+const ratioMax = Math.min(devicePixelRatio, legere ? 1 : tablette ? 1.5 : max ? 2 : 1.75);
+renderer.setPixelRatio(ratioMax);
 // (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
@@ -39,15 +43,15 @@ renderer.domElement.addEventListener('webglcontextlost', e => {
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = tablette ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 // ombres figées : le chantier ne bouge qu'à l'application d'une partie → cartes d'ombre recalculées seulement à ce moment
 renderer.shadowMap.autoUpdate = false;
 const majOmbres = () => { renderer.shadowMap.needsUpdate = true; };
 $('#scene').appendChild(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, mobile ? 44 : 60);
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, tablette ? 44 : 60);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
-const ch = new Chantier(renderer, { mobile }); ch.camera = camera;
+const ch = new Chantier(renderer, { mobile: tablette }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
@@ -130,7 +134,7 @@ async function prepareAffichage() {
   const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
   window.__cubex.pil = pil;
   // arrosage (v46) : bourrelet de cuttings lavable au collet du trou en cours, eau qui coule sur le sol, boyau d'arrosage
-  const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile }); window.__cubex.arro = arro;
+  const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile: tablette }); window.__cubex.arro = arro;
   await arro.prepare().catch(e => console.warn('arrosage non préparé :', e));
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
@@ -351,7 +355,25 @@ async function prepareAffichage() {
       else bandeau.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px)`;
     }
   };
-  renderer.setAnimationLoop(boucle);
+  // (v59) tablette et appli : définition d'écran ajustée à la vitesse de l'appareil (vise ~30 images/s) ;
+  // les textures et la scène ne changent pas, seul le nombre de pixels calculés baisse quand l'appareil peine.
+  if (tablette) {
+    let ratio = ratioMax, cumul = 0, n = 0, prec = performance.now(), calme = 0;
+    const min = Math.min(ratioMax, 0.6);
+    renderer.setAnimationLoop(() => {
+      boucle();
+      const t = performance.now(), d = t - prec; prec = t;
+      if (d > 2000) return;                     // reprise après une pause : ne compte pas
+      cumul += d; n++;
+      if (cumul < 1500) return;
+      const moy = cumul / n; cumul = 0; n = 0;
+      let r = ratio;
+      if (moy > 40) { r = Math.max(min, ratio * (moy > 70 ? 0.75 : 0.87)); calme = 0; }
+      else if (moy < 26 && ++calme >= 3) { r = Math.min(ratioMax, ratio * 1.12); calme = 0; }
+      if (Math.abs(r - ratio) > 0.02) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
+      window.__cubex.ratio = +ratio.toFixed(2); window.__cubex.msImage = Math.round(moy);
+    });
+  } else renderer.setAnimationLoop(boucle);
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
 })().catch(e => { console.error(e); $('#charge-txt').textContent = 'Erreur de chargement : ' + e.message; });
