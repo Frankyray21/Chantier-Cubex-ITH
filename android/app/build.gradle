@@ -1,0 +1,48 @@
+// Appli Android du jeu Chantier Cubex ITH : le site entier (sauf la version Unreal) est copié dans l'APK,
+// le jeu marche donc sans réseau, en qualité maximale (?qualite=max). Bâtie par .github/workflows/apk.yml.
+plugins { id 'com.android.application' }
+
+// numéro de version lu dans index.html (« Version 57 · … ») : versionCode = 57, versionName = « 57 »
+def racine = rootProject.projectDir.parentFile
+def m = (new File(racine, 'index.html').getText('UTF-8') =~ /Version (\d+)/)
+def numero = m.find() ? m.group(1).toInteger() : 1
+
+android {
+    namespace 'ca.cubex.chantier'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ca.cubex.chantier'
+        minSdk 26
+        targetSdk 35
+        versionCode numero
+        versionName "${numero}"
+    }
+    signingConfigs {
+        appli {
+            // clé fixe : chaque nouvelle APK s'installe par-dessus la précédente (mise à jour sans désinstaller)
+            storeFile file(System.getenv('CUBEX_KEYSTORE') ?: '../cle/cubex.jks')
+            storePassword System.getenv('CUBEX_KEY_PASS') ?: 'chantier-cubex'
+            keyAlias 'cubex'
+            keyPassword System.getenv('CUBEX_KEY_PASS') ?: 'chantier-cubex'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.appli
+        }
+    }
+    // « non compressé » : modèles, images et scripts rangés tels quels dans l'APK (lecture directe, pas de décompression)
+    androidResources { noCompress += ['glb', 'jpg', 'png', 'js', 'mjs', 'json', 'html', 'gz', 'css', 'bin', 'ktx2', 'webp', 'hdr', 'wasm'] }
+    sourceSets { main { assets.srcDirs = ["$buildDir/site-assets"] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// copie du site dans les assets (dossier « site ») ; la version Unreal (390 Mo) et les fichiers de travail restent dehors
+tasks.register('copieSite', Sync) {
+    from(racine) {
+        include 'index.html', 'js/**', 'modeles/**', 'textures/**', 'decals/**', 'donnees/**', 'vendor/**'
+    }
+    into "$buildDir/site-assets/site"
+}
+preBuild.dependsOn 'copieSite'

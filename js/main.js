@@ -15,19 +15,25 @@ const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, 
 const params = new URLSearchParams(location.search);
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
 // forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
+// (v57) ?qualite=max : qualité ordinateur complète (textures pleine résolution) et définition d'écran jusqu'à 2× ;
+// c'est le réglage de l'appli Android (APK, repérée par « CubexAPK » dans son agent utilisateur).
+const apk = /CubexAPK/.test(navigator.userAgent);
 const qualite = params.get('qualite');
 const legere = qualite === 'legere';
+const max = qualite === 'max';
 const mobile = qualite ? qualite === 'mobile' || legere
   : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
-renderer.setPixelRatio(Math.min(devicePixelRatio, legere ? 1 : mobile ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, legere ? 1 : mobile ? 1.5 : max ? 2 : 1.75));
 // (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   const el = document.querySelector('#charge-txt'); document.querySelector('#chargement').hidden = false;
   if (!legere) {
-    if (el) el.textContent = 'Mémoire graphique pleine : rechargement en qualité allégée…';
-    const u = new URL(location.href); u.searchParams.set('qualite', 'legere'); setTimeout(() => location.replace(u.href), 800);
+    // (v57) qualité forcée haute ou max (appli Android) : on descend d'abord d'un cran (mobile), puis allégée
+    const cran = !mobile ? 'mobile' : 'legere';
+    if (el) el.textContent = cran === 'mobile' ? 'Mémoire graphique pleine : rechargement en qualité tablette…' : 'Mémoire graphique pleine : rechargement en qualité allégée…';
+    const u = new URL(location.href); u.searchParams.set('qualite', cran); setTimeout(() => location.replace(u.href), 800);
   } else if (el) el.textContent = 'Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.';
 });
 renderer.setSize(innerWidth, innerHeight);
@@ -45,7 +51,7 @@ const ch = new Chantier(renderer, { mobile }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
-window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : 'haute' };
+window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk };
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function vise(x, y) {
@@ -298,6 +304,9 @@ async function prepareAffichage() {
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
   // (v56) la version Unreal pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
   if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
+  // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
+  if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
+  if (apk && $('#version')) $('#version').textContent += ' · appli Android' + (mobile ? ' (qualité réduite : mémoire)' : '');
 
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
