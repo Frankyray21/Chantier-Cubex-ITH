@@ -41,7 +41,7 @@ android {
 // copie du site dans les assets (dossier « site ») ; la version Unreal (390 Mo) et les fichiers de travail restent dehors
 tasks.register('copieSite', Sync) {
     from(racine) {
-        include 'index.html', 'js/**', 'modeles/**', 'textures/**', 'decals/**', 'donnees/**', 'vendor/**'
+        include 'index.html', 'hors-ligne.json', 'js/**', 'modeles/**', 'textures/**', 'decals/**', 'donnees/**', 'vendor/**'
     }
     into "$buildDir/site-assets/site"
 }

@@ -1,0 +1,82 @@
+// Essais des équipements simulés (js/equipements/machines.js) : node --test essais/equipements.test.mjs
+// Chaque scénario est joué geste par geste comme le fait la démonstration (commande de l'étape en cours, attente sinon),
+// et doit finir sans faute ; les verrouillages de sécurité (cadenas, sectionneur, arrêt d'urgence) sont vérifiés.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MACHINES, R55, BOOSTER, majEnv } from '../js/equipements/machines.js';
+
+const neuf = () => Object.fromEntries(MACHINES.map(M => [M.id, M.etat0()]));
+function pas(E, env, dt, opts) { majEnv(env, E, opts); for (const M of MACHINES) M.pas(E[M.id], dt, env); }
+
+// joue un scénario comme la démonstration ; renvoie les fautes
+function joue(E, M, S, env = {}, opts = {}) {
+  const s = E[M.id], fautes = []; let i = 0, t = 0;
+  if (S.id.endsWith('-demarrer')) s.verifs = {};
+  s.tour = false; s.signale = false; s.essai = false; S.prepare?.(s);
+  assert.ok(S.depart(s) !== false, `${S.id} : départ refusé`);
+  while (i < S.etapes.length) {
+    assert.ok((t += 0.1) < 900, `${S.id} : bloqué à l'étape ${i + 1} « ${S.etapes[i].titre} »`);
+    majEnv(env, E, opts);
+    while (i < S.etapes.length && S.etapes[i].fait(s, env)) i++;
+    if (i >= S.etapes.length) break;
+    const e = S.etapes[i];
+    if (e.equipement && !e.fait(s, env)) {   // l'autre machine d'abord (R-55 pour le surcompresseur)
+      const N = MACHINES.find(x => x.id === e.equipement); joue(E, N, N.scenarios[0], env, opts); continue;
+    }
+    if (!e.attente && e.cmd && !(s.sortieCible !== undefined)) { const r = M.agir(s, e.cmd, env) || {}; if (r.faute) fautes.push(r.faute); assert.ok(!r.refus, `${S.id} : refus à « ${e.titre} » : ${r.refus}`); }
+    pas(E, env, 0.1, opts);
+  }
+  S.fin?.(s);
+  return fautes;
+}
+
+test('R-55 : démarrer, arrêter et cadenasser, sans faute', () => {
+  const E = neuf();
+  assert.deepEqual(joue(E, R55, R55.scenarios[0]), []);
+  assert.equal(E.r55.moteur, 'marche'); assert.ok(E.r55.p >= 100); assert.equal(E.r55.sortie, 1);
+  assert.deepEqual(joue(E, R55, R55.scenarios[1]), []);
+  assert.equal(E.r55.moteur, 'arret'); assert.ok(E.r55.cadenas); assert.ok(E.r55.p < 1);
+});
+
+test('R-55 : la panne de haute température arrête le compresseur', () => {
+  const E = neuf(); joue(E, R55, R55.scenarios[0]);
+  assert.deepEqual(joue(E, R55, R55.scenarios[2]), []);
+  assert.ok(E.r55.moteur === 'arret' && E.r55.signale && E.r55.cadenas); assert.equal(E.r55.panne, null);
+});
+
+test('surcompresseur : démarre le R-55 d\'abord, monte à 350 psi, puis s\'arrête cadenassé', () => {
+  const E = neuf(), env = {};
+  assert.deepEqual(joue(E, BOOSTER, BOOSTER.scenarios[0], env), []);
+  assert.equal(E.r55.moteur, 'marche'); assert.equal(E.surcompresseur.moteur, 'marche');
+  for (let k = 0; k < 400; k++) pas(E, env, 0.1, { demandeHP: 10 });   // la foreuse tire l'air
+  assert.ok(E.surcompresseur.p > 250 && E.surcompresseur.p <= 380, 'HP ' + E.surcompresseur.p);
+  assert.ok(E.r55.p > 80, 'R-55 ' + E.r55.p);
+  assert.deepEqual(joue(E, BOOSTER, BOOSTER.scenarios[1], env), []);
+  assert.ok(E.surcompresseur.cadenas && E.surcompresseur.p < 1);
+});
+
+test('cadenassage : rien ne démarre avec un cadenas, un cadenas ne se pose pas sous tension', () => {
+  const E = neuf(), s = E.r55;
+  assert.ok(R55.agir(s, 'sect', {}).refus);                 // cadenas posé au départ
+  R55.agir(s, 'demarrer', {}); assert.ok(s.essai && s.moteur === 'arret');
+  R55.agir(s, 'cadenas', {}); R55.agir(s, 'sect', {});
+  assert.ok(R55.agir(s, 'cadenas', {}).refus);              // sectionneur fermé
+  R55.agir(s, 'urgence', {}); assert.ok(R55.agir(s, 'demarrer', {}).refus);
+});
+
+test('fautes : démarrer vanne ouverte, couper au sectionneur en marche', () => {
+  const E = neuf(), s = E.r55;
+  for (const k of ['v_huile', 'v_courroie', 'v_boyaux', 'cadenas', 'sect']) R55.agir(s, k, {});
+  s.sortie = 1;
+  assert.equal(R55.agir(s, 'demarrer', {}).faute.g, 2);
+  assert.equal(R55.agir(s, 'sect', {}).faute.g, 1);
+  assert.equal(s.moteur, 'arret');
+});
+
+test('surcompresseur : s\'arrête seul sans air à l\'entrée', () => {
+  const E = neuf(), env = {};
+  joue(E, BOOSTER, BOOSTER.scenarios[0], env);
+  R55.agir(E.r55, 'arret', env); R55.agir(E.r55, 'purge', env);
+  for (let k = 0; k < 600 && !E.surcompresseur.defaut; k++) pas(E, env, 0.1, {});
+  assert.equal(E.surcompresseur.defaut, 'basse pression d\'entrée');
+});

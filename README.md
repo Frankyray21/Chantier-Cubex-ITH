@@ -3,6 +3,31 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Équipements simulés et jeu hors ligne (v60)
+
+**Simuler les équipements** (accueil, bouton « Simuler » de la visite libre, ou toucher un compresseur) : panneau de
+commande du compresseur R-55 et du surcompresseur R-55 Booster, à droite sur ordinateur, en bas sur téléphone et tablette
+en portrait. Cadrans (réservoir, entrée BP, sortie HP, température) et voyants vivants ; vérifications avant démarrage,
+cadenas personnel, sectionneur, démarrage étoile-triangle, arrêt, arrêt d'urgence, réarmement, vannes de sortie, d'entrée
+et de purge. Ligne d'air couplée : le R-55 alimente le surcompresseur, qui alimente la Cubex (l'air ouvert à la console
+tire sur la pression HP). Simulation continue : les machines gardent leur état en changeant de mode.
+
+Scénarios notés (fautes graves −25, fautes −10, gestes hors de l'ordre −3) : R-55 « Démarrer et mettre en pression »,
+« Arrêter et cadenasser », « Panne : haute température » ; surcompresseur « Démarrer et alimenter la foreuse » (démarre le
+R-55 d'abord), « Arrêter et cadenasser ». « ▶ Démonstration » : le jeu prend les commandes et montre chaque geste du
+doigt avec une bulle d'explication ; toucher une commande rend la main. Code : `js/equipements/machines.js` (logique),
+`js/equipements/simulateur.js` (panneau, scénarios, démonstration, vues). Essais : `node --test essais/equipements.test.mjs`.
+
+Choix à confirmer (pas dans les documents : manuel du booster F03–F05, plans du R-55) : régulation du R-55 100–125 psi,
+soupape 150 psi ; booster 300–350 psi, soupape 380 psi, arrêt sous 45 psi d'entrée ; ordre des boutons du panneau ;
+arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4.
+
+**Hors ligne** : `sw.js` (service worker) garde chaque fichier du jeu chargé en ligne. Le bouton « Hors ligne : télécharger
+et valider » de l'accueil télécharge tout le reste (≈ 55 Mo, sans la version Unreal) et valide chaque fichier par son
+empreinte SHA-256 (`hors-ligne.json`). À une nouvelle version, seuls les fichiers changés sont retéléchargés. Dans l'appli
+Android, tout est déjà dans l'APK : « Valider » relit les fichiers de l'appli.
+**Avant chaque publication** : `node outils/manifeste-hors-ligne.mjs` (le workflow de l'APK échoue si la liste n'est pas à jour).
+
 ## Tablette et téléphone (v56)
 
 Le jeu ne marchait pas sur la tablette de François : il demandait ~920 Mo de textures et ~240 Mo de géométrie à la carte

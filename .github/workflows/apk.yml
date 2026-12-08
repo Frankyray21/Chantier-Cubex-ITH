@@ -21,6 +21,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
+      - name: Liste hors ligne à jour et essais des équipements
+        run: |
+          node outils/manifeste-hors-ligne.mjs --verifier
+          node --test essais/equipements.test.mjs
       - name: Numéro de version
         id: v
         run: echo "n=$(grep -oP 'Version \K[0-9]+' index.html | head -1)" >> "$GITHUB_OUTPUT"
