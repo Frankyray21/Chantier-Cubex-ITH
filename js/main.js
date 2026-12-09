@@ -8,6 +8,8 @@ import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 import { Arrosage } from './arrosage.js';
 import { adapteTextures, libereImages } from './qualite.js';
+import { installeHorsLigne } from './hors-ligne.js';
+import { installeEquipements } from './equipements/simulateur.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -26,6 +28,8 @@ const mobile = qualite ? qualite === 'mobile' || legere
 // (v59) effets de l'appareil (ombres, nombre de roches et de gouttes, distance de rendu) : allégés sur tablette et dans
 // l'appli Android ; les textures, elles, restent en pleine résolution en qualité max (adapteTextures reçoit « mobile »).
 const tablette = mobile || apk;
+// (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
+const horsLigne = installeHorsLigne({ apk });
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
 const ratioMax = Math.min(devicePixelRatio, legere ? 1 : tablette ? 1.5 : max ? 2 : 1.75);
 renderer.setPixelRatio(ratioMax);
@@ -133,6 +137,10 @@ async function prepareAffichage() {
   // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
   const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
   window.__cubex.pil = pil;
+  // (v60) équipements simulés : panneaux du R-55 et du surcompresseur, scénarios, démonstration
+  const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
+    onMenu: () => { if (jeu.mode === 'equipements') { jeu.mode = 'visite'; $('#hud-visite').hidden = false; } } });
+  window.__cubex.eq = eq; window.__cubex.horsLigne = horsLigne;
   // arrosage (v46) : bourrelet de cuttings lavable au collet du trou en cours, eau qui coule sur le sol, boyau d'arrosage
   const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile: tablette }); window.__cubex.arro = arro;
   await arro.prepare().catch(e => console.warn('arrosage non préparé :', e));
@@ -151,21 +159,25 @@ async function prepareAffichage() {
   let survol = null;
   const bandeau = $('#bandeau');
   const montre = (id, point) => {
-    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager')) { bandeau.hidden = true; survol = null; return; }
+    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements')) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
       : jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(id) ? 'Touchez pour déplacer le chariot'
       : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
-      : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}` : 'Objet du chantier';
+      : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
+      : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
     if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
   const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
   const viseAm = (x, y) => { const v = am.vise(x, y); return v ? { id: 'equip:' + v.e.id, point: v.point, e: v.e } : null; };
-  ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = jeu.mode === 'amenager' ? viseAm(x, y) : vise(x, y); montre(v?.id, v?.point); };
+  // (v60) compresseurs : un toucher ouvre leur panneau de commande (visite libre et « Simuler les équipements »)
+  const viseSim = (x, y) => { if (jeu.mode !== 'visite' && jeu.mode !== 'equipements') return null; const v = viseAm(x, y); return v && eq.pour(v.e.type) ? v : null; };
+  ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = jeu.mode === 'amenager' ? viseAm(x, y) : viseSim(x, y) || vise(x, y); montre(v?.id, v?.point); };
   ctl.onChoix = (x, y) => {
     if (!ctl.actif) return;
     if (jeu.mode === 'amenager') { const v = viseAm(x, y); am.choisit(v ? v.e : null); if (v) montre(v.id, v.point); return; }
+    { const v = viseSim(x, y); if (v) { montre(v.id, v.point); simuler(v.e.type); return; } }
     const v = vise(x, y); if (!v) return;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
@@ -295,13 +307,21 @@ async function prepareAffichage() {
   $('#btn-equipements').onclick = amenager;
   $('#am-fermer').onclick = () => { am.ferme(); jeu.mode = 'visite'; $('#hud-visite').hidden = false; };
   $('#btn-transport').onclick = () => visite(true);
+  // (v60) simuler les équipements : visite libre + panneau de la machine choisie
+  function simuler(type) {
+    if (ac?.enCours() || rc?.enCours()) { jeu.toast('Manœuvre en cours : attendez qu\'elle finisse.', 3200); return; }
+    if (jeu.mode !== 'visite' && jeu.mode !== 'equipements' || !$('#accueil').hidden) visite(false);
+    jeu.mode = 'equipements'; $('#hud-visite').hidden = true; eq.ouvre(type);
+  }
+  $('#btn-equip-sim').onclick = () => simuler();
+  $('#btn-simuler').onclick = () => simuler();
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
   const piloter = (transport) => {
     if (!pil) return;
@@ -339,6 +359,7 @@ async function prepareAffichage() {
     ch.maj(dt);
     majCommande(dt);
     pil?.maj(dt, jeu.mode === 'pilote' && ctl.actif);
+    eq.maj(dt, jeu.mode === 'equipements' && ctl.actif);
     {   // forage (pilotage) : la roche forée depuis l'image précédente ressort au collet, soufflée par l'air du marteau
       const P = ch.pilote, f = P?.prend ? P.s.fond : null;
       if (f !== null && fondVu !== null && P.fore && f < fondVu) { const A = ch.animCubex.axe(); arro.forage(fondVu - f, A.x, A.z, P.s.eau, Math.min(1, (fondVu - f) / (0.012 * dt)), dt); }
