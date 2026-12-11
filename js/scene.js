@@ -191,7 +191,7 @@ export class Chantier {
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
     // éclats aux arêtes, rayures, rouille légère, graisse près des pièces mobiles, boue grise séchée en bas,
     // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
-    usureCubex(m.root, { ton: 0.6 });
+    usureCubex(m.root, { ton: 0.6, neuve: true });   // (v63) machine neuve et un peu sale (règle de François) : ni éclats ni rouille
     this.aoCuite = appliqueAO(m.root, await aoP);
     if (this.aoCuite && new URLSearchParams(location.search).get('ao') === 'voir') (await import('./p3d/viewer/usure-shader.js')).AO_UNIFORMS.uAOReg.value.z = 2;
     this.usureSol = m.root;
@@ -415,8 +415,8 @@ export class Chantier {
     // Même usure que la Cubex (hauteurs mesurées depuis le sol de la galerie, y = 0 ; graisse de la tête et du mât).
     const { usureCubex } = await import('./p3d/viewer/usure.js');
     const monde = new THREE.Object3D();
-    usureCubex(groupe, { reference: monde, solY: 0, ton: 0.6 });
-    usureCubex(this.suitChariot, { reference: monde, solY: 0, ton: 0.6, graisse: 0.8 });
+    usureCubex(groupe, { reference: monde, solY: 0, ton: 0.6, neuve: true });
+    usureCubex(this.suitChariot, { reference: monde, solY: 0, ton: 0.6, graisse: 0.8, neuve: true });
     // décalques (dans Unreal : DecalSize = demi-taille, y = hauteur, z = largeur avec roulis 90)
     const tl = new THREE.TextureLoader();
     const decal = (img, X, Y, Z, demiH, demiL, rotY) => {

@@ -3,6 +3,18 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Réalisme visuel (v63)
+
+Plan « expérience, réalisme et appareils », lot 3 :
+
+- **Effets d'image sur ordinateur** (`js/effets.js`, qualité haute ou maximale) : occlusion ambiante N8AO (ombres de
+  contact sous les machines, au pied des parois, dans les recoins ; d'après la profondeur seule, à demi-définition),
+  halo léger autour des lampes et projecteurs, anticrénelage SMAA. Environ +20 % de temps par image (mesure sans carte
+  graphique), compensé par la définition adaptative. `?effets=0` pour comparer sans. Tablette, téléphone et économie :
+  rendu direct, inchangé. Bibliothèques : `vendor/postprocessing/` (three.js r169, N8AO 1.10.3, licence MIT).
+- **Cubex neuve et un peu sale** (règle de François) : l'usure du shader passe en mode `neuve` (peinture intacte, ni
+  éclats ni rouille), la saleté et la boue de forage restent, lavables au boyau comme avant.
+
 ## Interface selon l'appareil (v62)
 
 Plan « expérience, réalisme et appareils », lot 2 (`js/interface.js`) :
