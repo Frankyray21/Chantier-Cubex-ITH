@@ -23,6 +23,11 @@ export class Controles {
       if (ptrs.size === 1 && this.onSaisie?.(e.clientX, e.clientY)) saisi = e.pointerId;
     });
     dom.addEventListener('pointermove', e => {
+      if (this.verrouille) {   // (v61) souris verrouillée : chaque mouvement tourne le regard ; l'objet visé est au centre
+        if (!this.actif) return;
+        this.lacet -= e.movementX * 0.0026; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - e.movementY * 0.0026));
+        this.onSurvol?.(innerWidth / 2, innerHeight / 2); return;
+      }
       const p = ptrs.get(e.pointerId);
       if (!p) { if (e.pointerType === 'mouse') this.onSurvol?.(e.clientX, e.clientY); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
@@ -34,16 +39,31 @@ export class Controles {
     const fin = e => {
       if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
       if (saisi === e.pointerId) { saisi = null; this.onLache?.(); }
-      if (depart && glisse < 8 && performance.now() - depart.t < 600) this.onChoix?.(e.clientX, e.clientY);
+      if (depart && glisse < 8 && performance.now() - depart.t < 600) {
+        // (v61) souris verrouillée : on choisit ce que vise le point blanc au centre ; sinon, un clic dans le vide
+        // (ordinateur, souris) verrouille la souris pour regarder sans tenir le bouton
+        if (this.verrouille) this.onChoix?.(innerWidth / 2, innerHeight / 2);
+        else if (!this.onChoix?.(e.clientX, e.clientY) && e.pointerType === 'mouse' && this.marche && this.peutVerrouiller?.()) this.verrouille_();
+      }
       depart = null;
     };
     dom.addEventListener('pointerup', fin); dom.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); if (saisi === e.pointerId) { saisi = null; this.onLache?.(); } });
     dom.addEventListener('wheel', e => { if (!this.actif) return; e.preventDefault(); if (!this.marche) return; this.avance(-Math.sign(e.deltaY) * 0.45, 0); }, { passive: false });
-    addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; this.touches.add(e.code); });
+    // (v61) souris verrouillée (Pointer Lock) : Échap la libère ; elle se libère aussi quand un panneau s'ouvre
+    this.verrouille = false;
+    document.addEventListener('pointerlockchange', () => { this.verrouille = document.pointerLockElement === dom; this.onVerrou?.(this.verrouille); });
+    addEventListener('keydown', e => {
+      if (e.target.closest?.('input,textarea,select')) return; this.touches.add(e.code);
+      // E : agir sur l'objet visé au centre de l'écran (ordinateur)
+      if (e.code === 'KeyE' && this.actif && !e.repeat) this.onChoix?.(innerWidth / 2, innerHeight / 2);
+    });
     addEventListener('keyup', e => this.touches.delete(e.code));
     addEventListener('blur', () => this.touches.clear());
     this.manette();
   }
+
+  verrouille_() { try { const r = this.dom.requestPointerLock?.({ unadjustedMovement: false }); r?.catch?.(() => { }); } catch (_) { } }
+  libere() { if (document.pointerLockElement === this.dom) document.exitPointerLock?.(); }
 
   manette() {
     const zone = document.getElementById('manette'), bouton = zone?.querySelector('i');
@@ -87,7 +107,9 @@ export class Controles {
       if (T.has('ArrowRight')) tour -= 1;
       av += this.mv.y; co += this.mv.x;
       this.lacet += tour * dt * 1.6;
-      if (av || co) this.avance(av * this.vitesse * dt, co * this.vitesse * dt);
+      // (v61) Maj : marcher vite (1,8 ×)
+      const v = this.vitesse * (T.has('ShiftLeft') || T.has('ShiftRight') ? 1.8 : 1);
+      if (av || co) this.avance(av * v * dt, co * v * dt);
     }
     // (v37) le visiteur suit le dénivelé du sol : il monte sur les tas de déblais et descend dans les creux (lissé)
     const hs = hauteurSol(this.cam.position.x, this.cam.position.z);

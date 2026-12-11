@@ -3,6 +3,21 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Interface selon l'appareil (v62)
+
+Plan « expérience, réalisme et appareils », lot 2 (`js/interface.js`) :
+
+- **Ordinateur** : un clic dans le vide verrouille la souris (on regarde en la bougeant, sans tenir le bouton ; Échap
+  la libère, elle se libère aussi d'elle-même quand un panneau s'ouvre) ; clic ou **E** agit sur l'objet visé par le
+  point blanc ; **Maj** pour marcher vite ; **H** ou « ? » ouvre l'aide des commandes ; **F** plein écran.
+- **Tablette et téléphone** : bouton plein écran ⛶ (le téléphone passe à l'horizontale quand Android le permet),
+  petite vibration au toucher d'un objet et à une erreur trouvée, lien Unreal seulement sur l'accueil (il était sous la
+  manette), conseil de tourner le téléphone à l'horizontale.
+- **Accueil sans défilement** : tuiles sur deux colonnes au téléphone (descriptions masquées), deux colonnes sur
+  ordinateur et tablette, trois au téléphone en paysage.
+- **Premiers pas** guidés en trois cartes (regarder, marcher, agir) à la première entrée dans le chantier, propres à
+  l'appareil ; « Revoir les premiers pas » dans l'aide. **Texte : Normal / Grand** à l'accueil (panneaux à 115 %).
+
 ## Fluidité selon l'appareil (v61)
 
 Plan « expérience, réalisme et appareils », lot 1 :
