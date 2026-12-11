@@ -235,19 +235,56 @@
     body.sim-equip #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
   }
   @media (max-height: 480px) and (orientation: landscape) { #sim-equip { width: min(380px, 52vw); top: 6px; bottom: 6px; } .se-sous { display: none; } }
+  /* (v62) interface selon l'appareil */
+  .btn-icone { min-width: 40px; padding: 8px 10px !important; font-size: 17px; line-height: 1; }
+  body.verrou #scene { cursor: none; }
+  body.verrou #reticule { width: 8px; height: 8px; margin: -4px; }
+  #aide-touches { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; padding: 16px; background: #000a; }
+  #aide-touches .panneau { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; }
+  #aide-touches h2 { margin: 0 0 10px; font-size: 20px; }
+  #aide-touches dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; margin: 0; }
+  #aide-touches dt { font-weight: 700; color: var(--jaune); } #aide-touches dd { margin: 0; color: var(--doux); }
+  kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 2px; border-radius: 5px; background: #2c3136; border: 1px solid var(--bord); border-bottom-width: 2px; color: var(--texte); font: 600 12.5px system-ui, sans-serif; text-align: center; }
+  #premiers-pas { position: fixed; z-index: 16; left: 0; right: 0; margin-inline: auto; top: calc(64px + env(safe-area-inset-top)); width: min(420px, calc(100vw - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune); }
+  .pp-tete { display: flex; gap: 10px; align-items: baseline; } .pp-tete b { font-size: 17px; } #pp-rang { font-size: 12px; color: var(--jaune); }
+  #premiers-pas p { margin: 6px 0 10px; color: var(--doux); font-size: 14px; }
+  .pp-pied { display: flex; gap: 8px; justify-content: flex-end; } .pp-pied button { padding: 8px 14px; }
+  /* lien Unreal : sur tablette et téléphone, seulement sur l'accueil (en jeu, il était sous la manette) */
+  body.tactile.en-jeu #lien-unreal { display: none; }
+  /* texte grand : panneaux, bandeaux et boutons agrandis de 15 % (la scène ne change pas) */
+  body.grand-texte .panneau, body.grand-texte #hud, body.grand-texte #hud-visite, body.grand-texte #commande-cubex, body.grand-texte #commande-arrosage,
+  body.grand-texte #toast, body.grand-texte #bandeau, body.grand-texte #pilote-hud, body.grand-texte #se-bulle { zoom: 1.15; }
+  /* téléphone : accueil sans défilement (tuiles sur deux colonnes, descriptions masquées) */
+  @media (max-width: 600px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
+    #accueil .panneau { padding: 14px; }
+    #accueil h1 { font-size: 20px; } #accueil .panneau > p:first-of-type { font-size: 13px; margin-bottom: 10px; }
+    .choix { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .choix > button, .choix > .piloter { padding: 10px 12px; min-height: 52px; font-size: 14.5px; }
+    .choix small { display: none !important; }
+    .piloter { grid-column: 1 / -1; } .piloter .depart { margin-top: 6px; }
+    #accueil .note { display: none; }
+    .hl-ligne { margin-top: 8px; gap: 6px; } .hl-ligne button, .hl-ligne select { padding: 6px 8px; font-size: 13px; } #qualite-actuelle { display: none; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: 1fr 1fr 1fr; } .piloter { grid-column: span 2; } #accueil .panneau > p:first-of-type { display: none; } #accueil .panneau { width: min(760px, 100%); } }
+  /* ordinateur et tablette en paysage : accueil sur deux colonnes, sans défilement */
+  @media (min-width: 860px) and (min-height: 501px) { #accueil .panneau { width: min(880px, 100%); } .choix { grid-template-columns: 1fr 1fr; } .choix > button, .choix > .piloter { min-height: 100%; } }
+  body:not(.en-jeu) #manette { display: none !important; }
+  @media (max-height: 780px) { #accueil .note { display: none; } #accueil .panneau { padding: 16px 20px; } #accueil p { margin-bottom: 12px; } }
+  @media (max-height: 500px) and (orientation: landscape) { .choix > button, .choix > .piloter { padding: 8px 10px; min-height: 44px; } .piloter .depart button { padding: 5px 10px; } #accueil h1 { font-size: 18px; } }
+  @media (max-width: 600px) { #hud-visite .pastille { display: none; } #hud-visite { justify-content: flex-end; } }
 </style>
 </head>
 <body>
 <a id="lien-unreal" href="unreal/" style="position:fixed;left:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;text-decoration:underline">Version Unreal (lavage)</a>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 61 · 2026-12-11</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 62 · 2026-12-11</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v61</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v62</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -263,8 +300,9 @@
     <div class="hl-ligne" id="ligne-qualite"><label for="sel-qualite">Qualité</label><select id="sel-qualite">
       <option value="auto">Auto (selon l'appareil)</option><option value="max">Maximale (ordinateur puissant)</option>
       <option value="haute">Haute (ordinateur)</option><option value="mobile">Tablette</option><option value="legere">Économie (téléphone, batterie)</option>
-    </select><span id="qualite-actuelle"></span></div>
-    <p class="note">Ordinateur : glissez avec la souris pour regarder, molette ou flèches pour avancer. Téléphone : glissez pour regarder, manette en bas à gauche pour marcher. Touchez un objet pour le choisir.</p>
+    </select><span id="qualite-actuelle"></span>
+      <label for="sel-texte">Texte</label><select id="sel-texte"><option value="normal">Normal</option><option value="grand">Grand</option></select></div>
+    <p class="note">Ordinateur : cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. Tablette et téléphone : glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
   </div>
 </div>
 
@@ -273,9 +311,11 @@
   <div class="pastille"><span>Clics sans erreur</span><b id="rates">0</b></div>
   <div class="espace"></div>
   <button id="btn-terminer" class="sec">Terminer</button>
+  <button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button>
+  <button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?</button>
   <button class="sec btn-accueil">Menu</button>
 </div>
-<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec">Simuler</button><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-accueil">Menu</button></div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec">Simuler</button><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?</button><button class="sec btn-accueil">Menu</button></div>
 <button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
 <button id="btn-chariot" hidden aria-pressed="false" title="Déplacer le chariot à marteau" aria-label="Déplacer le chariot à marteau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h3v15.5h11"/><rect x="10" y="5" width="5" height="11" rx="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="20" r="2.4" fill="#f2c230"/></svg></button>
 <div id="info-chariot" class="panneau" hidden role="dialog" aria-labelledby="ch-titre">
@@ -314,6 +354,28 @@
 </div></div>
 <div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
 <div id="toast" hidden></div>
+<div id="aide-touches" hidden><div class="panneau" role="dialog" aria-labelledby="aide-titre">
+  <h2 id="aide-titre">Commandes</h2>
+  <dl id="aide-ordi">
+    <dt>Regarder</dt><dd>Clic dans la scène : la souris se verrouille, bougez-la. <kbd>Échap</kbd> la libère. Ou glisser bouton enfoncé.</dd>
+    <dt>Marcher</dt><dd><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, flèches, molette. <kbd>Maj</kbd> : plus vite.</dd>
+    <dt>Agir</dt><dd>Visez avec le point blanc : clic ou <kbd>E</kbd>.</dd>
+    <dt>Boyau</dt><dd><kbd>Espace</kbd> : ouvrir ou fermer l'eau.</dd>
+    <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
+  </dl>
+  <dl id="aide-tactile">
+    <dt>Regarder</dt><dd>Glissez un doigt sur l'écran.</dd>
+    <dt>Marcher</dt><dd>Manette jaune en bas à gauche.</dd>
+    <dt>Agir</dt><dd>Touchez l'objet (foreuse, boyau, compresseur, chariot).</dd>
+    <dt>Écran</dt><dd>⛶ : plein écran. Tournez l'appareil à l'horizontale pour mieux voir.</dd>
+  </dl>
+  <div class="pied" style="margin:14px 0 0"><button id="btn-premiers-pas" class="sec">Revoir les premiers pas</button><button id="aide-fermer">Fermer</button></div>
+</div></div>
+<div id="premiers-pas" class="panneau" hidden role="dialog" aria-labelledby="pp-titre">
+  <div class="pp-tete"><span id="pp-rang"></span><b id="pp-titre"></b></div>
+  <p id="pp-texte"></p>
+  <div class="pp-pied"><button id="pp-passer" class="sec">Passer</button><button id="pp-suivant">Suivant</button></div>
+</div>
 <div id="manette" hidden><i></i></div>
 <button id="btn-boyau" hidden title="Prendre le boyau d'arrosage" aria-label="Prendre le boyau d'arrosage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2c3.2 4 5.6 7 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10.2 8.8 7.2 12 3.2z"/><path d="M9.4 14.2a2.7 2.7 0 0 0 2.2 2.4"/></svg></button>
 <div id="commande-arrosage" hidden>

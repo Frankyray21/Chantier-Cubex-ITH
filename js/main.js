@@ -10,6 +10,7 @@ import { Arrosage } from './arrosage.js';
 import { adapteTextures, libereImages } from './qualite.js';
 import { installeHorsLigne } from './hors-ligne.js';
 import { installeEquipements } from './equipements/simulateur.js';
+import { installeInterface } from './interface.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -182,14 +183,16 @@ async function prepareAffichage() {
   const viseSim = (x, y) => { if (jeu.mode !== 'visite' && jeu.mode !== 'equipements') return null; const v = viseAm(x, y); return v && eq.pour(v.e.type) ? v : null; };
   ctl.onSurvol = (x, y) => { if (!ctl.actif) return; const v = jeu.mode === 'amenager' ? viseAm(x, y) : viseSim(x, y) || vise(x, y); montre(v?.id, v?.point); };
   ctl.onChoix = (x, y) => {
-    if (!ctl.actif) return;
-    if (jeu.mode === 'amenager') { const v = viseAm(x, y); am.choisit(v ? v.e : null); if (v) montre(v.id, v.point); return; }
-    { const v = viseSim(x, y); if (v) { montre(v.id, v.point); simuler(v.e.type); return; } }
-    const v = vise(x, y); if (!v) return;
+    // (v61) renvoie vrai si un objet a été touché (sinon, sur ordinateur, le clic verrouille la souris pour regarder)
+    if (!ctl.actif) return false;
+    if (jeu.mode === 'amenager') { const v = viseAm(x, y); am.choisit(v ? v.e : null); if (v) montre(v.id, v.point); return !!v; }
+    { const v = viseSim(x, y); if (v) { montre(v.id, v.point); simuler(v.e.type); return true; } }
+    const v = vise(x, y); if (!v) return false;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
     else if (jeu.mode === 'visite' && v.id === 'cubex') (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)();   // directement sur la foreuse
     else if (jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(v.id)) chariot.ouvre();   // directement sur le chariot
+    return true;
   };
 
   // ---------- manœuvres de la Cubex (commande du foreur) ----------
@@ -368,6 +371,10 @@ async function prepareAffichage() {
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
   if (params.get('cam')) { window.__cam = params.get('cam').split(',').map(Number); $('#accueil').hidden = true; }
   if (params.get('partie')) { jeu.demarreReperer(params.get('partie').split(',')); }
+
+  // (v62) interface selon l'appareil : souris verrouillée, touche E, aide H, plein écran, vibration, premiers pas, texte
+  window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell,
+    tactile: apk || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) });
 
   const horloge = new THREE.Clock();
   let fondVu = null;   // fond du trou à l'image précédente (pilotage)
