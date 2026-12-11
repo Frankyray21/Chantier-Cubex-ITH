@@ -80,6 +80,22 @@ export class Controles {
     zone.addEventListener('pointerup', lache); zone.addEventListener('pointercancel', lache);
   }
 
+  // (v64) manette de jeu branchée (API Gamepad) : lue à chaque image, zone morte de 15 %
+  manetteJeu(dt) {
+    const r = { av: 0, co: 0, vite: false };
+    const pads = navigator.getGamepads?.(); if (!pads) return r;
+    const g = [...pads].find(p => p && p.connected && p.axes.length >= 4); if (!g) return r;
+    const mz = v => Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85;
+    r.co = mz(g.axes[0]); r.av = -mz(g.axes[1]);
+    this.lacet -= mz(g.axes[2]) * dt * 2.4; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - mz(g.axes[3]) * dt * 1.8));
+    r.vite = (g.buttons[7]?.value || 0) > 0.5 || !!g.buttons[10]?.pressed;
+    const a = !!g.buttons[0]?.pressed;
+    if (a && !this._aPrec) this.onChoix?.(innerWidth / 2, innerHeight / 2);
+    this._aPrec = a;
+    if (!this._padVu) { this._padVu = true; this.onManetteJeu?.(g.id); }
+    return r;
+  }
+
   place(x, z, lacet, tangage = -0.08) { this.solY = undefined; this.cam.position.set(x, this.oeil, z); this.lacet = lacet; this.tangage = tangage; }
 
   avance(av, cote) {
@@ -106,9 +122,11 @@ export class Controles {
       if (T.has('ArrowLeft')) tour += 1;
       if (T.has('ArrowRight')) tour -= 1;
       av += this.mv.y; co += this.mv.x;
+      // (v64) manette de jeu (Xbox, PlayStation…) : stick gauche marcher, stick droit regarder, A agir, gâchette droite vite
+      const m = this.manetteJeu(dt); av += m.av; co += m.co; if (m.vite) T.add('_vite'); else T.delete('_vite');
       this.lacet += tour * dt * 1.6;
       // (v61) Maj : marcher vite (1,8 ×)
-      const v = this.vitesse * (T.has('ShiftLeft') || T.has('ShiftRight') ? 1.8 : 1);
+      const v = this.vitesse * (T.has('ShiftLeft') || T.has('ShiftRight') || T.has('_vite') ? 1.8 : 1);
       if (av || co) this.avance(av * v * dt, co * v * dt);
     }
     // (v37) le visiteur suit le dénivelé du sol : il monte sur les tas de déblais et descend dans les creux (lissé)

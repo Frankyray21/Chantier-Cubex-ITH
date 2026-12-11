@@ -23,7 +23,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
 
   // ---------- ordinateur : souris verrouillée ----------
   const modesLibres = new Set(['visite', 'reperer']);
-  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#hors-ligne', '#aide-touches', '#premiers-pas']
+  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#hors-ligne', '#aide-touches', '#premiers-pas', '#plan']
     .some(s => visible($(s)));
   ctl.peutVerrouiller = () => !tactile && ctl.actif && modesLibres.has(jeu.mode) && !panneauOuvert() && !corps.classList.contains('arrosage');
   let dejaDit = false;
@@ -110,6 +110,9 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   new MutationObserver(() => setTimeout(proposePremiersPas, 600)).observe($('#accueil'), { attributes: true, attributeFilter: ['hidden'] });
   const btnPP = $('#btn-premiers-pas');
   if (btnPP) btnPP.onclick = () => { garde('cubex-premiers-pas', ''); try { localStorage.removeItem('cubex-premiers-pas'); } catch (_) { } fermeAide(); n = 0; montreEtape(); pp.hidden = false; };
+
+  // ---------- manette de jeu branchée : on le dit une fois ----------
+  ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir.', 4200);
 
   return { basculePleinEcran, vibre };
 }

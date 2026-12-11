@@ -3,6 +3,21 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Son, plan du chantier et manette de jeu (v64)
+
+Plan « expérience, réalisme et appareils », lot 4 :
+
+- **Son d'ambiance spatial** (`js/sons.js`) : synthétisé dans le navigateur (aucun fichier, marche hors ligne). Chaque
+  son suit l'état de la simulation : R-55 (démarrage, marche, en charge), surcompresseur (pistons), groupe hydraulique
+  de la Cubex quand la pompe tourne, marteau ITH pendant la foration, ventilation, jet du boyau quand l'eau est
+  ouverte, pas sur le gravier. Placé sur chaque machine (HRTF) : distance et direction. Interrupteur « Son » à
+  l'accueil (`localStorage` « cubex-son »). Le son démarre au premier geste (règle des navigateurs).
+- **Plan du chantier** (`js/plan.js`, bouton carte ou touche **M**) : vue de dessus de la galerie avec les postes à leur
+  place réelle (y compris après un aménagement) ; toucher un poste y amène le visiteur, tourné vers lui, sur un endroit libre.
+- **Manette de jeu** (API Gamepad, `js/controles.js`) : stick gauche marcher, stick droit regarder, A agir, gâchette
+  droite plus vite.
+- Sol du collet : le gravier de cuttings qui s'accumule au collet et se lave au boyau est en place depuis les v46–v55.
+
 ## Réalisme visuel (v63)
 
 Plan « expérience, réalisme et appareils », lot 3 :
