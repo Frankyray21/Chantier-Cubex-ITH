@@ -12,6 +12,8 @@ import { installeHorsLigne } from './hors-ligne.js';
 import { installeEquipements } from './equipements/simulateur.js';
 import { installeInterface } from './interface.js';
 import { creeEffets } from './effets.js';
+import { installeSons } from './sons.js';
+import { installePlan } from './plan.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -380,6 +382,11 @@ async function prepareAffichage() {
   window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell,
     tactile: apk || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) });
 
+  // (v64) son d'ambiance spatial (suit l'état des machines) et plan du chantier
+  const sons = installeSons({ ch, camera, ctl, eq, arro }); window.__cubex.sons = sons;
+  { const sel = $('#sel-son'); if (sel) { sel.value = sons.actif ? 'oui' : 'non'; sel.onchange = () => sons.regle(sel.value === 'oui'); } }
+  window.__cubex.plan = installePlan({ ch, ctl, jeu });
+
   const horloge = new THREE.Clock();
   let fondVu = null;   // fond du trou à l'image précédente (pilotage)
   const boucle = () => {
@@ -400,6 +407,7 @@ async function prepareAffichage() {
     }
     if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); arro.solChange(); }   // un objet a bougé : le sol se remet plat dessous
     if (effets) effets.rend(); else renderer.render(ch.scene, camera);
+    sons.maj(dt);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran

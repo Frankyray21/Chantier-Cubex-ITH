@@ -272,19 +272,33 @@
   @media (max-height: 780px) { #accueil .note { display: none; } #accueil .panneau { padding: 16px 20px; } #accueil p { margin-bottom: 12px; } }
   @media (max-height: 500px) and (orientation: landscape) { .choix > button, .choix > .piloter { padding: 8px 10px; min-height: 44px; } .piloter .depart button { padding: 5px 10px; } #accueil h1 { font-size: 18px; } }
   @media (max-width: 600px) { #hud-visite .pastille { display: none; } #hud-visite { justify-content: flex-end; } }
+  /* (v64) plan du chantier */
+  #plan { position: fixed; inset: 0; z-index: 31; display: grid; place-items: center; padding: 12px; background: #000a; }
+  #plan .panneau { width: min(820px, 100%); max-height: calc(100dvh - 24px); overflow: auto; padding: 14px 16px; }
+  .pl-tete { display: flex; align-items: center; gap: 10px; } .pl-tete h2 { flex: 1; margin: 0; font-size: 19px; } .pl-tete button { padding: 7px 12px; }
+  #plan .aide { margin: 4px 0 8px; }
+  #plan-svg { width: 100%; height: auto; display: block; }
+  .pl-galerie { fill: #2a2622; stroke: #6b625a; stroke-width: 2; }
+  .pl-vous { fill: #fff; stroke: #000; stroke-width: 1.5; } .pl-vous-txt { fill: #fff; font: 600 11px system-ui, sans-serif; text-anchor: middle; }
+  .pl-poste { cursor: pointer; } .pl-poste circle { fill: var(--jaune); stroke: #111; stroke-width: 2; } .pl-poste text { fill: #111; font: 700 11px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+  .pl-poste:hover circle, .pl-poste:focus circle { fill: #fff; }
+  #plan-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-top: 10px; }
+  #plan-liste button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 14px; text-align: left; }
+  #plan-liste i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--jaune); color: #111; font-size: 12px; font-weight: 700; flex: none; }
+  .btn-plan svg { display: block; }
 </style>
 </head>
 <body>
 <a id="lien-unreal" href="unreal/" style="position:fixed;left:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;text-decoration:underline">Version Unreal (lavage)</a>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 63 · 2026-12-11</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 64 · 2026-12-11</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v63</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v64</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -301,7 +315,8 @@
       <option value="auto">Auto (selon l'appareil)</option><option value="max">Maximale (ordinateur puissant)</option>
       <option value="haute">Haute (ordinateur)</option><option value="mobile">Tablette</option><option value="legere">Économie (téléphone, batterie)</option>
     </select><span id="qualite-actuelle"></span>
-      <label for="sel-texte">Texte</label><select id="sel-texte"><option value="normal">Normal</option><option value="grand">Grand</option></select></div>
+      <label for="sel-texte">Texte</label><select id="sel-texte"><option value="normal">Normal</option><option value="grand">Grand</option></select>
+      <label for="sel-son">Son</label><select id="sel-son"><option value="oui">Activé</option><option value="non">Coupé</option></select></div>
     <p class="note">Ordinateur : cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. Tablette et téléphone : glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
   </div>
 </div>
@@ -311,11 +326,11 @@
   <div class="pastille"><span>Clics sans erreur</span><b id="rates">0</b></div>
   <div class="espace"></div>
   <button id="btn-terminer" class="sec">Terminer</button>
-  <button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button>
+  <button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button>
   <button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?</button>
   <button class="sec btn-accueil">Menu</button>
 </div>
-<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec">Simuler</button><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?</button><button class="sec btn-accueil">Menu</button></div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec">Simuler</button><button id="btn-equipements" class="sec">Équipements</button><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶</button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?</button><button class="sec btn-accueil">Menu</button></div>
 <button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
 <button id="btn-chariot" hidden aria-pressed="false" title="Déplacer le chariot à marteau" aria-label="Déplacer le chariot à marteau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h3v15.5h11"/><rect x="10" y="5" width="5" height="11" rx="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="20" r="2.4" fill="#f2c230"/></svg></button>
 <div id="info-chariot" class="panneau" hidden role="dialog" aria-labelledby="ch-titre">
@@ -361,15 +376,24 @@
     <dt>Marcher</dt><dd><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, flèches, molette. <kbd>Maj</kbd> : plus vite.</dd>
     <dt>Agir</dt><dd>Visez avec le point blanc : clic ou <kbd>E</kbd>.</dd>
     <dt>Boyau</dt><dd><kbd>Espace</kbd> : ouvrir ou fermer l'eau.</dd>
+    <dt>Plan</dt><dd><kbd>M</kbd> : plan du chantier, pour aller directement à un poste.</dd>
     <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
+    <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée : stick gauche marcher, stick droit regarder, A agir, gâchette droite plus vite.</dd>
   </dl>
   <dl id="aide-tactile">
     <dt>Regarder</dt><dd>Glissez un doigt sur l'écran.</dd>
     <dt>Marcher</dt><dd>Manette jaune en bas à gauche.</dd>
     <dt>Agir</dt><dd>Touchez l'objet (foreuse, boyau, compresseur, chariot).</dd>
+    <dt>Plan</dt><dd>Bouton plan (carte) : touchez un poste pour y aller.</dd>
     <dt>Écran</dt><dd>⛶ : plein écran. Tournez l'appareil à l'horizontale pour mieux voir.</dd>
   </dl>
   <div class="pied" style="margin:14px 0 0"><button id="btn-premiers-pas" class="sec">Revoir les premiers pas</button><button id="aide-fermer">Fermer</button></div>
+</div></div>
+<div id="plan" hidden><div class="panneau" role="dialog" aria-labelledby="plan-titre">
+  <div class="pl-tete"><h2 id="plan-titre">Plan du chantier</h2><button id="plan-fermer" class="sec">Fermer</button></div>
+  <p class="aide">Vue de dessus de la galerie. Touchez un poste pour y aller : seul vous vous déplacez, le chantier continue.</p>
+  <svg id="plan-svg" role="img" aria-label="Plan de la galerie et des postes"></svg>
+  <div id="plan-liste"></div>
 </div></div>
 <div id="premiers-pas" class="panneau" hidden role="dialog" aria-labelledby="pp-titre">
   <div class="pp-tete"><span id="pp-rang"></span><b id="pp-titre"></b></div>
