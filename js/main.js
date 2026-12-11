@@ -11,6 +11,7 @@ import { adapteTextures, libereImages } from './qualite.js';
 import { installeHorsLigne } from './hors-ligne.js';
 import { installeEquipements } from './equipements/simulateur.js';
 import { installeInterface } from './interface.js';
+import { creeEffets } from './effets.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -61,7 +62,8 @@ renderer.shadowMap.autoUpdate = false;
 const majOmbres = () => { renderer.shadowMap.needsUpdate = true; };
 $('#scene').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, tablette ? 44 : 60);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+let effets = null;   // (v63) effets d'image (ordinateur) : occlusion ambiante, halo, anticrénelage — voir effets.js
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); effets?.majTaille(); });
 
 const ch = new Chantier(renderer, { mobile: tablette }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
@@ -119,7 +121,7 @@ async function prepareAffichage() {
   majOmbres();
   const durees = []; let prec = performance.now(); const t4 = prec;
   for (let n = 0; n < 240; n++) {
-    ch.reveleTout(); renderer.render(S, camera); await image();
+    ch.reveleTout(); if (effets) effets.rend(); else renderer.render(S, camera); await image();
     const t = performance.now(); durees.push(t - prec); prec = t;
     etape('stabilisation', Math.min(0.98, 0.7 + n / 60 * 0.28));
     const der = durees.slice(-6);
@@ -157,6 +159,8 @@ async function prepareAffichage() {
   // (v56) mémoire graphique : images en double partagées partout ; sur tablette et téléphone, résolution selon l'objet
   $('#charge-txt').textContent = 'Préparation de l’affichage… textures';
   try { window.__cubex.textures = adapteTextures(ch.scene, { mobile, budgetMo: legere ? 220 : 480 }); } catch (e) { console.warn('textures non adaptées :', e); }
+  // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
+  if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
   await prepareAffichage();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
   $('#chargement').hidden = true; $('#accueil').hidden = false;
@@ -395,7 +399,7 @@ async function prepareAffichage() {
       fondVu = f;
     }
     if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); arro.solChange(); }   // un objet a bougé : le sol se remet plat dessous
-    renderer.render(ch.scene, camera);
+    if (effets) effets.rend(); else renderer.render(ch.scene, camera);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
@@ -425,7 +429,7 @@ async function prepareAffichage() {
       let r = ratio;
       if (moy > vise) { r = Math.max(min, ratio * (moy > vise * 1.8 ? 0.8 : 0.9)); calme = 0; }
       else if (moy < vise * 0.7 && ++calme >= 3) { r = Math.min(ratioMax, ratio * 1.1); calme = 0; }
-      if (Math.abs(r - ratio) > 0.02) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
+      if (Math.abs(r - ratio) > 0.02) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); effets?.majTaille(); }
       window.__cubex.ratio = +ratio.toFixed(2); window.__cubex.msImage = Math.round(moy);
     });
   }
