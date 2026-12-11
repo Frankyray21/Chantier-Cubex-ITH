@@ -1,0 +1,13 @@
+{
+  "name": "outils-chantier-cubex",
+  "private": true,
+  "type": "module",
+  "description": "Outils de préparation des modèles (textures KTX2). Pas servi par le jeu.",
+  "dependencies": {
+    "@gltf-transform/core": "^4.1.0",
+    "@gltf-transform/extensions": "^4.1.0",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "^0.33.5"
+  }
+}

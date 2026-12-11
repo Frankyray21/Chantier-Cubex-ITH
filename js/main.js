@@ -20,7 +20,12 @@ const params = new URLSearchParams(location.search);
 // (v57) ?qualite=max : qualité ordinateur complète (textures pleine résolution) et définition d'écran jusqu'à 2× ;
 // c'est le réglage de l'appli Android (APK, repérée par « CubexAPK » dans son agent utilisateur).
 const apk = /CubexAPK/.test(navigator.userAgent);
-const qualite = params.get('qualite');
+// (v61) qualité choisie dans le menu (« Qualité : Auto / Maximale / Haute / Tablette / Économie ») et gardée dans ce
+// navigateur ; ?qualite=… dans l'adresse passe avant. Auto : selon l'appareil (voir profilAuto).
+let choixQualite = null; try { choixQualite = localStorage.getItem('cubex-qualite'); } catch (_) { }
+// (v61) téléphone : petit écran tactile (le plus petit côté sous 600 px) → 30 images/s au plus, pour la batterie et la chaleur
+const cell = Math.min(screen.width, screen.height) < 600 && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent));
+const qualite = params.get('qualite') || (choixQualite && choixQualite !== 'auto' ? choixQualite : null);
 const legere = qualite === 'legere';
 const max = qualite === 'max';
 const mobile = qualite ? qualite === 'mobile' || legere
@@ -31,7 +36,9 @@ const tablette = mobile || apk;
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
-const ratioMax = Math.min(devicePixelRatio, legere ? 1 : tablette ? 1.5 : max ? 2 : 1.75);
+const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 : tablette ? 1.5 : 1.75);
+// (v61) images par seconde visées : 30 sur téléphone et en économie (batterie, chaleur), 60 ailleurs
+const ipsMax = (cell || legere) ? 30 : 60;
 renderer.setPixelRatio(ratioMax);
 // (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
 renderer.domElement.addEventListener('webglcontextlost', e => {
@@ -59,7 +66,7 @@ const ch = new Chantier(renderer, { mobile: tablette }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
-window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk };
+window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax };
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function vise(x, y) {
@@ -341,6 +348,20 @@ async function prepareAffichage() {
   if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
   // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
   if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
+  // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
+  // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
+  {
+    const sel = $('#sel-qualite'), nomQ = { max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'économie' };
+    if (apk) $('#ligne-qualite').hidden = true;
+    else if (sel) {
+      sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
+      $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
+      sel.addEventListener('change', () => {
+        try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
+        const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
+      });
+    }
+  }
   if (apk && $('#version')) $('#version').textContent += ' · appli Android · qualité ' + ({ max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'allégée' }[window.__cubex.qualite] || window.__cubex.qualite);
 
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
@@ -376,25 +397,31 @@ async function prepareAffichage() {
       else bandeau.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px)`;
     }
   };
-  // (v59) tablette et appli : définition d'écran ajustée à la vitesse de l'appareil (vise ~30 images/s) ;
-  // les textures et la scène ne changent pas, seul le nombre de pixels calculés baisse quand l'appareil peine.
-  if (tablette) {
-    let ratio = ratioMax, cumul = 0, n = 0, prec = performance.now(), calme = 0;
-    const min = Math.min(ratioMax, 0.6);
+  // (v59) définition d'écran ajustée à la vitesse de l'appareil ; les textures et la scène ne changent pas, seul le
+  // nombre de pixels calculés baisse quand l'appareil peine. (v61) partout (ordinateur compris), plancher relevé à 0,75×
+  // (les textures compressées ont libéré la carte graphique), et cadence plafonnée à 30 images/s sur téléphone.
+  {
+    let ratio = ratioMax, cumul = 0, n = 0, prec = performance.now(), calme = 0, derniere = 0;
+    const min = Math.min(ratioMax, tablette ? 0.75 : 0.85);
+    const vise = ipsMax === 30 ? 40 : tablette ? 34 : 22;     // ms par image au-delà desquelles on baisse la définition
+    const pasMin = 1000 / ipsMax - 4;
     renderer.setAnimationLoop(() => {
+      const t = performance.now();
+      if (t - derniere < pasMin) return;        // plafond de cadence : l'image suivante attend
+      derniere = t;
       boucle();
-      const t = performance.now(), d = t - prec; prec = t;
+      const d = t - prec; prec = t;
       if (d > 2000) return;                     // reprise après une pause : ne compte pas
       cumul += d; n++;
       if (cumul < 1500) return;
       const moy = cumul / n; cumul = 0; n = 0;
       let r = ratio;
-      if (moy > 40) { r = Math.max(min, ratio * (moy > 70 ? 0.75 : 0.87)); calme = 0; }
-      else if (moy < 26 && ++calme >= 3) { r = Math.min(ratioMax, ratio * 1.12); calme = 0; }
+      if (moy > vise) { r = Math.max(min, ratio * (moy > vise * 1.8 ? 0.8 : 0.9)); calme = 0; }
+      else if (moy < vise * 0.7 && ++calme >= 3) { r = Math.min(ratioMax, ratio * 1.1); calme = 0; }
       if (Math.abs(r - ratio) > 0.02) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
       window.__cubex.ratio = +ratio.toFixed(2); window.__cubex.msImage = Math.round(moy);
     });
-  } else renderer.setAnimationLoop(boucle);
+  }
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
 })().catch(e => { console.error(e); $('#charge-txt').textContent = 'Erreur de chargement : ' + e.message; });

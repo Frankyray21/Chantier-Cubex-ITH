@@ -178,6 +178,9 @@
   /* (v60) hors ligne : bouton de l'accueil et fenêtre Télécharger / Valider */
   .hl-ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   .hl-ligne button { padding: 8px 14px; font-size: 14px; }
+  .hl-ligne label { font-weight: 600; font-size: 14px; }
+  .hl-ligne select { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; background: #2a2d31; color: #fff; border: 1px solid #555; }
+  #qualite-actuelle { font-size: 13px; opacity: .75; }
   #hl-badge { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: #2c3136; color: var(--doux); }
   #hl-badge.ok { background: #1d3a26; color: #9fe0b2; } #hl-badge.non { background: #3a2a14; color: #ffc98a; }
   #hors-ligne { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: #000a; }
@@ -238,13 +241,13 @@
 <a id="lien-unreal" href="unreal/" style="position:fixed;left:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;text-decoration:underline">Version Unreal (lavage)</a>
 <div id="scene"></div>
 <div id="reticule"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 60 · 2026-12-08</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 61 · 2026-12-11</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v60</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v61</small></h1>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -257,6 +260,10 @@
       <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre : la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
     </div>
     <div class="hl-ligne"><button id="btn-hors-ligne" class="sec">Hors ligne : télécharger et valider</button><span id="hl-badge">Hors ligne…</span></div>
+    <div class="hl-ligne" id="ligne-qualite"><label for="sel-qualite">Qualité</label><select id="sel-qualite">
+      <option value="auto">Auto (selon l'appareil)</option><option value="max">Maximale (ordinateur puissant)</option>
+      <option value="haute">Haute (ordinateur)</option><option value="mobile">Tablette</option><option value="legere">Économie (téléphone, batterie)</option>
+    </select><span id="qualite-actuelle"></span></div>
     <p class="note">Ordinateur : glissez avec la souris pour regarder, molette ou flèches pour avancer. Téléphone : glissez pour regarder, manette en bas à gauche pour marcher. Touchez un objet pour le choisir.</p>
   </div>
 </div>
