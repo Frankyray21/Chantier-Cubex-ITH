@@ -3,6 +3,26 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Fluidité selon l'appareil (v61)
+
+Plan « expérience, réalisme et appareils », lot 1 :
+
+- **Textures compressées pour la carte graphique (KTX2 / Basis Universal)** : les images des modèles GLB sont gardées
+  compressées par la carte graphique (BC7/BC1 sur ordinateur, ASTC/ETC2 sur tablette et téléphone Samsung) avec leurs
+  mipmaps déjà faites : environ 4 fois moins de mémoire graphique qu'en v60 (748 Mo de textures sur ordinateur), envoi
+  plus rapide, moins de chaleur. Couleur et variations douces en ETC1S, relief (normales) en UASTC. Rendu vérifié à
+  l'œil contre la v60 (même scène, mêmes vues). Les modèles passent de 51 à 99 Mo (téléchargement hors ligne et APK
+  plus gros). Outil : `outils/ktx2-modeles.mjs` (`cd outils && npm i`), lecteur : `vendor/KTX2Loader.js` + `vendor/basis/`.
+- `js/qualite.js` traite aussi les textures compressées : copies identiques partagées (empreinte de tous les octets),
+  sur tablette et téléphone premiers niveaux de mipmaps sautés selon la taille de l'objet, copies en mémoire vive
+  libérées une fois sur la carte graphique.
+- **Cubex regroupée** : ses pièces fixes sans index (code procédural de pieces-3d) sont maintenant fusionnées par
+  matériau comme le reste : 1 668 → 1 041 appels de dessin par image au point de départ. Les pièces mobiles ne bougent pas.
+- **Définition d'écran adaptative partout** (ordinateur compris), plancher relevé de 0,6× à 0,75× (image plus nette sur
+  tablette) ; **30 images/s au plus sur téléphone** (batterie, chaleur).
+- **Qualité** au menu d'accueil : Auto, Maximale, Haute, Tablette, Économie ; gardée dans le navigateur
+  (`localStorage` « cubex-qualite »), appliquée au rechargement. `?qualite=` dans l'adresse passe avant.
+
 ## Équipements simulés et jeu hors ligne (v60)
 
 **Simuler les équipements** (accueil, bouton « Simuler » de la visite libre, ou toucher un compresseur) : panneau de
@@ -23,7 +43,7 @@ soupape 150 psi ; booster 300–350 psi, soupape 380 psi, arrêt sous 45 psi d'e
 arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4.
 
 **Hors ligne** : `sw.js` (service worker) garde chaque fichier du jeu chargé en ligne. Le bouton « Hors ligne : télécharger
-et valider » de l'accueil télécharge tout le reste (≈ 55 Mo, sans la version Unreal) et valide chaque fichier par son
+et valider » de l'accueil télécharge tout le reste (≈ 103 Mo depuis la v61, sans la version Unreal) et valide chaque fichier par son
 empreinte SHA-256 (`hors-ligne.json`). À une nouvelle version, seuls les fichiers changés sont retéléchargés. Dans l'appli
 Android, tout est déjà dans l'APK : « Valider » relit les fichiers de l'appli.
 **Avant chaque publication** : `node outils/manifeste-hors-ligne.mjs` (le workflow de l'APK échoue si la liste n'est pas à jour).

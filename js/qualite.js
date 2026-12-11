@@ -67,7 +67,8 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
       if (!m) continue;
       for (const k of ROLES) {
         const t = m[k];
-        if (!t?.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isData3DTexture || t.isCompressedTexture || !t.source) continue;
+        if (!t?.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isData3DTexture || !t.source) continue;
+        if (t.isCompressedTexture && !t.mipmaps?.length) continue;
         let e = sources.get(t.source);
         if (!e) sources.set(t.source, e = { textures: new Set(), D: 0, doux: true, transparent: false, rep: 1 });
         e.textures.add(t); e.D = Math.max(e.D, D);
@@ -82,7 +83,10 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
   const octets = (w, h) => w * h * 4 * 1.333;
   let avant = 0, apres = 0, partagees = 0, reduites = 0; const detail = [];
   const parCle = new Map();
+  const comp = [];   // (v61) textures KTX2 : traitées à part (pas d'image à redessiner, des mipmaps déjà compressées)
   for (const [src, e] of sources) {
+    const t0x = [...e.textures][0];
+    if (t0x.isCompressedTexture) { comp.push({ src, e, t: t0x }); continue; }
     const im = src.data; if (!estImage(im)) continue;
     const [w, h] = dims(im); if (!w || !h) continue;
     avant += octets(w, h);
@@ -130,6 +134,42 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
     apres += octets(w2, h2);
     detail.push([+(octets(w2, h2) / 1e6).toFixed(1), [...e.textures][0].name || '?', `${w}→${w2}`, +e.D.toFixed(2), e.doux ? 'doux' : '', e.transparent ? 'alpha' : '']);
   }
+  // (v61) textures compressées (KTX2) : même image = mêmes octets compressés → une seule copie ; sur tablette et
+  // téléphone, la résolution voulue est atteinte en sautant les premiers niveaux de mipmaps (déjà calculés, aucun
+  // redessin). Octets réels : ceux de la carte graphique (½ à 1 octet par pixel selon le format).
+  const parCleC = new Map(); const octC = mips => mips.reduce((s, m) => s + (m.data?.byteLength || 0), 0);
+  for (const x of comp) {
+    const m0 = x.t.mipmaps[0], d = m0.data; if (!d) continue;
+    avant += octC(x.t.mipmaps);
+    // empreinte de tous les octets du premier niveau (deux nombres de 32 bits : pas de collision en pratique)
+    const u8 = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+    let h = 2166136261 >>> 0, h2 = 5381;
+    for (let i = 0; i < u8.length; i++) { h = Math.imul(h ^ u8[i], 16777619) >>> 0; h2 = (Math.imul(h2, 33) + u8[i]) >>> 0; }
+    const cle = `${m0.width}x${m0.height}:${x.t.format}:${x.t.colorSpace}:${u8.length}:${h.toString(36)}${h2.toString(36)}`;
+    const deja = parCleC.get(cle);
+    if (deja) {
+      for (const t of x.e.textures) { t.source = deja.src; t.mipmaps = deja.t.mipmaps; t.needsUpdate = true; }
+      deja.e.D = Math.max(deja.e.D, x.e.D); deja.e.doux &&= x.e.doux; deja.e.transparent ||= x.e.transparent; deja.e.rep = Math.max(deja.e.rep, x.e.rep);
+      for (const t of x.e.textures) deja.e.textures.add(t);
+      partagees++; continue;
+    }
+    parCleC.set(cle, x);
+  }
+  for (const x of parCleC.values()) {
+    const m0 = x.t.mipmaps[0], w = m0.width, h = m0.height;
+    const f = taille({ e: x.e, w, h }, k);
+    let mips = x.t.mipmaps;
+    if (f < 1) {
+      const W = Math.max(4, w * f);
+      while (mips.length > 1 && mips[0].width > W && mips[1].width >= 4) mips = mips.slice(1);
+      if (mips !== x.t.mipmaps) {
+        for (const t of x.e.textures) { t.mipmaps = mips; t.image = { width: mips[0].width, height: mips[0].height }; t.needsUpdate = true; }
+        x.src.data = x.t.image; reduites++;
+      }
+    }
+    apres += octC(mips);
+    detail.push([+(octC(mips) / 1e6).toFixed(1), x.t.name || '?', `${w}→${mips[0].width} ktx2`, +x.e.D.toFixed(2), x.e.doux ? 'doux' : '', x.e.transparent ? 'alpha' : '']);
+  }
   detail.sort((a, b) => b[0] - a[0]);
   const bilan = { densite: Math.round(k), budgetMo: mobile ? budgetMo : null, avantMo: Math.round(avant / 1e6), apresMo: Math.round(apres / 1e6), partagees, reduites, ms: Math.round(performance.now() - t0), detail: detail.slice(0, 40) };
   return bilan;
@@ -143,10 +183,17 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
  */
 export function libereImages(renderer, scene) {
   const vues = new Set(); let n = 0, mo = 0;
-  scene.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k of ROLES) { const t = m[k]; if (t?.isTexture && t.source && !t.isDataTexture && !t.isData3DTexture && !t.isCompressedTexture) vues.add(t); } });
+  scene.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k of ROLES) { const t = m[k]; if (t?.isTexture && t.source && !t.isDataTexture && !t.isData3DTexture) vues.add(t); } });
   const parSource = new Map();
   for (const t of vues) { const l = parSource.get(t.source) || []; l.push(t); parSource.set(t.source, l); }
   for (const [src, ts] of parSource) {
+    if (ts[0].isCompressedTexture) {
+      // (v61) KTX2 : une fois sur la carte graphique, les mipmaps transcodées gardées en mémoire vive sont lâchées
+      if (!ts.every(t => { const p = renderer.properties.get(t); return p.__webglTexture && p.__version === t.version; })) continue;
+      const mips = ts[0].mipmaps; if (!mips?.[0]?.data || mips.libere) continue;
+      for (const m of mips) { mo += (m.data?.byteLength || 0) / 1e6; m.data = new Uint8Array(0); }
+      mips.libere = true; n++; continue;
+    }
     const im = src.data; if (!estImage(im)) continue;
     // toutes les textures de cette image doivent déjà être sur la carte graphique, à jour
     if (!ts.every(t => { const p = renderer.properties.get(t); return p.__webglTexture && p.__version === t.version; })) continue;

@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
+import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
@@ -132,6 +133,9 @@ export class Chantier {
     this.occultants = [];       // objets qui bloquent le clic (galerie, grosses machines)
     this.etatInitial = new Map();
     this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);   // GLB compressés (EXT_meshopt_compression)
+    // (v61) textures KTX2 (Basis Universal) : transcodées vers le format compressé de la carte graphique de l'appareil
+    // (BC7/BC1 sur ordinateur, ASTC/ETC2 sur tablette et téléphone) ; elles restent compressées en mémoire graphique.
+    if (renderer) this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader().setTranscoderPath('vendor/basis/').setWorkerLimit(opts.mobile ? 2 : 4).detectSupport(renderer));
     this.cache = new Map();
     this.analyses = new Map();  // nom → glTF analysé une seule fois ; chaque pose en reçoit un clone (géométries, matériaux et textures partagés)
     this.charges = 0; this.total = 0; this.onProgres = null;
@@ -858,7 +862,7 @@ export class Chantier {
     const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
     const groupes = new Map();
     this.scene.traverse(m => {
-      if (!m.isMesh || m.userData.lod || m.userData.anime || m.isSkinnedMesh || m.isInstancedMesh || proteges.has(m) || Array.isArray(m.material) || !m.geometry.index || !visible(m)) return;
+      if (!m.isMesh || m.userData.lod || m.userData.anime || m.isSkinnedMesh || m.isInstancedMesh || proteges.has(m) || Array.isArray(m.material) || !m.geometry.attributes.position || !visible(m)) return;
       const g = m.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
       const cle = [m.material.uuid, sig, m.castShadow, m.receiveShadow, occ.has(m)].join('|');
       if (!groupes.has(cle)) groupes.set(cle, []); groupes.get(cle).push(m);
@@ -876,7 +880,7 @@ export class Chantier {
       const loc = new Map(), inv = R.matrixWorld.clone().invert();
       const visite = o => {
         if (o !== R && (racines.has(o) || aPart.has(o))) return;     // acteur imbriqué ou pièce manipulée : on ne descend pas
-        if (o.isMesh && !o.isSkinnedMesh && !o.userData.anime && !o.userData.lod && !o.isInstancedMesh && !vus.has(o) && !Array.isArray(o.material) && o.geometry.index && o.visible && o !== R) {
+        if (o.isMesh && !o.isSkinnedMesh && !o.userData.anime && !o.userData.lod && !o.isInstancedMesh && !vus.has(o) && !Array.isArray(o.material) && o.geometry.attributes.position && o.visible && o !== R) {
           const g = o.geometry, sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
           const cle = [o.material.uuid, sig, o.castShadow, o.receiveShadow, o.userData.acteur, occ.has(o)].join('|');
           if (!loc.has(cle)) loc.set(cle, []); loc.get(cle).push(o);
@@ -920,7 +924,8 @@ export class Chantier {
       for (let i = 0; i < n; i++) for (let c = 0; c < t; c++) out[i * t + c] = a.getComponent(i, c);
       g.setAttribute(k, new THREE.BufferAttribute(out, t));
     }
-    const idx = Uint32Array.from(m.geometry.index.array);
+    // (v61) géométrie sans index (pièces procédurales de la Cubex) : index 0, 1, 2… pour la fusionner comme les autres
+    const idx = m.geometry.index ? Uint32Array.from(m.geometry.index.array) : Uint32Array.from({ length: m.geometry.attributes.position.count }, (_, i) => i);
     const mat = inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld, miroir = mat.determinant() < 0;
     if (miroir) for (let i = 0; i < idx.length; i += 3) { const x = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = x; }
     g.setIndex(new THREE.BufferAttribute(idx, 1));
