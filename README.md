@@ -3,6 +3,109 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Recalcul des ombres allégé (v70)
+
+Suite du plan « expérience, réalisme, appareils », côté fluidité cette fois. Seuls les projecteurs portent ombre, et
+leurs ombres ne sont recalculées que quand quelque chose bouge : jusqu'à 4 fois par seconde pendant une manœuvre.
+Chaque recalcul redessine, dans la carte de chaque projecteur, tout ce qui porte ombre : 3,7 millions de triangles sur
+tablette, 7,1 millions sur ordinateur, plus que l'image elle-même. Or une carte d'ombre ne voit pas les détails : un
+point de cette carte couvre 1 à 3 cm au sol. Dans la v70, les cartes d'ombre sont dessinées avec des formes allégées :
+1,6 million de triangles sur tablette, 3,8 millions sur ordinateur. Rien n'est retiré de la scène et l'image, elle,
+est dessinée exactement comme avant, avec les maillages complets.
+
+- **Des formes allégées dans la passe d'ombres seulement** (`js/allege.js`). Chaque maillage rigide qui porte ombre
+  reçoit une liste de triangles plus courte, sur ses propres sommets : rien n'est recopié ni déplacé, c'est le même
+  tableau de sommets sur la carte graphique. Cette forme n'est posée sur le maillage que le temps de l'appel de three
+  qui dessine les cartes d'ombre, puis retirée, même si cet appel échoue. Le pointage, le dénivelé du sol, les
+  obstacles de l'eau et l'aménagement ne la voient jamais.
+- **Pourquoi pas dans l'image.** Sur la Cubex, les normales, l'occlusion cuite et l'usure sont notées pour les
+  triangles d'origine : une forme allégée dans la vue changerait l'aspect de la foreuse. Une ombre ne lit que les
+  positions.
+- **Un écart mesuré, pas estimé** (`js/allege-calcul.js`). L'allègement est fait par meshoptimizer 0.22
+  (`vendor/meshopt_simplifier.module.js`, licence MIT). L'écart qu'on lui demande n'est qu'une estimation : sur un
+  gros cylindre, l'écart réel la dépasse jusqu'à 3,6 fois. Chaque morceau d'un seul tenant est donc allégé à part,
+  puis mesuré dans les deux sens contre la forme d'origine : aucun point retiré ne doit se trouver à plus de 5 mm de
+  la forme allégée, aucun point d'un triangle nouveau à plus de 5 mm de la forme d'origine. Le sens des faces est
+  vérifié aussi (la passe d'ombres ne dessine que les faces qui tournent le dos à la lampe : une face retournée
+  percerait l'ombre). Si une mesure échoue, la demande est divisée par deux et le morceau est refait ; au bout de cinq
+  demandes, il garde sa forme. Une forme n'est gardée que si elle retire au moins 30 % des triangles.
+- **Défaut trouvé en chemin : les pièces minces s'amincissaient.** L'écart seul laisse amincir tout ce qui est plus
+  mince que deux fois l'écart permis : une barre de 7 mm réduite à la moitié de sa section, un petit boyau aplati en
+  ruban, et l'ombre d'une pièce mince se voit quand elle est près d'un projecteur. Chaque morceau doit donc aussi
+  garder son volume, à un quart près ; un morceau ouvert (boyau sans bouts) est fermé pour la mesure.
+- **Calcul en arrière-plan** (`js/allege-travail.js`). Les formes sont calculées hors du fil d'affichage, un maillage
+  à la fois, le plus lourd d'abord : le jeu ne ralentit pas pendant le calcul, et chaque forme sert dès qu'elle est
+  prête. Au premier lancement, tout est prêt après 11 à 15 secondes de jeu sur la machine d'essai (sans doute plus sur
+  un téléphone) ; d'ici là, les ombres sont simplement calculées comme en v69.
+- **Calculé une seule fois par appareil** (`js/allege-reserve.js`). Les formes sont gardées dans le navigateur
+  (IndexedDB, 3,4 Mo sur tablette, 6,1 Mo sur ordinateur) et relues aux lancements suivants : tout est prêt en 2 à 3
+  secondes. La clé est une empreinte des sommets, des triangles, de l'écart permis et de la révision du calcul : un
+  maillage qui change avec une nouvelle version du jeu est recalculé, et ce qui n'a plus servi depuis 45 jours est
+  retiré. Sans réserve (navigation privée, espace plein), les formes sont recalculées à chaque lancement. Hors ligne,
+  tout marche : le fil de calcul et meshoptimizer font partie des fichiers téléchargés.
+- **Ce qui n'est pas allégé** : les travailleurs (maillages à os : un triangle qui enjamberait une articulation
+  couperait un coude plié), les boyaux simulés (leurs sommets bougent), les objets de moins de 300 triangles (boulons),
+  ceux dont l'ombre est découpée par une texture. Si les sommets d'un autre maillage changent, sa forme est abandonnée
+  et il est redessiné en entier. Les patins de chenille (une géométrie, une copie par patin) sont allégés.
+- **Repli.** Si le fil de calcul ne démarre pas (navigateur ancien), un avertissement est écrit une fois dans la
+  console et les ombres sont calculées comme avant. `?allege=0` : sans formes allégées, pour comparer ;
+  `__cubex.allege.etat()` dans la console : formes prêtes, triangles d'origine et allégés, temps de calcul.
+
+Ce que l'ombre y perd : son bord peut se déplacer de 5 mm au plus, une fraction de point de la carte d'ombre. Mesuré
+dans la même page, avec et sans formes, sur 27 points de vue de tablette : autour de la Cubex, 1 à 12 niveaux d'écart
+au plus sur 255 ; près du R-55 et du surcompresseur, 290 à 480 pixels sur 144 000 changent de plus de 8 niveaux (180
+à 290 sur ordinateur), en points épars le long des bords d'ombre. Pour comparaison, déplacer les projecteurs de 1 mm
+(tablette) ou de 1 à 3 mm (ordinateur) change l'image autant ou davantage.
+
+Essais ajoutés : `essais/allege.test.mjs` (22 essais sur le calcul : cylindres, sphères et tores de 1 à 30 cm de rayon
+dont l'écart mesuré ne dépasse jamais l'écart permis, câble mince et boyau sans bouts qui gardent leur section, tôle
+de 3 mm, faces retournées, fentes d'un peigne qui ne se bouchent pas, outil d'allègement qui triche refusé, forme de
+référence qui ne change pas sans que la révision du calcul monte), `essais/allege-reserve.test.mjs` (9 essais : clé,
+relecture, péremption, fiche abîmée, réserve absente ou en panne) et `essais/allege-gestion.test.mjs` (32 essais avec
+un faux moteur de rendu et un faux fil de calcul : forme posée seulement pendant la passe et toujours retirée, ce qui
+n'est jamais allégé, sommets changés avant, pendant ou après le calcul, maillages partagés, instanciés, agrandis, fil
+de calcul qui ne démarre pas ou tombe en panne). Chacun a été vérifié en glissant des erreurs volontaires dans le
+code : 30 détectées sur 31 dans le calcul, 41 sur 41 dans la réserve, 117 sur 120 dans la gestion ; les 4 qui passent
+ne changent rien au résultat. `node --test essais/*.test.mjs` : 154 essais.
+
+Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, les deux versions sur la même machine) :
+
+| | v69 | v70 |
+|---|---|---|
+| Tablette : triangles redessinés à chaque recalcul des ombres | 3,66 M | 1,58 M |
+| Ordinateur : triangles redessinés à chaque recalcul des ombres | 7,06 M | 3,82 M |
+| Appels de dessin d'un recalcul des ombres, tablette et ordinateur | 886 et 1 146 | 886 et 1 146 |
+| Tablette : appels de dessin et triangles par image, 15 vues de contrôle | 345 et 1,83 M | 345 et 1,83 M |
+| Ordinateur : appels de dessin et triangles par image | 419 et 3,03 M | 419 et 3,03 M |
+| Tablette : temps d'un recalcul des ombres, sans carte graphique (deux passes) | 323 et 326 ms | 255 et 204 ms |
+| Ordinateur : temps d'un recalcul des ombres | 506 ms | 358 ms |
+| Téléphone : temps d'un recalcul des ombres | 322 ms | 192 ms |
+| Tablette : calcul d'une image hors recalcul, 9 vues dont 3 face à une lampe | 1,55 s | 1,56 s |
+
+Le temps d'un recalcul est la différence entre une image calculée avec et sans recalcul des ombres (médiane de 9
+images, trois points de vue, fenêtre de 480 × 300). D'un point de vue à l'autre, cette différence bouge de plusieurs
+dizaines de millisecondes ; la moyenne des trois est plus stable (323 et 326 ms en v69). Sans carte graphique, le
+processeur remplit aussi les cartes d'ombre point par point, un travail qui ne dépend pas du nombre de triangles :
+c'est sans doute pourquoi le temps baisse moins que le nombre de triangles. Sur une vraie puce graphique, le gain peut
+être différent : il n'a pas été mesuré. Poser et retirer les formes coûte 0,5 ms par recalcul au fil d'affichage ;
+hors recalcul, le temps d'une image ne change pas.
+
+Vérifications, avec le code publié : sans formes allégées (`?allege=0`), les 15 vues de contrôle sont identiques à la
+v69 au pixel près sur tablette, à 1 pixel près sur ordinateur ; avec les formes, les appels de dessin et les triangles
+de chaque vue sont ceux de la v69 et les images ne diffèrent que le long des bords d'ombre (0,16 % des pixels au plus
+sur tablette, 0,07 % sur ordinateur) ; objets pointés identiques à la v69 sur 7 728 points d'écran (tablette et
+ordinateur, les deux versions prises au même moment du jeu) ; dénivelé du sol, obstacles et lit de l'eau identiques à
+la v69 à 8 étapes ; tous les modes de jeu sur les profils tablette, téléphone et ordinateur sans erreur de page ni de
+console ; pendant un dévissage, un arrosage, un aménagement (compresseur tourné, déplacé, retiré puis remis, trois
+objets ajoutés puis retirés, Cubex déplacée) et un transport, aucune forme ne reste posée sur un maillage après la
+passe d'ombres, les travailleurs et les boyaux sont toujours dessinés en entier ; hors ligne après « Télécharger le
+jeu » : les formes sont relues sans aucune requête en échec, et recalculées si la réserve du navigateur est effacée ;
+deux lancements de suite donnent les mêmes formes (tablette, téléphone, ordinateur) ; carte graphique à court de
+mémoire (contexte perdu) : comme en v69, le jeu se recharge un cran de qualité plus bas, et il y relit ses formes.
+Tout est mesuré en émulation, sans carte graphique : rien n'a encore été essayé sur une vraie tablette ni sur un vrai
+téléphone. Dans l'appli Android, le fil de calcul n'a pas pu être essayé : s'il n'y démarre pas, les ombres y sont
+calculées comme en v69.
+
 ## Parois humides, halo des lampes, gaine de ventilation (v69)
 
 Suite du plan « expérience, réalisme, appareils » : les trois points de réalisme de la galerie qui restaient. Les
