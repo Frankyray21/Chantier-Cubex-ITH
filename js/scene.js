@@ -7,6 +7,7 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { mat as p3dMat } from './p3d/viewer/materials.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
@@ -15,6 +16,47 @@ import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 import { degageCollet, TROU, LOVE } from './arrosage.js';
+// (v66) Teintes et finis de la Cubex d'après les photos de terrain (voir cubexDetaillee). Clés = noms de la palette p3d.
+const PALETTE_CUBEX = {
+  red: { c: 0x8e0d14, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.16 },        // rouge Machines Roger, vernis neuf
+  redDark: { c: 0x5e0a0f, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.22 },
+  yellow: { c: 0x4a4540, metalness: 0.55, roughness: 0.6, clearcoat: 0, clearcoatRoughness: 0.5 },   // patins de chenille : acier forgé brut
+  blue: { c: 0x55625a, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.35 },        // moteur électrique vert-gris (photo 2026-09-15)
+  lightGrey: { c: 0xb4b3ab, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.25 },  // boîtes électriques gris pâle
+  grey: { c: 0x7d8186, roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.3 },
+  cableGris: { c: 0x666865, roughness: 0.6, clearcoat: 0.15, clearcoatRoughness: 0.5 },          // gaines grises des câbles
+};
+// (v66) Dessus des boîtes de jonction électriques (pièces 9 et 10 du plancher F09), d'après les photos de terrain
+// du 2026-08-26 : rangée de presse-étoupes noirs et câbles sous gaine gris pâle qui repartent vers l'arrière et
+// plongent vers le plancher. Ajouté à part (pas dans floor.js) pour garder l'occlusion cuite de la Cubex valide.
+function cablesBoitesJonction(racine) {
+  const plancher = racine.userData.parts?.find(p => p.userData.partRef === '4');
+  if (!plancher) return;
+  racine.updateMatrixWorld(true);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (const ref of ['9', '10']) {
+    const boite = plancher.userData.parts?.find(o => o.userData.partRef === ref);
+    const coffret = boite?.children.find(c => c.isGroup || c.isMesh);
+    if (!coffret) continue;
+    const b = new THREE.Box3().setFromObject(coffret);
+    const top = b.max.y, cx = (b.min.x + b.max.x) / 2, w = b.max.x - b.min.x, z0 = b.min.z + (b.max.z - b.min.z) * 0.45;
+    const noirs = [], gris = [];
+    [-0.37, -0.18, 0, 0.18, 0.37].forEach((f, i) => {
+      const x = cx + f * w;
+      noirs.push(new THREE.CylinderGeometry(0.013, 0.013, 0.008, 6).translate(x, top + 0.004, z0));
+      noirs.push(new THREE.CylinderGeometry(0.0095, 0.0105, 0.018, 12).translate(x, top + 0.017, z0));
+      const h = 0.07 + 0.025 * ((i * 7) % 3), r = 0.0055 + 0.0012 * (i % 2);
+      const pts = [V(x, top + 0.022, z0), V(x, top + h * 0.7, z0 - 0.01), V(x - f * w * 0.1, top + h, z0 - 0.07),
+        V(x - f * w * 0.3, top + h * 0.6, z0 - 0.15), V(x - f * w * 0.4, top - 0.12, z0 - 0.18), V(x - f * w * 0.5, b.min.y - 0.06, z0 - 0.2)];
+      gris.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 24, r, 7));
+    });
+    for (const [geos, nom] of [[noirs, 'black'], [gris, 'cableGris']]) {
+      const me = new THREE.Mesh(mergeGeometries(geos.map(g => g.toNonIndexed())), p3dMat(nom));
+      me.name = `Cubex_cables_boite_${ref}`; me.castShadow = me.receiveShadow = true;
+      racine.add(me); boite.attach(me);
+    }
+  }
+}
 const TEINTE_ROCHES = 3.5;   // gain des teintes des roches scannées (semeRoches)
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
@@ -197,6 +239,7 @@ export class Chantier {
     // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
     usureCubex(m.root, { ton: 0.6, neuve: true });   // (v63) machine neuve et un peu sale (règle de François) : ni éclats ni rouille
     this.aoCuite = appliqueAO(m.root, await aoP);
+    cablesBoitesJonction(m.root);   // (v66) après la cuisson de l'occlusion : ne change pas les maillages cuits
     if (this.aoCuite && new URLSearchParams(location.search).get('ao') === 'voir') (await import('./p3d/viewer/usure-shader.js')).AO_UNIFORMS.uAOReg.value.z = 2;
     this.usureSol = m.root;
     // Mât mobile : même animation « Dévisser une tige » que pieces-3d et que la Cubex animée d'Unreal (22,5 s).
@@ -215,8 +258,17 @@ export class Chantier {
         if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true;
         for (const mat of [].concat(o.material)) {
           if (!mat.color || vus.has(mat)) continue; vus.add(mat);
-          mat.color.multiplyScalar(0.5);                                 // peinture ternie, poussière sombre
-          if (mat.metalness < 0.5) mat.roughness = Math.min(1, Math.max(mat.roughness, 0.62));
+          // (v66) Couleurs et finis d'après les photos de terrain de la Cubex (2026-08-26, 2026-09-15) et la
+          // règle « machine neuve et un peu sale » : peinture rouge Machines Roger encore lustrée (reflets du
+          // vernis gardés, l'ancien plancher de rugosité 0,62 la rendait plate comme du plastique), chenilles
+          // en acier forgé brut (pas jaunes), moteur électrique vert-gris, boîtes électriques gris pâle.
+          // La salissure (boue grise en bas, poussière) vient du shader d'usure et se lave au boyau.
+          const p = PALETTE_CUBEX[mat.name];
+          if (p) { mat.color.setHex(p.c); for (const k of ['metalness', 'roughness', 'clearcoat', 'clearcoatRoughness']) if (k in p && k in mat) mat[k] = p[k]; }
+          else {
+            mat.color.multiplyScalar(0.72);                              // éclairage de mine : teintes ramenées
+            if (mat.metalness < 0.5) mat.roughness = Math.min(1, Math.max(mat.roughness, 0.45));
+          }
         }
       });
       this.scene.add(g);

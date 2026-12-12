@@ -90,6 +90,10 @@ const defs = {
   castIron: { color: 0x5d6166, metalness: 0.6, roughness: 0.68, fin: 'cast' },
   castAlu: { color: 0xb8bcc0, metalness: 0.85, roughness: 0.5, fin: 'cast' },
   zinc: { color: 0xc6ccd2, metalness: 1, roughness: 0.34, fin: 'machined' },
+  // (jeu v66) Câbles électriques sous gaine gris pâle des boîtes de jonction (photos de terrain 2026-08-26).
+  cableGris: { color: 0x8e908c, metalness: 0, roughness: 0.58, specularIntensity: 0.6, clearcoat: 0.2, clearcoatRoughness: 0.45, fin: 'rubber' },
+  // (jeu v66) Câbles électriques sous gaine gris pâle des boîtes de jonction (photos de terrain 2026-08-26).
+  cableGris: { color: 0x8e908c, metalness: 0, roughness: 0.58, specularIntensity: 0.6, clearcoat: 0.2, clearcoatRoughness: 0.45, fin: 'rubber' },
   hose: { color: 0x1c1d1f, metalness: 0, roughness: 0.62, specularIntensity: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.5, fin: 'rubber' },
   plastic: { color: 0x2b2d30, metalness: 0, roughness: 0.5, fin: 'plastic' },
   // Acier bruni / phosphaté des outils de forage (Epiroc) : très sombre mais métallique.

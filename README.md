@@ -3,6 +3,20 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Cubex plus réaliste d'après les photos de terrain (v66)
+
+Demande de François (2026-12-12) : la Cubex la plus réaliste possible. Comparée aux photos de la Cubex sous terre
+(2026-08-26 et 2026-09-15) :
+
+- **Peinture rouge lustrée** : la Cubex recevait une rugosité minimale de 0,62 sur toutes ses peintures, ce qui
+  effaçait les reflets du vernis et la rendait plate comme du plastique. Rouge Machines Roger plus profond, vernis neuf
+  (règle « machine neuve et un peu sale ») ; la salissure lavable au boyau ne change pas.
+- **Chenilles en acier forgé brut** au lieu de jaunes, **moteur électrique vert-gris** au lieu de bleu, boîtes
+  électriques gris pâle (`PALETTE_CUBEX` dans `js/scene.js`, appliquée par nom de matériau ; le code de pieces-3d
+  n'est pas touché).
+- **Presse-étoupes et câbles sous gaine gris** sur le dessus des deux boîtes de jonction, comme sur les photos
+  (`cablesBoitesJonction`, ajoutés après la cuisson de l'occlusion pour la garder valide).
+
 ## Revérification des v61 à v64 : cinq défauts corrigés (v65)
 
 Chaque point a été reproduit avant d'être corrigé, puis revérifié dans le navigateur (ordinateur, tablette et téléphone
