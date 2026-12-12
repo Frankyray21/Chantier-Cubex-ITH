@@ -14,31 +14,87 @@ import { rangeTriangles } from './pointage.js';
 const fr = x => x - Math.floor(x);
 const h3 = (x, y, z) => fr(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453);
 const lisse = t => t * t * (3 - 2 * t);
+// (v72) Mémoire des hachages. La galerie se calcule point par point le long de son profil : d'un point au suivant, on
+// retombe presque toujours dans la même cellule de bruit, dont les sinus étaient pourtant recalculés chaque fois
+// (8 par cellule de bruit, 81 à 189 par voisinage de facettes : près de 70 millions de sinus à chaque lancement).
+// On les garde par cellule. Ce sont les mêmes opérations sur les mêmes nombres : la galerie est la même au bit près.
+const NB = 1 << 15, NF = 1 << 10, VIDE = 0x7fffffff, PAR_FACETTE = 27 * 7;
+let memB = null, memF = null;
+function creeMemoires() {
+  memB = { cle: new Int32Array(NB * 3).fill(VIDE), v: new Float64Array(NB * 8) };
+  memF = { cle: new Int32Array(NF * 4).fill(VIDE), v: new Float64Array(NF * PAR_FACETTE) };
+}
+/** Rend la mémoire des hachages (2,6 Mo) : appelée à la fin de la construction ; elle se recrée au besoin. */
+export function libereMemoires() { memB = memF = null; }
+const entier = n => (n | 0) === n && n !== VIDE;
 function bruit(x, y, z) {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   const fx = lisse(x - ix), fy = lisse(y - iy), fz = lisse(z - iz);
   const L = (a, b, t) => a + (b - a) * t;
-  const c = (dx, dy, dz) => h3(ix + dx, iy + dy, iz + dz);
-  return L(L(L(c(0, 0, 0), c(1, 0, 0), fx), L(c(0, 1, 0), c(1, 1, 0), fx), fy),
-           L(L(c(0, 0, 1), c(1, 0, 1), fx), L(c(0, 1, 1), c(1, 1, 1), fx), fy), fz) * 2 - 1;
+  if (!(entier(ix) && entier(iy) && entier(iz))) {   // hors des entiers 32 bits : calcul direct, comme avant
+    const c = (dx, dy, dz) => h3(ix + dx, iy + dy, iz + dz);
+    return L(L(L(c(0, 0, 0), c(1, 0, 0), fx), L(c(0, 1, 0), c(1, 1, 0), fx), fy),
+             L(L(c(0, 0, 1), c(1, 0, 1), fx), L(c(0, 1, 1), c(1, 1, 1), fx), fy), fz) * 2 - 1;
+  }
+  if (!memB) creeMemoires();
+  const k = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & (NB - 1), k3 = k * 3, o = k * 8, C = memB.cle, V = memB.v;
+  if (C[k3] !== ix || C[k3 + 1] !== iy || C[k3 + 2] !== iz) {
+    C[k3] = ix; C[k3 + 1] = iy; C[k3 + 2] = iz;
+    V[o] = h3(ix + 0, iy + 0, iz + 0); V[o + 1] = h3(ix + 1, iy + 0, iz + 0); V[o + 2] = h3(ix + 0, iy + 1, iz + 0); V[o + 3] = h3(ix + 1, iy + 1, iz + 0);
+    V[o + 4] = h3(ix + 0, iy + 0, iz + 1); V[o + 5] = h3(ix + 1, iy + 0, iz + 1); V[o + 6] = h3(ix + 0, iy + 1, iz + 1); V[o + 7] = h3(ix + 1, iy + 1, iz + 1);
+  }
+  return L(L(L(V[o], V[o + 1], fx), L(V[o + 2], V[o + 3], fx), fy),
+           L(L(V[o + 4], V[o + 5], fx), L(V[o + 6], V[o + 7], fx), fy), fz) * 2 - 1;
 }
 function fbm(x, y, z, oct = 4) { let s = 0, a = 0.5, n = 0; for (let k = 0; k < oct; k++) { s += a * bruit(x, y, z); n += a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.3; z = z * 2.03 + 9.7; a *= 0.5; } return s / n; }
 // facettes : cellules de Voronoï, chacune un plan incliné au hasard → blocs anguleux avec des marches nettes
+// (v72) les germes des 27 cellules voisines (3 sinus chacun) sont gardés par cellule ; la teinte et la pente d'une
+// cellule (4 sinus) ne sont calculées que si elle gagne, puis gardées aussi (NaN : pas encore calculées)
 function facettes(x, y, z, sel = 0) {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   let best = 9, v = 0, id = 0;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
-    const cx = ix + a, cy = iy + b, cz = iz + c;
-    const px = cx + h3(cx, cy, cz + sel), py = cy + h3(cx + 7.3, cy, cz + sel), pz = cz + h3(cx, cy + 3.1, cz + sel);
-    const dx = x - px, dy = y - py, dz = z - pz, d = dx * dx + dy * dy + dz * dz;
+  if (!(entier(ix) && entier(iy) && entier(iz) && entier(sel))) {   // calcul direct, comme avant
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const cx = ix + a, cy = iy + b, cz = iz + c;
+      const px = cx + h3(cx, cy, cz + sel), py = cy + h3(cx + 7.3, cy, cz + sel), pz = cz + h3(cx, cy + 3.1, cz + sel);
+      const dx = x - px, dy = y - py, dz = z - pz, d = dx * dx + dy * dy + dz * dz;
+      if (d < best) {
+        best = d; id = h3(cx + 1.7, cy + 9.2, cz + sel);
+        const gx = h3(cx + 2.1, cy, cz + sel) * 2 - 1, gy = h3(cx, cy + 4.4, cz + sel) * 2 - 1, gz = h3(cx + 5.5, cy + 1.1, cz + sel) * 2 - 1;
+        v = (id * 2 - 1) * 0.55 + (dx * gx + dy * gy + dz * gz) * 0.9;
+      }
+    }
+    return [v, id];
+  }
+  if (!memF) creeMemoires();
+  const k = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791) ^ Math.imul(sel, 40503)) & (NF - 1), k4 = k * 4, o = k * PAR_FACETTE, C = memF.cle, V = memF.v;
+  if (C[k4] !== ix || C[k4 + 1] !== iy || C[k4 + 2] !== iz || C[k4 + 3] !== sel) {
+    C[k4] = ix; C[k4 + 1] = iy; C[k4 + 2] = iz; C[k4 + 3] = sel;
+    let q = o;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++, q += 7) {
+      const cx = ix + a, cy = iy + b, cz = iz + c;
+      V[q] = cx + h3(cx, cy, cz + sel); V[q + 1] = cy + h3(cx + 7.3, cy, cz + sel); V[q + 2] = cz + h3(cx, cy + 3.1, cz + sel);
+      V[q + 3] = NaN;
+    }
+  }
+  let q = o;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++, q += 7) {
+    const dx = x - V[q], dy = y - V[q + 1], dz = z - V[q + 2], d = dx * dx + dy * dy + dz * dz;
     if (d < best) {
-      best = d; id = h3(cx + 1.7, cy + 9.2, cz + sel);
-      const gx = h3(cx + 2.1, cy, cz + sel) * 2 - 1, gy = h3(cx, cy + 4.4, cz + sel) * 2 - 1, gz = h3(cx + 5.5, cy + 1.1, cz + sel) * 2 - 1;
-      v = (id * 2 - 1) * 0.55 + (dx * gx + dy * gy + dz * gz) * 0.9;
+      best = d;
+      if (V[q + 3] !== V[q + 3]) {
+        const cx = ix + a, cy = iy + b, cz = iz + c;
+        V[q + 3] = h3(cx + 1.7, cy + 9.2, cz + sel);
+        V[q + 4] = h3(cx + 2.1, cy, cz + sel) * 2 - 1; V[q + 5] = h3(cx, cy + 4.4, cz + sel) * 2 - 1; V[q + 6] = h3(cx + 5.5, cy + 1.1, cz + sel) * 2 - 1;
+      }
+      id = V[q + 3];
+      v = (id * 2 - 1) * 0.55 + (dx * V[q + 4] + dy * V[q + 5] + dz * V[q + 6]) * 0.9;
     }
   }
   return [v, id];
 }
+/** Pour les essais : le bruit et les facettes avec mémoire (essais/galerie-rapide.test.mjs les compare au calcul direct). */
+export const INTERNE = { bruit, facettes };
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const smin = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k)); return b + (a - b) * h - k * h * (1 - h); };
 const smax = (a, b, k) => -smin(-a, -b, k);
@@ -205,6 +261,45 @@ export function humiditeParoi(x, y, z, forage = null) {
   return Math.min(1, Math.max(h, 1 - ss(0.05, 0.55 + 0.25 * fbm(x * 0.9, 0, z, 2), y)));
 }
 
+// ---------- aides du treillis (v72) ----------
+/**
+ * Minimum de D (nx anneaux × ns points du profil) sur une fenêtre carrée de rayon R, pour les points j0 à j0 + mj - 1 du
+ * profil ; les bords sont répétés. Pris le long de la galerie, puis le long du profil : les mêmes valeurs que les
+ * (2R + 1)² lectures par point d'avant, pour 2 × (2R + 1) lectures.
+ */
+export function minimumCarre(D, nx, ns, j0, mj, R) {
+  const long = new Float32Array(nx * ns), T = new Float32Array(nx * mj);
+  for (let i = 0; i < nx; i++) for (let jj = 0; jj < ns; jj++) {
+    let m = 9; for (let a = -R; a <= R; a++) { const ii = Math.min(nx - 1, Math.max(0, i + a)); m = Math.min(m, D[ii * ns + jj]); }
+    long[i * ns + jj] = m;
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < mj; j++) {
+    let m = 9; for (let b = -R; b <= R; b++) { const jj = Math.min(ns - 1, Math.max(0, j0 + j + b)); m = Math.min(m, long[i * ns + jj]); }
+    T[i * mj + j] = m;
+  }
+  return T;
+}
+/**
+ * Serrage du treillis par les boulons : rend la fonction (i, j) → poids du boulon le plus proche du point (anneau i,
+ * rang j au-dessus de j0 sur le profil), nul à plus de 60 cm. Les boulons sont rangés par anneau : chaque point ne
+ * regarde que ceux des anneaux à moins de 60 cm, au lieu de les écarter un par un (292 essais par point). Mêmes boulons
+ * retenus, même poids ; un boulon sans anneau valide est regardé à chaque point, comme avant.
+ */
+export function serrageBoulons(boulons, nx, dx, pas, j0) {
+  const parAnneau = Array.from({ length: nx }, () => []), ailleurs = [], portee = dx > 0 ? Math.ceil(0.6 / dx) + 1 : Infinity;
+  for (const b of boulons) (Number.isInteger(b.i) && b.i >= 0 && b.i < nx ? parAnneau[b.i] : ailleurs).push(b);
+  const pese = (b, i, j, w) => {
+    const ddx = (b.i - i) * dx, dds = (b.j - j0 - j) * pas; if (Math.abs(ddx) > 0.6 || Math.abs(dds) > 0.6) return w;
+    return Math.max(w, Math.exp(-(ddx * ddx + dds * dds) / (0.2 * 0.2)));
+  };
+  return (i, j) => {
+    let w = 0;
+    for (let ia = Math.max(0, i - portee), ib = Math.min(nx - 1, i + portee); ia <= ib; ia++) { const l = parAnneau[ia]; for (let q = 0; q < l.length; q++) w = pese(l[q], i, j, w); }
+    for (let q = 0; q < ailleurs.length; q++) w = pese(ailleurs[q], i, j, w);
+    return w;
+  };
+}
+
 // ---------- construction ----------
 // ancres : boîtes (THREE.Box3, monde) des objets accrochés à une paroi ; la paroi y est plate (treillis plaqué à W).
 // forage : { x } du trou en cours (les parois y sont arrosées entre les tiges).
@@ -335,22 +430,19 @@ export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}
 
   // --- treillis : enveloppe lissée du roc (posé sur les bosses, bombé au-dessus des creux), plaqué aux boulons ---
   const j0 = jTreillisBas, j1 = jTreillisHaut, mj = j1 - j0 + 1;
-  const T = new Float32Array(nx * mj);
-  { // minimum glissant (rayon 4 mailles) puis double flou de boîte
+  const T = minimumCarre(D, nx, ns, j0, mj, 4);   // minimum glissant (rayon 4 mailles)
+  { // puis double flou de boîte
     const R = 4, tmp = new Float32Array(nx * mj);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < mj; j++) {
-      let m = 9; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const ii = Math.min(nx - 1, Math.max(0, i + a)), jj = Math.min(ns - 1, Math.max(0, j0 + j + b)); m = Math.min(m, D[ii * ns + jj]); }
-      T[i * mj + j] = m;
-    }
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < nx; i++) for (let j = 0; j < mj; j++) { let s = 0, n = 0; for (let a = -R; a <= R; a++) { const ii = i + a; if (ii < 0 || ii >= nx) continue; s += T[ii * mj + j]; n++; } tmp[i * mj + j] = s / n; }
       for (let i = 0; i < nx; i++) for (let j = 0; j < mj; j++) { let s = 0, n = 0; for (let b = -R; b <= R; b++) { const jj = j + b; if (jj < 0 || jj >= mj) continue; s += tmp[i * mj + jj]; n++; } T[i * mj + j] = s / n; }
     }
   }
+  const serrage = serrageBoulons(boulons, nx, dx, pas, j0);
   for (let i = 0; i < nx; i++) for (let j = 0; j < mj; j++) {
     const k = i * ns + j0 + j, x = X(i), s = P[j0 + j].s;
     let t = T[i * mj + j] - 0.035;   // le treillis lâche pend un peu en avant du roc
-    let w = 0; for (const b of boulons) { const ddx = (b.i - i) * dx, dds = (b.j - j0 - j) * pas; if (Math.abs(ddx) > 0.6 || Math.abs(dds) > 0.6) continue; w = Math.max(w, Math.exp(-(ddx * ddx + dds * dds) / (0.2 * 0.2))); }
+    const w = serrage(i, j);
     t = t + (D[k] - 0.02 - t) * w;
     if (A[k] > 0) t = t + (0.0 - t) * A[k];      // derrière un objet accroché : treillis plaqué à la paroi nominale
     t = Math.min(t, D[k] - 0.018);
@@ -420,5 +512,6 @@ export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}
   if (iPl.instanceColor) iPl.instanceColor.needsUpdate = true;
   const groupe = new THREE.Group(); groupe.name = 'Galerie_Generee';
   groupe.add(mRoc, mTr, iPl, iEc);
+  libereMemoires();   // (v72) la mémoire des hachages n'a servi qu'à la construction
   return { groupe, roc: mRoc, treillis: mTr, plaques: iPl, ecrous: iEc, nbBoulons: boulons.length };
 }

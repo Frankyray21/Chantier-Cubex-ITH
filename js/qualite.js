@@ -44,13 +44,39 @@ function reduit(im, w, h, W, H) {
 
 const p2 = v => 2 ** Math.round(Math.log2(Math.max(1, v)));
 
+/** Empreinte d'un échantillon régulier des octets (4 096 prises de 4 octets au plus), la même où que soit le tableau en mémoire. */
+export function echantillon(d) {
+  const u = new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n = u.length, pas = Math.max(4, Math.floor(n / 4096));
+  let h = 2166136261 >>> 0, h2 = 5381;
+  for (let i = 0; i + 3 < n; i += pas) {
+    const m = u[i] | u[i + 1] << 8 | u[i + 2] << 16 | u[i + 3] << 24;
+    h = Math.imul(h ^ m, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + m) >>> 0;
+  }
+  for (let i = Math.max(0, n - 3); i < n; i++) { h = Math.imul(h ^ u[i], 16777619) >>> 0; h2 = (Math.imul(h2, 33) + u[i]) >>> 0; }
+  return h.toString(36) + h2.toString(36);
+}
+/** Vrai si deux tableaux ont exactement les mêmes octets (comparés par mots de 32 bits quand leur place en mémoire le permet). */
+export function memesOctets(a, b) {
+  if (a === b) return true;
+  const n = a.byteLength; if (n !== b.byteLength) return false;
+  let i = 0;
+  if (a.byteOffset % 4 === 0 && b.byteOffset % 4 === 0 && n >= 4) {
+    const x = new Uint32Array(a.buffer, a.byteOffset, n >> 2), y = new Uint32Array(b.buffer, b.byteOffset, n >> 2);
+    for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
+    i = x.length * 4;
+  }
+  const x = new Uint8Array(a.buffer, a.byteOffset, n), y = new Uint8Array(b.buffer, b.byteOffset, n);
+  for (; i < n; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
+/** Formats compressés d'ordinateur (S3TC, RGTC, BPTC), par leur numéro WebGL. */
+const formatBC = f => (f >= 33776 && f <= 33779) || (f >= 35916 && f <= 35919) || (f >= 36283 && f <= 36286) || (f >= 36492 && f <= 36495);
+
 /**
  * scene : la scène chargée ; mobile : tablette ou téléphone.
  * Renvoie un bilan { avantMo, apresMo, partagees, reduites }.
  */
-/** Formats compressés d'ordinateur (S3TC, RGTC, BPTC), par leur numéro WebGL. */
-const formatBC = f => (f >= 33776 && f <= 33779) || (f >= 35916 && f <= 35919) || (f >= 36283 && f <= 36286) || (f >= 36492 && f <= 36495);
-
 export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
   const t0 = performance.now();
   // sources d'images → textures qui les utilisent, rôle et taille des objets qui les portent
@@ -140,25 +166,27 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
   // (v61) textures compressées (KTX2) : même image = mêmes octets compressés → une seule copie ; sur tablette et
   // téléphone, la résolution voulue est atteinte en sautant les premiers niveaux de mipmaps (déjà calculés, aucun
   // redessin). Octets réels : ceux de la carte graphique (½ à 1 octet par pixel selon le format).
-  const parCleC = new Map(); const octC = mips => mips.reduce((s, m) => s + (m.data?.byteLength || 0), 0);
+  // (v72) Deux textures ne sont réunies que si tous les octets de leur premier niveau sont égaux, comme avant, mais
+  // sans hacher 180 Mo octet par octet à chaque lancement : une empreinte d'un échantillon régulier (4 096 prises de
+  // 4 octets) range les textures par familles, puis les membres d'une famille sont comparés en entier, par mots de
+  // 32 bits. L'échantillon seul ne suffirait pas (v61 : il confondait les textures des travailleurs) ; ici il ne fait
+  // que désigner qui comparer.
+  const parCleC = new Map(), uniques = []; const octC = mips => mips.reduce((s, m) => s + (m.data?.byteLength || 0), 0);
   for (const x of comp) {
     const m0 = x.t.mipmaps[0], d = m0.data; if (!d) continue;
     avant += octC(x.t.mipmaps);
-    // empreinte de tous les octets du premier niveau (deux nombres de 32 bits : pas de collision en pratique)
-    const u8 = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
-    let h = 2166136261 >>> 0, h2 = 5381;
-    for (let i = 0; i < u8.length; i++) { h = Math.imul(h ^ u8[i], 16777619) >>> 0; h2 = (Math.imul(h2, 33) + u8[i]) >>> 0; }
-    const cle = `${m0.width}x${m0.height}:${x.t.format}:${x.t.colorSpace}:${u8.length}:${h.toString(36)}${h2.toString(36)}`;
-    const deja = parCleC.get(cle);
+    const cle = `${m0.width}x${m0.height}:${x.t.format}:${x.t.colorSpace}:${d.byteLength}:${echantillon(d)}`;
+    let famille = parCleC.get(cle); if (!famille) parCleC.set(cle, famille = []);
+    const deja = famille.find(y => memesOctets(y.t.mipmaps[0].data, d));
     if (deja) {
       for (const t of x.e.textures) { t.source = deja.src; t.mipmaps = deja.t.mipmaps; t.needsUpdate = true; }
       deja.e.D = Math.max(deja.e.D, x.e.D); deja.e.doux &&= x.e.doux; deja.e.transparent ||= x.e.transparent; deja.e.rep = Math.max(deja.e.rep, x.e.rep);
       for (const t of x.e.textures) deja.e.textures.add(t);
       partagees++; continue;
     }
-    parCleC.set(cle, x);
+    famille.push(x); uniques.push(x);
   }
-  for (const x of parCleC.values()) {
+  for (const x of uniques) {
     const m0 = x.t.mipmaps[0], w = m0.width, h = m0.height;
     const f = taille({ e: x.e, w, h }, k);
     let mips = x.t.mipmaps;

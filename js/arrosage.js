@@ -21,6 +21,7 @@ import { Cailloux } from './cailloux.js';
 import { RELIEF, hauteurSol, materiauReliefFin } from './sol.js';
 import { Salete } from './salete.js';
 import { SALETE_UNIFORMS } from './p3d/viewer/usure-shader.js';
+import { positionsPar } from './rapide.js';
 
 // Trou en cours de forage : sur l'axe du mât de la Cubex à sa place d'origine (train de tiges, F14 : x 6,8548 ; z −0,40).
 export const TROU = { x: 6.8548, z: -0.4, r: 0.085 };
@@ -290,14 +291,13 @@ export class Arrosage {
   // Chaque case garde le triangle du sol qui passe sous son centre (3 sommets, 2 poids) : sa hauteur est celle du
   // maillage plus le dénivelé lu aux trois sommets, exactement comme le vertex shader de sol.js.
   _rasteriseSol() {
-    const sim = this.sim, n = sim.nx * sim.nz, v = new THREE.Vector3();
+    const sim = this.sim, n = sim.nx * sim.nz;
     const yb = this.yb = new Float32Array(n).fill(-9), tri = this.tri = new Int32Array(n * 3).fill(-1), pw = this.pw = new Float32Array(n * 2);
     const sx = [], sz = []; this.mailleSol = [];
     this.ch.scene.traverse(o => {
       if (!o.isMesh || o.material?.customProgramCacheKey?.() !== 'sol0') return;
       this.mailleSol.push(o);
-      const p = o.geometry.attributes.position, idx = o.geometry.index, M = o.matrixWorld, W = new Float32Array(p.count * 3), id = new Int32Array(p.count).fill(-1);
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+      const p = o.geometry.attributes.position, idx = o.geometry.index, M = o.matrixWorld, W = positionsPar(p, M), id = new Int32Array(p.count).fill(-1);
       const nt = idx ? idx.count : p.count;
       for (let t = 0; t < nt; t += 3) {
         const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2, a = ia * 3, b = ib * 3, c = ic * 3;
@@ -471,13 +471,12 @@ export class Arrosage {
     // repère de la machine : l'enveloppe de la Cubex (amenagement.js), à l'identité tant qu'on ne l'a pas déplacée
     this.cubexRacine = ch.equipements?.find(e => e.id === 'cubex')?.racine || null;
     this._salInv = new THREE.Matrix4(); this._majRepereSalete();
-    const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), bb = new THREE.Box3(); let maillages = 0;
+    const m4 = new THREE.Matrix4(), bb = new THREE.Box3(); let maillages = 0;
     const surfaces = (o, M, tenace) => {
       const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
       M.premultiply(this._salInv);
       if (!bb.copy(geo.boundingBox).applyMatrix4(M).intersectsBox(boite)) return;
-      const P = geo.attributes.position, W = new Float32Array(P.count * 3);
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+      const W = positionsPar(geo.attributes.position, M);   // (v72) mêmes nombres, sans un appel par sommet
       S.occupe(W, geo.index ? geo.index.array : null, tenace); maillages++;
     };
     const parcours = (o, visible, cubex) => {

@@ -3261,6 +3261,62 @@ class GLTFParser {
 
 		const sourceDef = json.images[ sourceIndex ];
 
+		// (jeu v72) Image KTX2 rangée dans le fichier du modèle : ses octets vont droit au décodeur. Le chemin d'origine,
+		// plus bas, en faisait un Blob, lui donnait une adresse, puis la retéléchargeait : trois copies des octets et un
+		// aller-retour par le navigateur pour chacune des 460 images du chantier, soit plus d'une seconde de calcul au
+		// lancement sur une tablette. Même décodeur (KTX2Loader.parse, que KTX2Loader.load appelle aussi), mêmes octets,
+		// même texture. Les autres images (PNG, JPEG, adresse externe) gardent le chemin d'origine.
+		if ( sourceDef.bufferView !== undefined && loader === options.ktx2Loader && typeof loader.parse === 'function' ) {
+
+			const bufferViewDef = json.bufferViews[ sourceDef.bufferView ];
+
+			// Le décodeur cède ces octets à un processus de travail : il lui faut une tranche à lui, jamais celle que
+			// l'analyseur garde en mémoire pour ce bufferView. Sans extension sur le bufferView, la tranche est celle que
+			// découpe loadBufferView ; sinon (octets compressés), la copie de ce que l'extension a décodé.
+			const octets = bufferViewDef.extensions === undefined
+
+				? parser.getDependency( 'buffer', bufferViewDef.buffer ).then( function ( buffer ) {
+
+					const byteLength = bufferViewDef.byteLength || 0;
+					const byteOffset = bufferViewDef.byteOffset || 0;
+					return buffer.slice( byteOffset, byteOffset + byteLength );
+
+				} )
+
+				: parser.getDependency( 'bufferView', sourceDef.bufferView ).then( function ( bufferView ) {
+
+					return bufferView.slice( 0 );
+
+				} );
+
+			const direct = octets.then( function ( octets ) {
+
+				return new Promise( function ( resolve, reject ) {
+
+					loader.parse( octets, resolve, reject );
+
+				} );
+
+			} ).then( function ( texture ) {
+
+				assignExtrasToUserData( texture, sourceDef );
+
+				texture.userData.mimeType = sourceDef.mimeType || getImageURIMimeType( sourceDef.uri );
+
+				return texture;
+
+			} ).catch( function ( error ) {
+
+				console.error( 'THREE.GLTFLoader: Couldn\'t load texture', 'image ' + sourceIndex );
+				throw error;
+
+			} );
+
+			this.sourceCache[ sourceIndex ] = direct;
+			return direct;
+
+		}
+
 		const URL = self.URL || self.webkitURL;
 
 		let sourceURI = sourceDef.uri || '';

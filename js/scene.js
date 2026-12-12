@@ -10,6 +10,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { mat as p3dMat, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
+import { enFloat32 } from './rapide.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
@@ -1306,9 +1307,7 @@ export class Chantier {
     for (const [k, a] of Object.entries(m.geometry.attributes)) {
       const n = a.count, t = a.itemSize;
       if (garde?.has(k)) { const b = new THREE.BufferAttribute(a.array.slice(0, n * t), t, a.normalized); b.gpuType = a.gpuType; g.setAttribute(k, b); continue; }
-      const out = new Float32Array(n * t);
-      for (let i = 0; i < n; i++) for (let c = 0; c < t; c++) out[i * t + c] = a.getComponent(i, c);
-      g.setAttribute(k, new THREE.BufferAttribute(out, t));
+      g.setAttribute(k, new THREE.BufferAttribute(enFloat32(a), t));   // (v72) mêmes valeurs que getComponent, sans un appel par valeur
     }
     // (v61) géométrie sans index (pièces procédurales de la Cubex) : index 0, 1, 2… pour la fusionner comme les autres
     const idx = m.geometry.index ? Uint32Array.from(m.geometry.index.array) : Uint32Array.from({ length: m.geometry.attributes.position.count }, (_, i) => i);

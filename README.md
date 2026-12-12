@@ -3,6 +3,93 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Démarrage plus court (v72)
+
+Suite du plan « expérience, réalisme, appareils ». Une fois les fichiers arrivés (ou déjà gardés pour le jeu hors
+ligne), l'écran « Chargement du chantier » n'attend plus le réseau : il calcule. Sur une tablette simulée (processeur
+ralenti 4 fois), cette phase durait 36 s, dont 26 s de calcul sur le fil principal de la page. Dans la v72
+elle dure 21 s. Rien n'est retiré, simplifié ni reporté : ce sont les mêmes calculs, écrits pour ne pas
+refaire deux fois le même travail, et la scène qui en sort est la même au sommet près.
+
+| Phase « Chargement du chantier » | v71 | v72 |
+| --- | --- | --- |
+| Tablette simulée (processeur ralenti 4 fois) | 36 s | 21 s |
+| Téléphone simulé (processeur ralenti 4 fois) | 35 s | 22 s |
+| Ordinateur (sans ralentissement) | 10,9 s | 7,3 s |
+
+Mesures en émulation (Chromium sans carte graphique), un navigateur à la fois, deux passes. Les phases suivantes
+(« Préparation de l'affichage ») sont du travail de la carte graphique et ne changent pas.
+
+- **La preuve : l'empreinte de toute la scène** (`outils/mesure/empreinte-scene.cjs`). Une fois le jeu prêt, et
+  avant la première image, l'outil écrit une ligne par objet : pose, chaque tableau de sommets (empreinte de ses
+  octets), index, matériau, textures, puis les états de l'arrosage et de la saleté. Il fait ensuite avancer le jeu de
+  200 images à horloge figée et recommence. Les fichiers de la v71 et de la v72 sont identiques sur ordinateur
+  (2 419 objets, 905 géométries), tablette et téléphone (2 483 objets, 961 géométries), au lancement et après les
+  200 images. Seule diffère la ligne de bilan : l'ordre de sa liste de textures suit l'ordre d'arrivée des modèles et
+  change d'un lancement à l'autre de la même version.
+- **Galerie** (`js/galerie.js`) : 1,2 s → 0,45 s. La galerie se calcule point par point ; d'un point au suivant on
+  retombe presque toujours dans la même cellule de bruit, dont les sinus étaient recalculés chaque fois (près de
+  70 millions de sinus par lancement). Ils sont gardés par cellule, le temps de la construction
+  (`bruit`, `facettes`, mémoire rendue par `libereMemoires`). Le minimum glissant de l'enveloppe du treillis se prend
+  le long de la galerie puis le long du profil (`minimumCarre` : 18 lectures par point au lieu de 81) et les boulons
+  sont rangés par anneau (`serrageBoulons` : chaque point ne regarde que ses voisins au lieu des 292). Les 23 tableaux
+  de la galerie (roc, treillis, plaques, écrous) sont les mêmes à l'octet près.
+- **Usure de la Cubex** (`js/p3d/viewer/usure.js`, `cuireUsure`) : 2,7 fois plus courte. Les sommets soudés et les
+  arêtes passaient par deux `Map` de 2,5 millions d'entrées et un tableau par arête ; ils passent par des tables à
+  adressage ouvert dans des tableaux typés, repris d'une pièce à l'autre. La version d'origine reste dans le fichier
+  (`cuireUsureReference`) : c'est elle que les essais comparent, sur les 986 pièces de la vraie Cubex.
+- **Textures en double** (`js/qualite.js`). Pour réunir les images identiques, chaque octet de chaque texture était
+  haché à chaque lancement (180 Mo). Une empreinte d'un échantillon régulier range maintenant les textures par
+  familles, puis les membres d'une famille sont comparés en entier, par mots de 32 bits. L'échantillon seul ne
+  suffirait pas (c'est le piège de la v61 : les textures des deux travailleurs confondues) ; il ne fait que désigner
+  qui comparer. Deux textures ne sont réunies que si tous leurs octets sont égaux.
+- **Calculs par sommet de three.js** (`js/rapide.js`, importé en premier par `js/main.js`). Au lancement, three
+  calcule des boîtes et des sphères englobantes, déplace, copie et recalcule les normales de plus de dix millions de
+  sommets, en lisant et en écrivant chacun par trois ou quatre appels de méthode. Le module remplace ces boucles par
+  les mêmes opérations, dans le même ordre, écrites sur les tableaux : `Box3.setFromBufferAttribute`,
+  `computeBoundingSphere`, `applyMatrix4`, `applyNormalMatrix`, `transformDirection`, `computeVertexNormals`,
+  `toNonIndexed`. Ce qu'il ne connaît pas (attributs entrelacés, demi-flottants, morphologie, méthodes redéfinies)
+  repasse par la méthode d'origine, gardée dans `ORIGINE`. Le jeu s'en sert aussi directement : `enFloat32`
+  (fusion du décor, `js/scene.js`), `positionsPar` (saleté de la foreuse et sol de l'arrosage, `js/arrosage.js`),
+  `diviseur` et `lit` (obstacles du visiteur, `js/solides.js`).
+- **Images des modèles** (`vendor/GLTFLoader.js`, `loadImageSource`). Chacune des 460 images KTX2 rangées dans les
+  fichiers des modèles devenait un Blob, recevait une adresse, puis était retéléchargée : trois copies des octets et
+  un aller-retour par le navigateur. Ses octets vont maintenant droit au décodeur (`KTX2Loader.parse`, la fonction
+  qu'appelait déjà le téléchargement). Le décodeur cède ces octets à un processus de travail : il reçoit donc une
+  tranche à lui, jamais celle que l'analyseur garde.
+- **Fusion des index** (`vendor/BufferGeometryUtils.js`, `mergeGeometries`) : écrits directement dans un tableau
+  typé, sans la liste JavaScript d'un nombre par index ; même choix entre 16 et 32 bits que three.
+- **Usure des tiges** (`js/p3d/models/train-forage-ith/forme.js`, `tour`) : calculée une fois par cercle de points
+  et non à chaque point (elle ne dépend que de la place le long du profil).
+
+**Essais.** 40 nouveaux essais, chacun contre le calcul d'origine, valeurs spéciales comprises (non numériques,
+infinis, zéro négatif, bornes des entiers) : `essais/rapide.test.mjs` (12), `essais/usure.test.mjs` (5),
+`essais/galerie-rapide.test.mjs` (5), `essais/textures-doubles.test.mjs` (4), `essais/fusion-index.test.mjs` (5),
+`essais/solides.test.mjs` (4), `essais/images-directes.test.mjs` (3), `essais/train-forage.test.mjs` (2). 26 fautes
+glissées exprès dans une copie du code (une constante, un indice, une comparaison) font toutes échouer l'essai qui
+les surveille. En tout : 223 essais (`node --test essais/*.test.mjs`).
+
+**Outils de mesure** (`outils/mesure/`, hors du jeu ; il faut Playwright) : `demarrage.cjs` (durée de chaque phase,
+téléchargements, profil du fil principal, processeur ralenti au choix), `profil.cjs` et `profil-phase.cjs` (lecture
+d'un profil), `empreinte-scene.cjs` (la preuve ci-dessus), `avec-serveurs.sh` (sert un dossier le temps d'une
+commande).
+
+**À savoir pour la suite.**
+- Trois fichiers de `vendor/` sont retouchés : `GLTFLoader.js` (v72), `BufferGeometryUtils.js` (v72) et
+  `KTX2Loader.js` (v65). À refaire si three.js est mis à jour ; `js/rapide.js` est alors à repasser par
+  `essais/rapide.test.mjs`, qui compare chaque fonction à la méthode d'origine de la version installée.
+- Toute retouche de `cuireUsure` doit être portée dans `cuireUsureReference`, ou l'essai échoue (c'est son rôle).
+- `longueur()` (usure) refait `Math.hypot` tel que le calcule le moteur V8 (Chrome, Edge, Samsung Internet, appli
+  Android) : même valeur au bit près, vérifiée par essai. Sur un autre moteur (Firefox, Safari), l'usure d'un sommet
+  peut différer d'un cran sur 65 535 par rapport à la v71 : sans effet visible.
+- Ce qui reste des 21 s sur la tablette simulée : la construction de la Cubex (3,2 s, étalées sur des centaines de
+  petites fonctions), son usure (2 s), la préparation de l'arrosage (2,1 s), la galerie (1,7 s), la mise en place des
+  boyaux (1,5 s), la fusion du décor (1,2 s), et l'attente des fichiers. L'usure pourrait se calculer dans un
+  processus de travail, comme les formes d'ombre de la v70.
+
+**Limite.** Vérifié en émulation seulement (pas sur un vrai téléphone ni une vraie tablette). Le gain réel dépend du
+processeur de l'appareil ; le temps de téléchargement, lui, ne change pas.
+
 ## Téléphone et tablette : console de pilotage, panneaux, menu pendant le chargement (v71)
 
 Suite du plan « expérience, réalisme, appareils » : deuxième passe sur l'interface, écran par écran. Les 22 écrans du

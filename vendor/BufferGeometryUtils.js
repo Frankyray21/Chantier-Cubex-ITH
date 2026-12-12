@@ -8,6 +8,8 @@ import {
 	TriangleFanDrawMode,
 	TriangleStripDrawMode,
 	TrianglesDrawMode,
+	Uint16BufferAttribute,
+	Uint32BufferAttribute,
 	Vector3,
 } from './three.module.min.js';
 
@@ -217,24 +219,73 @@ function mergeGeometries( geometries, useGroups = false ) {
 
 	if ( isIndexed ) {
 
-		let indexOffset = 0;
-		const mergedIndex = [];
+		// (jeu v72) Chemin direct quand chaque index est un attribut ordinaire d'entiers non signés : les mêmes valeurs
+		// (index + décalage), le même choix entre 16 et 32 bits que setIndex, sans la liste JavaScript intermédiaire
+		// d'un nombre par index (plusieurs millions pour le décor du chantier). Tout autre index garde le chemin
+		// d'origine, juste dessous.
+		let simples = true, total = 0;
 
 		for ( let i = 0; i < geometries.length; ++ i ) {
 
 			const index = geometries[ i ].index;
 
-			for ( let j = 0; j < index.count; ++ j ) {
+			if ( index.isBufferAttribute !== true || index.getX !== BufferAttribute.prototype.getX || index.normalized || index.itemSize !== 1
+				|| ! ( index.array instanceof Uint16Array || index.array instanceof Uint32Array ) || index.count !== index.array.length ) {
 
-				mergedIndex.push( index.getX( j ) + indexOffset );
+				simples = false;
+				break;
 
 			}
 
-			indexOffset += geometries[ i ].attributes.position.count;
+			total += index.count;
 
 		}
 
-		mergedGeometry.setIndex( mergedIndex );
+		if ( simples ) {
+
+			let indexOffset = 0, k = 0, grand = false;
+			const valeurs = new Uint32Array( total );
+
+			for ( let i = 0; i < geometries.length; ++ i ) {
+
+				const src = geometries[ i ].index.array;
+
+				for ( let j = 0, l = src.length; j < l; ++ j ) {
+
+					const v = src[ j ] + indexOffset;
+					if ( v >= 65535 ) grand = true;   // comme arrayNeedsUint32 de three
+					valeurs[ k ++ ] = v;
+
+				}
+
+				indexOffset += geometries[ i ].attributes.position.count;
+
+			}
+
+			mergedGeometry.setIndex( grand ? new Uint32BufferAttribute( valeurs, 1 ) : new Uint16BufferAttribute( valeurs, 1 ) );
+
+		} else {
+
+			let indexOffset = 0;
+			const mergedIndex = [];
+
+			for ( let i = 0; i < geometries.length; ++ i ) {
+
+				const index = geometries[ i ].index;
+
+				for ( let j = 0; j < index.count; ++ j ) {
+
+					mergedIndex.push( index.getX( j ) + indexOffset );
+
+				}
+
+				indexOffset += geometries[ i ].attributes.position.count;
+
+			}
+
+			mergedGeometry.setIndex( mergedIndex );
+
+		}
 
 	}
 

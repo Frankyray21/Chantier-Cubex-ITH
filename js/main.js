@@ -1,5 +1,6 @@
 // main.js : démarrage, boucle de rendu, choix d'objet au clic, bandeau d'invite près de l'objet visé.
 import * as THREE from '../vendor/three.module.min.js';
+import './rapide.js';   // (v72) en premier : calculs par sommet de three sans un appel par sommet, mêmes résultats
 import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
