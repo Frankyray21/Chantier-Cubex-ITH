@@ -17,11 +17,15 @@ import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
+import { installeDemarrage } from './demarrage.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
 const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const params = new URLSearchParams(location.search);
+// (v71) le menu est affiché dès maintenant, pendant le chargement (demarrage.js) : l'activité qu'on y touche est retenue
+// et démarre dès que le chantier est prêt
+const dem = installeDemarrage();
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
 // forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
 // (v57) ?qualite=max : qualité ordinateur complète (textures pleine résolution) et définition d'écran jusqu'à 2× ;
@@ -50,13 +54,12 @@ renderer.setPixelRatio(ratioMax);
 // (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
-  const el = document.querySelector('#charge-txt'); document.querySelector('#chargement').hidden = false;
   if (!legere) {
     // (v57) qualité forcée haute ou max (appli Android) : on descend d'abord d'un cran (mobile), puis allégée
     const cran = !mobile ? 'mobile' : 'legere';
-    if (el) el.textContent = cran === 'mobile' ? 'Mémoire graphique pleine : rechargement en qualité tablette…' : 'Mémoire graphique pleine : rechargement en qualité allégée…';
+    dem.perdu(cran === 'mobile' ? 'Mémoire graphique pleine : rechargement en qualité tablette…' : 'Mémoire graphique pleine : rechargement en qualité allégée…');
     const u = new URL(location.href); u.searchParams.set('qualite', cran); setTimeout(() => location.replace(u.href), 800);
-  } else if (el) el.textContent = 'Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.';
+  } else dem.perdu('Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.');
 });
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -76,10 +79,32 @@ let effetsActifs = true;   // (v65) coupés par le régulateur de cadence quand 
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); effets?.majTaille(); });
 
 const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats') }); ch.camera = camera;
-ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
+ch.onProgres = (n, t, nom) => dem.progres(`Chargement du chantier… ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege };
+
+// (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
+// décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
+// (v71) branché avant le chargement : on change de qualité sans attendre la fin d'un chargement trop lourd.
+{
+  const sel = $('#sel-qualite'), nomQ = { max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'économie' };
+  // (v68) seul le choix de qualité est caché dans l'appli : depuis la v62, cacher toute la ligne y cachait aussi
+  // Texte et Son
+  if (apk) { const e = $('#regl-qualite'); if (e) e.hidden = true; }
+  else if (sel) {
+    sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
+    $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
+    sel.addEventListener('change', () => {
+      try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
+      const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
+    });
+  }
+  // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
+  { const bR = $('#btn-reglages'), L = $('#ligne-qualite');
+    if (bR && L) bR.addEventListener('click', () => { const o = L.classList.toggle('ouvert'); bR.setAttribute('aria-expanded', o ? 'true' : 'false'); if (o) L.scrollIntoView({ block: 'nearest' }); }); }
+}
+if (apk && $('#version')) $('#version').textContent += ' · appli Android · qualité ' + ({ max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'allégée' }[window.__cubex.qualite] || window.__cubex.qualite);
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function vise(x, y) {
@@ -98,8 +123,8 @@ function vise(x, y) {
 // Tout se fait maintenant derrière l'écran de chargement : on n'entre dans la scène que lorsqu'elle est fluide.
 // Rien n'est modifié dans la scène : les états de visibilité sont remis exactement après la passe de préchauffage.
 async function prepareAffichage() {
-  const txt = $('#charge-txt'), barre = $('#barre i'), S = ch.scene, t0 = performance.now();
-  const etape = (t, p) => { txt.textContent = 'Préparation de l’affichage… ' + t; barre.style.width = Math.round(100 * p) + '%'; };
+  const S = ch.scene, t0 = performance.now();
+  const etape = (t, p) => dem.progres(`Préparation de l’affichage… ${t}.`, p);
   // attend l'image suivante ; si l'onglet est caché (requestAnimationFrame suspendu), le chargement continue quand même
   const image = () => new Promise(r => { let fait = false; const ok = () => { if (!fait) { fait = true; r(); } }; requestAnimationFrame(ok); setTimeout(ok, 100); });
   ctl.maj(0); ch.reveleTout();
@@ -149,7 +174,7 @@ async function prepareAffichage() {
     if (t - t4 > 8000) break;
   }
   majOmbres();
-  barre.style.width = '100%';
+  dem.progres(null, 1);
   window.__cubex.preparation = { s: +((performance.now() - t0) / 1000).toFixed(1), textures: textures.size, programmes: renderer.info.programs.length };
 }
 // (v65) variantes « rendu direct » des shaders, compilées en parallèle par le pilote pendant que le jeu tourne déjà :
@@ -186,7 +211,7 @@ function prepareRenduDirect() {
   majOmbres();
   ctl.place(24.4, 0.4, Math.PI / 2);
   // (v56) mémoire graphique : images en double partagées partout ; sur tablette et téléphone, résolution selon l'objet
-  $('#charge-txt').textContent = 'Préparation de l’affichage… textures';
+  dem.progres('Préparation de l’affichage… textures.');
   try { window.__cubex.textures = adapteTextures(ch.scene, { mobile, budgetMo: legere ? 220 : 480 }); } catch (e) { console.warn('textures non adaptées :', e); }
   // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
   if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
@@ -194,7 +219,7 @@ function prepareRenduDirect() {
   allege?.demarre();   // (v70) pas avant : la préparation dessine une fois tous les objets, cachés compris
   prepareRenduDirect();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
-  $('#chargement').hidden = true; $('#accueil').hidden = false;
+  // (v71) le menu est déjà là depuis le début ; le fond noir s'en va tout à la fin (dem.pret), boutons branchés
   // (v58) appli Android : le jeu est chargé, l'appli retient cette qualité comme celle qui marche sur l'appareil
   try { window.CubexAndroid?.charge(window.__cubex.qualite); } catch (_) { }
 
@@ -386,27 +411,6 @@ function prepareRenduDirect() {
   if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
   // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
   if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
-  // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
-  // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
-  {
-    const sel = $('#sel-qualite'), nomQ = { max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'économie' };
-    // (v68) seul le choix de qualité est caché dans l'appli : depuis la v62, cacher toute la ligne y cachait aussi
-    // Texte et Son
-    if (apk) { const e = $('#regl-qualite'); if (e) e.hidden = true; }
-    else if (sel) {
-      sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
-      $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
-      sel.addEventListener('change', () => {
-        try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
-        const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
-      });
-    }
-    // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
-    { const bR = $('#btn-reglages'), L = $('#ligne-qualite');
-      if (bR && L) bR.addEventListener('click', () => { const o = L.classList.toggle('ouvert'); bR.setAttribute('aria-expanded', o ? 'true' : 'false'); if (o) L.scrollIntoView({ block: 'nearest' }); }); }
-  }
-  if (apk && $('#version')) $('#version').textContent += ' · appli Android · qualité ' + ({ max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'allégée' }[window.__cubex.qualite] || window.__cubex.qualite);
-
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
   if (params.get('cam')) { window.__cam = params.get('cam').split(',').map(Number); $('#accueil').hidden = true; }
@@ -487,4 +491,6 @@ function prepareRenduDirect() {
   }
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
-})().catch(e => { console.error(e); $('#charge-txt').textContent = 'Erreur de chargement : ' + e.message; });
+  // (v71) le fond noir s'en va ; l'activité touchée pendant le chargement démarre
+  try { dem.pret(); } catch (e) { console.error(e); }
+})().catch(e => { console.error(e); dem.erreur(`Erreur de chargement (${e.message}). Rechargez la page.`); });

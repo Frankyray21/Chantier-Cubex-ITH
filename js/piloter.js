@@ -3,6 +3,7 @@
 // François le 2026-11-29 : la machine casse le joint, l'aide finit de dévisser à la main et range la tige au rack).
 import * as THREE from '../vendor/three.module.min.js';
 import { ConsoleIP67 } from './console.js';
+import { sansClavier } from './console-echelle.js';
 import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
@@ -102,7 +103,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
       if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
-      return ['Tige dégagée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton ci-dessous ou touche G).', 'Il dévisse la tige à la main sous la tête et la porte au rack.'];
+      return ['Tige dégagée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Il dévisse la tige à la main sous la tête et la porte au rack.'];
     }
     if (!gT && ten === top) {
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
@@ -127,7 +128,8 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     if ((tConseil += dt) > 0.2) {
       tConseil = 0;
       const [a, b] = conseil(), k = a + '|' + b;
-      if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = a; con.conseilEtat.textContent = b; }
+      // (v71) écran tactile : la consigne sans ses rappels de clavier
+      if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = con.tactile ? sansClavier(a) : a; con.conseilEtat.textContent = b; }
       con.btnAide.disabled = !!p.aidePeut();
     }
   }

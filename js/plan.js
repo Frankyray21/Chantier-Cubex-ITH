@@ -83,18 +83,23 @@ export function installePlan({ ch, ctl, jeu }) {
     svg.appendChild(el('path', { d: `M${vx + f.x * 16},${vy + f.z * 16} L${vx - f.z * 6},${vy + f.x * 6} L${vx + f.z * 6},${vy - f.x * 6} Z`, class: 'pl-vous' }));
     svg.appendChild(el('text', { x: vx, y: vy + 22, class: 'pl-vous-txt' }, 'Vous'));
     let i = 0;
+    // (v71) autour de chaque pastille, une cible invisible plus large (sur téléphone la pastille ne fait que 7 à 15 points
+    // à l'écran). Les cibles sont posées sous toutes les pastilles : entre deux postes voisins, la pastille visible gagne.
+    const cibles = el('g', {}), pastilles = el('g', {});
     for (const P of POSTES) {
       const o = P.obj(ch); if (!o || !visible(o)) continue;
       const [px, pz] = centre(o); c.set(px, 0, pz); i++;
+      const aller = () => { fermer(); vaVers(o, P.d, P.vue); };
+      const cible = el('circle', { cx: X(c.x), cy: Y(c.z), r: 17, class: 'pl-cible' }); cible.onclick = aller; cibles.appendChild(cible);
       const g = el('g', { class: 'pl-poste', tabindex: 0, role: 'button' });
       g.appendChild(el('circle', { cx: X(c.x), cy: Y(c.z), r: 9 }));
       g.appendChild(el('text', { x: X(c.x), y: Y(c.z) + 4 }, String(i)));
       g.appendChild(el('title', {}, P.nom));
-      const aller = () => { fermer(); vaVers(o, P.d, P.vue); };
       g.onclick = aller; g.onkeydown = e => { if (e.key === 'Enter') aller(); };
-      svg.appendChild(g);
+      pastilles.appendChild(g);
       const b = document.createElement('button'); b.className = 'sec'; b.innerHTML = `<i>${i}</i>`; b.append(P.nom); b.onclick = aller; liste.appendChild(b);
     }
+    svg.append(cibles, pastilles);
   }
   // (v65) seulement en visite libre et en repérage : au pilotage, M change le mode de la console (TRAM, SET-UP, Drilling)
   const permis = () => ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer');

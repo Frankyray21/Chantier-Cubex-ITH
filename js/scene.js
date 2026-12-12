@@ -9,6 +9,7 @@ import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { mat as p3dMat, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
 import { accelerePointage } from './pointage.js';
+import { repareNormales } from './normales.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
@@ -762,6 +763,9 @@ export class Chantier {
     this.fusionneDecor();
     this.fusionneCorps();
     if (this.mobile) { this.decoupeFixes(); this.prepareDistance(); }
+    // (v71) normales nulles des triangles aplatis (Cubex) : réparées une fois tout fusionné, sans retirer un sommet
+    // (l'occlusion cuite, l'usure et les formes d'ombre restent valables). Voir normales.js.
+    this.statNormales = repareNormales(this.scene);
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
     // (v68) survol, clic et toucher : les gros maillages (décor et pièces réunis, galerie) et les travailleurs ne sont
     // plus essayés triangle par triangle, mais par blocs de triangles voisins (pointage.js). Mêmes objets pointés, pour

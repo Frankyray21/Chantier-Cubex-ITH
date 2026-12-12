@@ -1,0 +1,85 @@
+// demarrage.js (v71) : le menu pendant le chargement du chantier.
+// Avant, un écran noir « Chargement… » durait tout le chargement et le menu n'arrivait qu'à la fin. Le menu est maintenant
+// là tout de suite, sur fond noir tant que la scène n'est pas prête : on le lit, on change la qualité (ce qui recharge la
+// page, sans avoir attendu pour rien), on prépare le hors-ligne, et on choisit déjà son activité. L'activité choisie est
+// retenue (contour jaune, sablier) et démarre toute seule dès que le chantier est prêt ; la toucher de nouveau l'annule.
+// Rien ne se charge plus vite : l'attente se passe après le choix au lieu d'avant.
+
+/** Nom d'une tuile du menu, sans sa description (<small>) : « Piloter la Cubex, mât couché (transport) » pour un départ. */
+export function nomActivite(b) {
+  const propre = e => [...e.childNodes].filter(n => n.nodeType === 3 || n.nodeName === 'B').map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+  const tuile = b.closest?.('.piloter');
+  if (tuile && tuile !== b) return `${propre(tuile)}, ${propre(b).toLowerCase()}`;
+  return propre(b);
+}
+
+/** Texte de la ligne d'état : progression, puis ce qui se passera une fois le chantier prêt. */
+export function texteAttente(progression, retenue) {
+  const p = progression || 'Chargement du chantier…';
+  return retenue ? `${p} « ${retenue} » démarrera dès que le chantier sera prêt (un second toucher l'annule).`
+    : `${p} Touchez déjà une activité : elle démarrera toute seule.`;
+}
+
+/**
+ * Affiche le menu pendant le chargement. Renvoie :
+ *   progres(texte, part)  texte de progression (null : inchangé) et part faite, de 0 à 1 (indéfini : inchangée) ;
+ *   erreur(texte)         le chargement a échoué : message dans le menu, activités grisées ;
+ *   perdu(texte)          la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte ;
+ *   pret()                le chantier est prêt : le fond noir s'en va et l'activité retenue démarre.
+ */
+export function installeDemarrage() {
+  const $ = s => document.querySelector(s);
+  const accueil = $('#accueil'), fond = $('#chargement'), choix = accueil?.querySelector('.choix');
+  const etat = $('#accueil-charge'), etatTxt = $('#accueil-charge-txt'), barreMenu = etat?.querySelector('.barre i');
+  const txt = $('#charge-txt'), barre = $('#barre i');
+  let retenue = null, fini = false, progression = 'Chargement du chantier…';
+  // réglages branchés seulement une fois le jeu chargé (texte, son, mesure) : inertes d'ici là
+  const geles = ['#sel-texte', '#sel-son', '#chk-mesure'].map($).filter(e => e && !e.disabled);
+  const ecrit = () => { if (etatTxt && !fini) etatTxt.textContent = texteAttente(progression, retenue ? nomActivite(retenue) : ''); };
+  const marque = () => { for (const x of choix.querySelectorAll('.retenu')) x.classList.remove('retenu'); retenue?.classList.add('retenu'); };
+  // pendant le chargement, toucher une activité la retient (les vrais boutons ne sont branchés qu'à la fin)
+  const retient = e => {
+    if (fini) return;
+    const b = e.target.closest?.('button, [role=button]');
+    if (!b || !choix.contains(b) || b.hidden) return;
+    e.preventDefault(); e.stopPropagation();
+    retenue = retenue === b ? null : b;
+    marque(); ecrit();
+  };
+  if (accueil && fond && choix && etat) {
+    fond.classList.add('fond'); accueil.hidden = false; etat.hidden = false;
+    for (const e of geles) e.disabled = true;
+    choix.addEventListener('click', retient, true);
+    ecrit();
+  }
+  return {
+    progres(texte, part) {
+      if (texte != null) { progression = texte; if (txt) txt.textContent = texte; ecrit(); }
+      if (part !== undefined) { const l = Math.round(100 * Math.min(1, Math.max(0, part))) + '%'; if (barre) barre.style.width = l; if (barreMenu) barreMenu.style.width = l; }
+    },
+    erreur(texte) {
+      // les activités ne peuvent plus démarrer : grisées, sans toucher (le reste du menu, hors ligne et qualité, reste)
+      fini = true; retenue = null; if (choix) { marque(); choix.classList.add('inerte'); }
+      if (txt) txt.textContent = texte;
+      if (etat && etatTxt) { etat.hidden = false; etat.classList.add('mal'); etatTxt.textContent = texte; }
+    },
+    perdu(texte) {
+      fini = true; retenue = null; if (choix) marque();
+      if (fond) { fond.classList.remove('fond'); fond.hidden = false; }
+      if (accueil) accueil.hidden = true;   // le menu laisse la place au message (il le recouvrait)
+      if (txt && texte) txt.textContent = texte;
+    },
+    pret() {
+      if (fini) return;
+      fini = true;
+      choix?.removeEventListener('click', retient, true);
+      for (const e of geles) e.disabled = false;
+      if (etat) etat.hidden = true;
+      if (fond) { fond.hidden = true; fond.classList.remove('fond'); }
+      const b = retenue; retenue = null;
+      if (choix) marque();
+      if (b && accueil && !accueil.hidden) b.click();
+    },
+    get retenue() { return retenue; },
+  };
+}
