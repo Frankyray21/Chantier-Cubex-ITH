@@ -16,6 +16,7 @@ import { installeSons } from './sons.js';
 import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
+import { installeAllege } from './allege.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -64,6 +65,10 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = tablette ? THREE.PC
 // ombres figées : le chantier ne bouge qu'à l'application d'une partie → cartes d'ombre recalculées seulement à ce moment
 renderer.shadowMap.autoUpdate = false;
 const majOmbres = () => { renderer.shadowMap.needsUpdate = true; };
+// (v70) formes allégées dans la passe d'ombres seulement (allege.js) : la vue est dessinée comme avant.
+// ?allege=0 : sans elles, pour comparer ; ?allege=garde : listes de triangles gardées lisibles (essais) ;
+// ?ecart=3 : écart permis en millimètres (essais)
+const allege = params.get('allege') === '0' ? null : installeAllege(renderer, { garde: params.get('allege') === 'garde', ecart: +params.get('ecart') > 0 ? +params.get('ecart') / 1000 : undefined });
 $('#scene').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, tablette ? 44 : 60);
 let effets = null;   // (v63) effets d'image (ordinateur) : occlusion ambiante, halo, anticrénelage — voir effets.js
@@ -74,7 +79,7 @@ const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('forma
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
-window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax };
+window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege };
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function vise(x, y) {
@@ -186,6 +191,7 @@ function prepareRenduDirect() {
   // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
   if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
   await prepareAffichage();
+  allege?.demarre();   // (v70) pas avant : la préparation dessine une fois tous les objets, cachés compris
   prepareRenduDirect();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
   $('#chargement').hidden = true; $('#accueil').hidden = false;
