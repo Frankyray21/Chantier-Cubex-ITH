@@ -260,9 +260,15 @@ export class Arrosage {
     this.volumeDepart = sim.chargeCuttings(ep) * 1000;
     // affichage : couche par-dessus le sol du jeu, eau, jet
     this.couche = new CoucheLavage(THREE, sim, renderer, { textures: { cuttings, cuttingsN, cuttingsR }, recouvre: true, centres: true, tonCuttings: 0.95, decal: 0.0015, couvert: this.couvert,
-      micro, microZone: true, simple: mobile });
+      micro, microZone: true, simple: mobile, loin: mobile });
     this.groupe = new THREE.Group(); this.groupe.name = 'Arrosage'; this.groupe.userData.sansRelief = true;   // rien d'ici n'aplanit le sol
     this.groupe.add(this.couche.groupe);
+    // (v67) tablette et téléphone : à plus de 9 m de la zone, la couche et l'eau sont dessinées avec un sommet sur deux
+    // (scene.js, distance de rendu : paires près / loin)
+    if (this.couche.solLoin) {
+      const boite = new THREE.Box3(new THREE.Vector3(ZONE.x0, -0.3, ZONE.z0), new THREE.Vector3(ZONE.x1, 0.6, ZONE.z1)), C = this.couche;
+      (ch.distFixes ||= []).push({ m: C.sol, boite, d: 9 }, { m: C.solLoin, boite, d: 9, loin: true }, { m: C.eau, boite, d: 9 }, { m: C.eauLoin, boite, d: 9, loin: true });
+    }
     this.jet = new JetLance(THREE, { ondes: this.couche.uniforms.tOndes.value, sol: (x, z) => this.hauteur(x, z), gouttes: mobile ? 700 : 2600, brume: mobile ? 30 : 80, grains: mobile ? 200 : 500,
       debitGouttes: mobile ? 260 : 760, eclabousse: mobile ? 560 : 1300 });   // (v51) plus de gouttes
     this.groupe.add(this.jet.groupe);
@@ -340,6 +346,10 @@ export class Arrosage {
 
   // Dénivelé du sol (carte de sol.js, refaite quand un objet bouge) reporté sur le sol dur de la simulation.
   _majSol() {
+    // (v67) rien à refaire tant que la carte du dénivelé n'a pas changé (scene.js, majReliefSol)
+    const version = this.ch.reliefVersion;
+    if (version !== undefined && version === this.vuRelief) return false;
+    this.vuRelief = version;
     const { sim, yb, tri, pw, rel, sx, sz } = this, b = sim.b, n = b.length; let change = false;
     for (let i = 0; i < rel.length; i++) rel[i] = hauteurSol(sx[i], sz[i]);
     for (let k = 0; k < n; k++) {
@@ -357,15 +367,19 @@ export class Arrosage {
   _majObstacles() {
     const { sim, ch } = this, b = sim.b, n = b.length, bb = new THREE.Box3(), v = new THREE.Vector3(), vus = new Set(), cache = this.empreintes;
     const souple = /boyau|cable|câble|whip|longe|chaine|chaîne/i, m4 = new THREE.Matrix4(), coins = new Float32Array(24);
+    // (v67) pose comparée nombre à nombre (plus de clé en texte à chaque maillage) ; si aucune empreinte n'a été
+    // refaite et que les mêmes objets sont là, les obstacles n'ont pas changé : rien à reporter dans la simulation
+    const memePose = (e, o) => { const P = e.pose, E = o.matrixWorld.elements; if (!P) return false; for (let q = 0; q < 16; q++) if (P[q] !== E[q]) return false; return true; };
+    let modifie = !this.obstaclesFaits;
     const parcours = (o, visible, mou) => {
       if (o.userData.sansRelief || o === this.groupe) return;
       visible = visible && o.visible; mou = mou || souple.test(o.name);
       if (visible && !mou && o.isInstancedMesh && o.geometry?.attributes?.position) {
         // patins des chenilles et autres pièces répétées : la face du dessous de chaque exemplaire posé au sol
         const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); const g = geo.boundingBox;
-        vus.add(o); const cle = o.matrixWorld.elements.join(',') + '|' + o.count + '|' + o.instanceMatrix.version; let e = cache.get(o);
-        if (!e || e.cle !== cle) {
-          const cases = new Set();
+        vus.add(o); const cle = o.count + '|' + o.instanceMatrix.version; let e = cache.get(o);
+        if (!e || e.cle !== cle || !memePose(e, o)) {
+          const cases = new Set(); modifie = true;
           for (let n = 0; n < o.count; n++) {
             o.getMatrixAt(n, m4); m4.premultiply(o.matrixWorld);
             for (let q = 0; q < 8; q++) { v.set(q & 1 ? g.max.x : g.min.x, q & 2 ? g.max.y : g.min.y, q & 4 ? g.max.z : g.min.z).applyMatrix4(m4); coins[q * 3] = v.x; coins[q * 3 + 1] = v.y; coins[q * 3 + 2] = v.z; }
@@ -376,22 +390,21 @@ export class Arrosage {
             for (const [i0, i1, i2] of [[0, 1, 2], [0, 2, 3]]) { const a = ordre[i0] * 3, bq = ordre[i1] * 3, c = ordre[i2] * 3;
               casesDuTriangle(sim, coins[a], coins[a + 2], coins[bq], coins[bq + 2], coins[c], coins[c + 2], (k, w0, w1, w2) => { const y = w0 * coins[a + 1] + w1 * coins[bq + 1] + w2 * coins[c + 1] - b[k]; if (y < SEUIL_OBSTACLE && y > -0.04) cases.add(k); }); }
           }
-          e = { cle, cases: Int32Array.from(cases) }; cache.set(o, e);
+          e = { cle, pose: Float64Array.from(o.matrixWorld.elements), cases: Int32Array.from(cases) }; cache.set(o, e);
         }
       } else if (visible && !mou && o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry?.attributes?.position && o.material?.customProgramCacheKey?.()?.startsWith?.('sol') !== true) {
         const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); bb.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
         if (bb.min.y < 0.14 && bb.max.y > -0.05 && bb.max.x > ZONE.x0 && bb.min.x < ZONE.x1 && bb.max.z > ZONE.z0 && bb.min.z < ZONE.z1) {
-          vus.add(o); const cle = o.matrixWorld.elements.join(','); let e = cache.get(o);
-          if (!e || e.cle !== cle) {
-            const p = geo.attributes.position, idx = geo.index, M = o.matrixWorld, W = new Float32Array(p.count * 3), cases = new Set();
-            for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
-            const nt = idx ? idx.count : p.count;
+          vus.add(o); let e = cache.get(o);
+          if (!e || !memePose(e, o)) {
+            const p = geo.attributes.position, I = geo.index ? geo.index.array : null, W = ch.positionsMonde(o), cases = new Set(); modifie = true;
+            const nt = I ? I.length : p.count;
             for (let t = 0; t < nt; t += 3) {
-              const a = (idx ? idx.getX(t) : t) * 3, bq = (idx ? idx.getX(t + 1) : t + 1) * 3, c = (idx ? idx.getX(t + 2) : t + 2) * 3;
-              if (Math.min(W[a + 1], W[bq + 1], W[c + 1]) > 0.14) continue;
+              const a = (I ? I[t] : t) * 3, bq = (I ? I[t + 1] : t + 1) * 3, c = (I ? I[t + 2] : t + 2) * 3;
+              if (W[a + 1] > 0.14 && W[bq + 1] > 0.14 && W[c + 1] > 0.14) continue;
               casesDuTriangle(sim, W[a], W[a + 2], W[bq], W[bq + 2], W[c], W[c + 2], (k, w0, w1, w2) => { const y = w0 * W[a + 1] + w1 * W[bq + 1] + w2 * W[c + 1] - b[k]; if (y < SEUIL_OBSTACLE && y > -0.04) cases.add(k); });
             }
-            e = { cle, cases: Int32Array.from(cases) }; cache.set(o, e);
+            e = { pose: Float64Array.from(o.matrixWorld.elements), cases: Int32Array.from(cases) }; cache.set(o, e);
           }
         }
       }
@@ -400,24 +413,25 @@ export class Arrosage {
         // (on garde la hauteur de son dessus : une couche plus épaisse que lui le recouvre et se voit)
         const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); bb.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
         if (bb.min.y < 0.2 && bb.max.y > -0.05 && bb.max.x > ZONE.x0 && bb.min.x < ZONE.x1 && bb.max.z > ZONE.z0 && bb.min.z < ZONE.z1) {
-          vus.add(o); const p = geo.attributes.position, cle = o.matrixWorld.elements.join(',') + '|' + p.version + '|' + p.count; let e = cache.get(o);
-          if (!e || e.cle !== cle) {
-            const idx = geo.index, M = o.matrixWorld, W = new Float32Array(p.count * 3), dessus = new Map();
-            for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
-            const nt = idx ? idx.count : p.count;
+          vus.add(o); const p = geo.attributes.position, cle = p.version + '|' + p.count; let e = cache.get(o);
+          if (!e || e.cle !== cle || !memePose(e, o)) {
+            const I = geo.index ? geo.index.array : null, W = ch.positionsMonde(o), dessus = new Map(); modifie = true;
+            const nt = I ? I.length : p.count;
             for (let t = 0; t < nt; t += 3) {
-              const a = (idx ? idx.getX(t) : t) * 3, bq = (idx ? idx.getX(t + 1) : t + 1) * 3, c = (idx ? idx.getX(t + 2) : t + 2) * 3;
-              if (Math.min(W[a + 1], W[bq + 1], W[c + 1]) > 0.5) continue;
+              const a = (I ? I[t] : t) * 3, bq = (I ? I[t + 1] : t + 1) * 3, c = (I ? I[t + 2] : t + 2) * 3;
+              if (W[a + 1] > 0.5 && W[bq + 1] > 0.5 && W[c + 1] > 0.5) continue;
               casesDuTriangle(sim, W[a], W[a + 2], W[bq], W[bq + 2], W[c], W[c + 2], (k, w0, w1, w2) => { const y = w0 * W[a + 1] + w1 * W[bq + 1] + w2 * W[c + 1] - b[k]; if (y > (dessus.get(k) ?? -1)) dessus.set(k, y); });
             }
-            e = { cle, cases: new Int32Array(0), dessus: [...dessus.entries()].filter(([, y]) => y < 0.13) }; cache.set(o, e);   // posé au sol seulement (un boyau qui monte ne cache rien)
+            e = { cle, pose: Float64Array.from(o.matrixWorld.elements), cases: new Int32Array(0), dessus: [...dessus.entries()].filter(([, y]) => y < 0.13) }; cache.set(o, e);   // posé au sol seulement (un boyau qui monte ne cache rien)
           }
         }
       }
       for (const c of o.children) parcours(c, visible, mou);
     };
     parcours(ch.scene, true, false);
-    for (const o of cache.keys()) if (!vus.has(o)) cache.delete(o);
+    for (const o of cache.keys()) if (!vus.has(o)) { cache.delete(o); modifie = true; }
+    if (!modifie) return false;
+    this.obstaclesFaits = true;
     const m = new Uint8Array(n); m.set(this.sansSol);
     const couv = new Float32Array(n);
     for (const o of vus) { const e = cache.get(o); for (const k of e.cases) m[k] = 1; if (e.dessus) for (const [k, y] of e.dessus) if (y > couv[k]) couv[k] = y; }

@@ -152,11 +152,25 @@ export class CoucheLavage {
       uAbsorbe: { value: new THREE.Vector3(26, 1700, o.fines ?? 0.025) },
     };
     const sub = o.subdivisions || Math.min(nx, 220), L = nx * pas, P = nz * pas;
-    const grille = () => { const g = o.centres ? new THREE.PlaneGeometry(L - pas, P - pas, nx - 1, nz - 1) : new THREE.PlaneGeometry(L, P, sub, Math.round(sub * P / L)); g.rotateX(-Math.PI / 2); g.translate(sim.x0 + L / 2, 0, sim.z0 + P / 2); return g; };
+    // d : un sommet sur d (1 : grille complète). Les hauteurs viennent des textures : la sphère englobante de la grille
+    // plate est élargie de 60 cm, et la couche n'est plus dessinée quand elle est hors du champ (v67).
+    const grille = (d = 1) => {
+      const g = o.centres ? new THREE.PlaneGeometry(L - pas, P - pas, Math.ceil((nx - 1) / d), Math.ceil((nz - 1) / d)) : new THREE.PlaneGeometry(L, P, Math.ceil(sub / d), Math.ceil(Math.round(sub * P / L) / d));
+      g.rotateX(-Math.PI / 2); g.translate(sim.x0 + L / 2, 0, sim.z0 + P / 2); g.computeBoundingSphere(); g.boundingSphere.radius += 0.6; return g;
+    };
     this.groupe = new THREE.Group(); this.groupe.name = 'Lavage';
-    this.sol = new THREE.Mesh(grille(), this._matSol(!!o.recouvre)); this.sol.name = 'Lavage_Cuttings'; this.sol.receiveShadow = true; this.sol.frustumCulled = false;
-    this.eau = new THREE.Mesh(grille(), this._matEau()); this.eau.name = 'Lavage_Eau'; this.eau.renderOrder = 3; this.eau.frustumCulled = false; this.eau.receiveShadow = true;
+    this.sol = new THREE.Mesh(grille(), this._matSol(!!o.recouvre)); this.sol.name = 'Lavage_Cuttings'; this.sol.receiveShadow = true;
+    this.eau = new THREE.Mesh(grille(), this._matEau()); this.eau.name = 'Lavage_Eau'; this.eau.renderOrder = 3; this.eau.receiveShadow = true;
     this.groupe.add(this.sol, this.eau);
+    // (v67) o.loin : les deux mêmes couches avec un sommet sur deux, pour les dessiner de loin (4 fois moins de
+    // triangles ; les hauteurs et tout le détail viennent des mêmes textures). Sur la couche 1 (non dessinée) au départ :
+    // l'appelant passe de l'une à l'autre selon la distance, par les couches, sans toucher à .visible.
+    if (o.loin) {
+      this.solLoin = new THREE.Mesh(grille(2), this.sol.material); this.solLoin.name = 'Lavage_Cuttings_loin'; this.solLoin.receiveShadow = true;
+      this.eauLoin = new THREE.Mesh(grille(2), this.eau.material); this.eauLoin.name = 'Lavage_Eau_loin'; this.eauLoin.renderOrder = 3; this.eauLoin.receiveShadow = true;
+      this.solLoin.layers.set(1); this.eauLoin.layers.set(1);
+      this.groupe.add(this.solLoin, this.eauLoin);
+    }
     this.maj(0, true);
   }
 
@@ -325,8 +339,10 @@ ${GLSL_COMMUN}${GLSL_BICUB}`)
     this.uniforms.uTemps.value = temps;
     for (let k = 0; k < n; k++) H[k] = b[k] + s[k] + w[k];
     const h = this.demi ? this.THREE.DataUtils.toHalfFloat : null;
+    let wmax = 0;
     for (let j = 0, k = 0, q = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++, q += 4) {
       const wk = w[k], hk = H[k]; let px = 0, pz = 0;
+      if (wk > wmax) wmax = wk;
       if (wk > 1e-5 && i > 0 && j > 0 && i < nx - 1 && j < nz - 1) {   // pente de la surface de l'eau, entre cases mouillées seulement (pas de marche au rivage)
         px = ((w[k + 1] > 1e-5 && !solide[k + 1] ? H[k + 1] : hk) - (w[k - 1] > 1e-5 && !solide[k - 1] ? H[k - 1] : hk)) * inv;
         pz = ((w[k + nx] > 1e-5 && !solide[k + nx] ? H[k + nx] : hk) - (w[k - nx] > 1e-5 && !solide[k - nx] ? H[k - nx] : hk)) * inv;
@@ -344,6 +360,9 @@ ${GLSL_COMMUN}${GLSL_BICUB}`)
       }
     }
     this.tEtat.needsUpdate = true; this.tFond.needsUpdate = true; this.tSurf.needsUpdate = true;
+    // (v67) sol sec partout : la nappe d'eau n'a rien à montrer (le shader écarte tout pixel sous 0,15 mm d'eau), elle
+    // n'est donc pas dessinée du tout ; elle revient dès qu'il y a de l'eau quelque part
+    this.eau.visible = wmax >= 0.00015; if (this.eauLoin) this.eauLoin.visible = this.eau.visible;
   }
 }
 

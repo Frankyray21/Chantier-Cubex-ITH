@@ -72,11 +72,18 @@ export class Boyau {
   }
 
   // place les particules tenues par les raccords (après déplacement des objets porteurs)
-  tient() {
+  // (v67) Les objets porteurs ne bougent pas pendant un pas : la place des raccords dans le monde est calculée une fois
+  // par pas (ancre), puis recopiée après chaque itération (tient). Avant, chaque recopie refaisait le calcul, avec la
+  // mise à jour des matrices de toute la lignée de l'objet porteur (36 raccords, 9 fois par pas).
+  ancre() {
     for (const a of this.ancres) {
       const v = this._v.copy(a.local); if (a.obj) a.obj.localToWorld(v);
-      this.x[a.i * 3] = v.x; this.x[a.i * 3 + 1] = v.y; this.x[a.i * 3 + 2] = v.z;
+      a.x = v.x; a.y = v.y; a.z = v.z;
     }
+  }
+  tient() {
+    const x = this.x;
+    for (const a of this.ancres) { const o = a.i * 3; x[o] = a.x; x[o + 1] = a.y; x[o + 2] = a.z; }
   }
 
   // intégration de Verlet (vitesse implicite x - xp), gravité, amortissement
@@ -122,21 +129,34 @@ export class Boyau {
   }
 
   contraintes() {
-    const { n, h, raideur, memoire, x, cible } = this;
+    const { n, h, raideur, memoire, x, cible, fixe, d2, d4 } = this;
     if (memoire > 0) for (let i = 0; i < n; i++) {
-      if (this.fixe[i]) continue;
+      if (fixe[i]) continue;
       const o = i * 3; x[o] += (cible[o] - x[o]) * memoire; x[o + 1] += (cible[o + 1] - x[o + 1]) * memoire; x[o + 2] += (cible[o + 2] - x[o + 2]) * memoire;
     }
-    for (let i = 0; i < n - 1; i++) this.distance(i, i + 1, h, 1);
-    for (let i = 0; i < n - 2; i++) this.distance(i, i + 2, this.d2[i], raideur);
-    for (let i = 0; i < n - 4; i++) this.distance(i, i + 4, this.d4[i], raideur * 0.7);
+    // (v67) les trois familles de distances (voisines à 1, 2 et 4 pas), écrites sur place : mêmes opérations que
+    // distance(), dans le même ordre, sans l'appel (9 boyaux × 360 contraintes × 8 à 12 itérations par pas)
+    for (let pas = 1; pas <= 4; pas = pas === 1 ? 2 : pas === 2 ? 4 : 5) {
+      const k = pas === 1 ? 1 : pas === 2 ? raideur : raideur * 0.7, fin = n - pas;
+      for (let i = 0; i < fin; i++) {
+        const j = i + pas, a = i * 3, b = j * 3, L0 = pas === 1 ? h : pas === 2 ? d2[i] : d4[i];
+        const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2];
+        const l = Math.sqrt(dx * dx + dy * dy + dz * dz); if (l < 1e-9) continue;
+        const wa = fixe[i] ? 0 : 1, wb = fixe[j] ? 0 : 1, w = wa + wb; if (!w) continue;
+        const c = k * (l - L0) / (l * w);
+        if (wa) { x[a] += dx * c * wa; x[a + 1] += dy * c * wa; x[a + 2] += dz * c * wa; }
+        if (wb) { x[b] -= dx * c * wb; x[b + 1] -= dy * c * wb; x[b + 2] -= dz * c * wb; }
+      }
+    }
     // pli : chaque particule revient vers « milieu de ses voisines + écart de la pose » (forme gardée, longueur libre)
     for (const { k, L } of this.lap) {
       const f = this.pli * (k === 1 ? 1 : 0.5);
       for (let i = k; i < n - k; i++) {
-        if (this.fixe[i]) continue;
+        if (fixe[i]) continue;
         const o = i * 3, a = (i - k) * 3, b = (i + k) * 3;
-        for (let c = 0; c < 3; c++) x[o + c] += (0.5 * (x[a + c] + x[b + c]) + L[o + c] - x[o + c]) * f;
+        x[o] += (0.5 * (x[a] + x[b]) + L[o] - x[o]) * f;
+        x[o + 1] += (0.5 * (x[a + 1] + x[b + 1]) + L[o + 1] - x[o + 1]) * f;
+        x[o + 2] += (0.5 * (x[a + 2] + x[b + 2]) + L[o + 2] - x[o + 2]) * f;
       }
     }
   }
@@ -191,7 +211,7 @@ export class Faisceau {
       cx /= m; cy /= m; cz /= m;
       for (let q = 0; q < m; q++) {   // serrage : chaque boyau reste à moins de « serre » du centre
         const b = B[q], i = this.idx[q][k]; if (b.fixe[i]) continue;
-        const o = i * 3, dx = b.x[o] - cx, dy = b.x[o + 1] - cy, dz = b.x[o + 2] - cz, l = Math.hypot(dx, dy, dz);
+        const o = i * 3, dx = b.x[o] - cx, dy = b.x[o + 1] - cy, dz = b.x[o + 2] - cz, l = Math.sqrt(dx * dx + dy * dy + dz * dz);   // (v67) plus rapide que Math.hypot, même résultat
         if (l > this.serre) { const f = (l - this.serre) / l; b.x[o] -= dx * f; b.x[o + 1] -= dy * f; b.x[o + 2] -= dz * f; }
       }
     }
@@ -223,7 +243,7 @@ export class SystemeBoyaux {
   }
   ajoute(b) { this.boyaux.push(b); return b; }
   pas(dt = PAS) {
-    for (const b of this.boyaux) { b.tient(); b.cibles(); b.integre(dt); }
+    for (const b of this.boyaux) { b.ancre(); b.tient(); b.cibles(); b.integre(dt); }
     for (let k = 0; k < this.iterations; k++) {
       for (const b of this.boyaux) b.contraintes();
       for (const f of this.faisceaux) f.contraintes();
@@ -303,11 +323,14 @@ export class TubeAnime extends THREE.Mesh {
     this.nPts = nPts; this.rayon = rayon; this.radial = radial; this.repetV = repetV;
     this.frustumCulled = false; this.castShadow = true; this.receiveShadow = true; this.userData.anime = true;
     this._t = new THREE.Vector3(); this._n = new THREE.Vector3(); this._b = new THREE.Vector3(); this._q = new THREE.Vector3();
+    // (v67) cosinus et sinus du tour de l'anneau : les mêmes à chaque anneau et à chaque image
+    this._cos = new Float64Array(radial + 1); this._sin = new Float64Array(radial + 1);
+    for (let j = 0; j <= radial; j++) { const ang = j / radial * Math.PI * 2; this._cos[j] = Math.cos(ang); this._sin[j] = Math.sin(ang); }
   }
   // pts : Float32Array (x, y, z) de nPts points ; rayons : nombre ou fonction(i) ; n0 : normale de départ (option)
   maj(pts, n0) {
     const { nPts, radial } = this, pos = this.geometry.attributes.position.array, nor = this.geometry.attributes.normal.array, uv = this.geometry.attributes.uv.array;
-    const T = this._t, N = this._n, B = this._b, Q = this._q;
+    const T = this._t, N = this._n, B = this._b, cosT = this._cos, sinT = this._sin, fonction = typeof this.rayon === 'function';
     let s = 0;
     for (let i = 0; i < nPts; i++) {
       const a = Math.max(0, i - 1) * 3, b = Math.min(nPts - 1, i + 1) * 3;
@@ -321,14 +344,14 @@ export class TubeAnime extends THREE.Mesh {
         s += Math.hypot(pts[i * 3] - pts[i * 3 - 3], pts[i * 3 + 1] - pts[i * 3 - 2], pts[i * 3 + 2] - pts[i * 3 - 1]);
       }
       B.crossVectors(T, N);
-      const r = typeof this.rayon === 'function' ? this.rayon(i) : this.rayon;
-      for (let j = 0; j <= radial; j++) {
-        const ang = j / radial * Math.PI * 2, c = Math.cos(ang), sn = Math.sin(ang);
-        Q.set(N.x * c + B.x * sn, N.y * c + B.y * sn, N.z * c + B.z * sn);
-        const v = i * (radial + 1) + j;
-        pos[v * 3] = pts[i * 3] + Q.x * r; pos[v * 3 + 1] = pts[i * 3 + 1] + Q.y * r; pos[v * 3 + 2] = pts[i * 3 + 2] + Q.z * r;
-        nor[v * 3] = Q.x; nor[v * 3 + 1] = Q.y; nor[v * 3 + 2] = Q.z;
-        uv[v * 2 + 1] = s / (2 * Math.PI * Math.max(r, 1e-3)) * this.repetV / 8;
+      const r = fonction ? this.rayon(i) : this.rayon;
+      const nx = N.x, ny = N.y, nz = N.z, bx = B.x, by = B.y, bz = B.z, px = pts[i * 3], py = pts[i * 3 + 1], pz = pts[i * 3 + 2];
+      const vTex = s / (2 * Math.PI * Math.max(r, 1e-3)) * this.repetV / 8;
+      for (let j = 0, v = i * (radial + 1); j <= radial; j++, v++) {
+        const c = cosT[j], sn = sinT[j], qx = nx * c + bx * sn, qy = ny * c + by * sn, qz = nz * c + bz * sn, o = v * 3;
+        pos[o] = px + qx * r; pos[o + 1] = py + qy * r; pos[o + 2] = pz + qz * r;
+        nor[o] = qx; nor[o + 1] = qy; nor[o + 2] = qz;
+        uv[v * 2 + 1] = vTex;
       }
     }
     this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.normal.needsUpdate = true; this.geometry.attributes.uv.needsUpdate = true;
