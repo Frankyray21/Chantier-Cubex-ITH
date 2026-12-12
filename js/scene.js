@@ -7,7 +7,8 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { mat as p3dMat } from './p3d/viewer/materials.js';
+import { mat as p3dMat, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
+import { accelerePointage } from './pointage.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { construitGalerie } from './galerie.js';
@@ -292,6 +293,15 @@ export class Chantier {
     const anim = mat14 ? animerMat(mat14) : null;
     // Repli du mât pour le transport (option du joueur) : bascule sur le tourillon, avance d'extension (cubex-transport.js).
     const repli = mat14 ? R.animerTransport(m.root) : null;
+    // (v68) Nœuds que les animations déplacent (cubex-mat.js, cubex-transport.js, cycle.js), rangés par corps rigide :
+    // les pièces de chaque corps sont regroupées par matériau une fois la scène chargée (fusionneCorps).
+    // Un ensemble = des nœuds qui bougent toujours du même mouvement : le mât et ce qu'on y a ajouté, les trois pièces
+    // du chariot de la tête, chaque moitié des tables, chaque vérin de table (il s'allonge), le saver sub, le fût du
+    // vérin d'avance, chaque tige et son support, puis les ensembles du repli (cubex-transport.js).
+    const C14 = anim?.corps;
+    this.corpsCubex = !anim ? null : [[mat14, anim.extra], ...[1, -1].map(s => C14.bascule.filter(b => b.s === s).map(b => b.p)),
+      ...C14.verins.map(v => [v.p]), C14.chariot.map(c => c.p), [C14.saver], [C14.fut], [C14.haut], [C14.haut.parent], [C14.bas],
+      [C14.bas.children[0]], ...repli.corps.filter(E => !E.includes(mat14))].map(E => E.filter(Boolean)).filter(E => E.length);
     const cubex = new THREE.Group(), con = new THREE.Group();
     cubex.name = 'Cubex_MRI_5200'; con.name = 'Cubex_console';
     for (const p of [...m.root.children]) (['6', '7'].includes(p.userData.partRef) ? con : cubex).add(p);
@@ -420,6 +430,16 @@ export class Chantier {
       };
       // console de l'opérateur (v43) : pilotage par les vraies commandes (pilotage.js)
       this.pilote = new Pilotage(this, { anim, repli, cubex, mat14 });
+      // (v68) Le support coulissant du mât (glissière latérale du pilotage, F08 rep. 25) bouge lui aussi. Depuis la fusion
+      // du décor (v61) ses pièces étaient fondues dans la machine : il ne suivait plus la glissière.
+      for (const { p } of this.pilote.support) p.traverse(o => { if (o.isMesh) o.userData.anime = true; });
+      // Corps du pilotage : le support coulissant et le patin de chaque stinger ; les brides de l'actionneur rotatif
+      // tournent avec le pivot du mât, pas les autres pièces du tourillon : elles forment un corps à part.
+      if (this.corpsCubex) {
+        const brides = new Set(this.pilote.brides);
+        this.corpsCubex = this.corpsCubex.flatMap(E => [E.filter(o => brides.has(o)), E.filter(o => !brides.has(o))]).filter(E => E.length);
+        this.corpsCubex.push(this.pilote.support.map(x => x.p), [this.pilote.stHaut.patin], [this.pilote.stBas.patin]);
+      }
       // prise de la console : seulement au repos (aucune manœuvre jouée, aucune en cours)
       this.prendConsole = (transport) => {
         if (enCours || rep.enCours || m > 0 || t > 0) return false;
@@ -709,8 +729,13 @@ export class Chantier {
     this.majReliefSol();        // dénivelé du sol, plat sous tout ce qui est posé (v36)
     this.asseoirTravailleurs();
     this.fusionneDecor();
+    this.fusionneCorps();
     if (this.mobile) { this.decoupeFixes(); this.prepareDistance(); }
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
+    // (v68) survol, clic et toucher : les gros maillages (décor et pièces réunis, galerie) et les travailleurs ne sont
+    // plus essayés triangle par triangle, mais par blocs de triangles voisins (pointage.js). Mêmes objets pointés, pour
+    // 20 à 45 fois moins de calcul sur les vues de contrôle.
+    this.statPointage = accelerePointage([this.scene]);
   }
 
   // ---------- dénivelé du sol (v36) : masque vu de dessus ----------
@@ -1009,7 +1034,7 @@ export class Chantier {
       const cle = [m.material.uuid, sig, m.castShadow, m.receiveShadow, occ.has(m)].join('|');
       if (!groupes.has(cle)) groupes.set(cle, []); groupes.get(cle).push(m);
     });
-    const enFlottants = (m, inv) => this.enMonde(m, inv);
+    const enFlottants = (m, inv, garde) => this.enMonde(m, inv, garde);
     let avant = 0, apres = 0;
     // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
     //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle) et les acteurs imbriqués.
@@ -1032,7 +1057,7 @@ export class Chantier {
       visite(R);
       for (const liste of loc.values()) {
         if (liste.length < 2) continue;
-        const geo = mergeGeometries(liste.map(m => enFlottants(m, inv)));
+        const garde = this.attributsGardes(liste), geo = this.sansIndexInutile(mergeGeometries(liste.map(m => enFlottants(m, inv, garde))));
         if (!geo) continue;
         const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || '');
         r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.userData.acteur = liste[0].userData.acteur;
@@ -1045,7 +1070,7 @@ export class Chantier {
     }
     for (const liste of groupes.values()) {
       if (liste.length < 2) continue;
-      const geo = mergeGeometries(liste.map(m => enFlottants(m)));
+      const garde = this.attributsGardes(liste), geo = this.sansIndexInutile(mergeGeometries(liste.map(m => enFlottants(m, null, garde))));
       if (!geo) continue;
       const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || liste.length);
       r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.matrixAutoUpdate = false;
@@ -1058,13 +1083,193 @@ export class Chantier {
     this.statFusion = { maillages: avant, fusions: apres };
   }
 
+  // ---------- (v68) pièces mobiles de la Cubex regroupées par corps rigide ----------
+  // Le mât, le chariot de la tête, les tables et les vérins sont laissés hors de la fusion du décor parce qu'ils
+  // bougent : 310 maillages dessinés un à un, la plus grosse part des appels de dessin près de la foreuse. Mais à
+  // l'intérieur d'un corps rigide rien ne bouge : ses pièces de même matériau sont réunies en un maillage, posé sur le
+  // corps (corpsCubex : les nœuds que les animations déplacent, rangés par corps).
+  // Les pièces d'origine restent dans la scène sans être dessinées (couche 1). Elles servent toujours au dénivelé du
+  // sol et aux obstacles de l'eau (mêmes sommets, donc mêmes résultats), et de témoins : si l'une d'elles, ou un nœud
+  // entre elle et son corps, bouge, se cache ou change de matériau, le regroupement est mis de côté avant le dessin de
+  // l'image et les pièces d'origine sont dessinées comme avant (surveilleCorps) ; il reprend quand tout est revenu en
+  // place (une partie « Repérer » qui se termine). ?corps=0 : sans regroupement, pour comparer.
+  fusionneCorps() {
+    const ensembles = this.corpsCubex;
+    if (!ensembles?.length || !this.cubex || new URLSearchParams(location.search).get('corps') === '0') return;
+    this.scene.updateMatrixWorld(true);
+    const rang = new Map(); ensembles.forEach((E, i) => { for (const o of E) rang.set(o, i); });
+    const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
+    const seuils = this.mobile ? [[0.3, 14], [0.8, 20]] : [];   // tablette : mêmes classes de taille que prepareDistance
+    const lots = new Map();
+    this.cubex.traverse(m => {
+      if (!m.isMesh || !m.userData.anime || m.isInstancedMesh || m.isSkinnedMesh || m.children.length || rang.has(m)) return;
+      const g = m.geometry;
+      if (Array.isArray(m.material) || !g.attributes.position || Object.keys(g.morphAttributes || {}).length || !visible(m)) return;
+      let porteur = m.parent; while (porteur && !rang.has(porteur)) porteur = porteur.parent;
+      if (!porteur) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const r = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis(), dist = seuils.find(([rmax]) => r < rmax)?.[1] || 0;
+      const sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
+      const cle = [rang.get(porteur), m.material.uuid, sig, m.castShadow, m.receiveShadow, m.renderOrder, m.userData.acteur, dist].join('|');
+      if (!lots.has(cle)) lots.set(cle, { E: ensembles[rang.get(porteur)], dist, liste: [], porteurs: new Set() });
+      const L = lots.get(cle); L.liste.push(m); L.porteurs.add(porteur);
+    });
+    const occ = new Set(this.occultants), inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), temoins = new Map();
+    // témoin : nœud dont la visibilité (et la pose, entre une pièce et son corps) ne doit pas changer
+    const temoin = (o, C, pose) => {
+      let t = temoins.get(o);
+      if (!t) { t = { o, v: o.visible, e: null, mat: null, geo: null, pose: new Set(), vis: new Set() }; temoins.set(o, t); }
+      if (pose) { if (!t.e) t.e = Float64Array.from(o.matrix.elements); t.pose.add(C); } else t.vis.add(C);
+      return t;
+    };
+    this.corpsFusionnes = []; this.corpsDe = new Map();
+    // Repère d'origine de chaque pièce : le grain, le relief et la saleté des matériaux de la Cubex sont lus dans le
+    // repère de la pièce. Chaque sommet regroupé garde donc le numéro de son repère (attribut aSurfI, lu par le shader de
+    // surface dans materials.js, rangé décalé de DECALAGE_REPERE) ; 0 : la pièce a déjà le repère du maillage regroupé.
+    // Une pièce déformée par rapport à son corps (échelle inégale) reste à part : sa normale ne se ramènerait pas par la
+    // même matrice.
+    const reperes = [], numRep = new Map(), ID = new THREE.Matrix4(), c3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const repere = M => {
+      const e = M.elements;
+      if (e.every((v, k) => Math.abs(v - ID.elements[k]) < 1e-12)) return 0;
+      c3.forEach((v, k) => v.set(e[k * 4], e[k * 4 + 1], e[k * 4 + 2]));
+      const l2 = c3[0].lengthSq(), tol = 1e-6 * l2;
+      if (Math.abs(c3[1].lengthSq() - l2) > tol || Math.abs(c3[2].lengthSq() - l2) > tol || Math.abs(c3[0].dot(c3[1])) > tol || Math.abs(c3[0].dot(c3[2])) > tol || Math.abs(c3[1].dot(c3[2])) > tol) return null;
+      const cle = e.join(','); let i = numRep.get(cle);
+      if (i === undefined) { reperes.push(M.clone().invert()); i = reperes.length; numRep.set(cle, i); }
+      return i;
+    };
+    let pieces = 0, octets = 0;
+    for (const L of lots.values()) {
+      if (L.liste.length < 2) continue;
+      const ancre = L.porteurs.has(L.E[0]) ? L.E[0] : [...L.porteurs][0];
+      inv.copy(ancre.matrixWorld).invert();
+      const pcs = [];
+      for (const m of L.liste) { const i = repere(rel.multiplyMatrices(inv, m.matrixWorld)); if (i !== null) pcs.push({ m, i, rel: i ? rel.clone() : ID }); }
+      if (pcs.length < 2) continue;
+      L.liste = pcs.map(x => x.m);
+      const garde = this.attributsGardes(L.liste), avecRep = pcs.some(x => x.i);
+      const geo = this.sansIndexInutile(mergeGeometries(pcs.map(x => {
+        const g = this.geoDans(x.m, x.rel, garde, !x.i);
+        if (avecRep) g.setAttribute('aSurfI', new THREE.BufferAttribute(new Uint16Array(g.attributes.position.count).fill(x.i ? x.i + DECALAGE_REPERE : 0), 1));
+        return g;
+      })));
+      if (!geo) continue;
+      octets += this.partageSommets(geo, L.liste);
+      const p0 = L.liste[0], r = new THREE.Mesh(geo, p0.material);
+      r.name = 'corps_' + (p0.material.name || ''); r.castShadow = p0.castShadow; r.receiveShadow = p0.receiveShadow; r.renderOrder = p0.renderOrder;
+      r.userData = { acteur: p0.userData.acteur, anime: true, sansRelief: true, corps: true };
+      ancre.add(r);
+      const C = { mesh: r, ancre, sources: L.liste, actif: true, dist: L.dist, porteurs: [] };
+      for (const m of L.liste) {
+        m.layers.set(1); m.userData.fusionne = true; this.corpsDe.set(m, C); pieces++;
+        const t = temoin(m, C, true); t.mat = m.material; t.geo = m.geometry;
+        let o = m.parent;
+        for (; o && !rang.has(o); o = o.parent) temoin(o, C, true);
+        for (; o && o !== this.cubex; o = o.parent) temoin(o, C, false);
+      }
+      for (let o = ancre; o && o !== this.cubex; o = o.parent) temoin(o, C, false);
+      // autres nœuds du même corps qui portent des pièces : leur place par rapport à l'ancre ne doit pas changer
+      for (const q of L.porteurs) if (q !== ancre) C.porteurs.push({ o: q, rel: Float64Array.from(rel.multiplyMatrices(inv, q.matrixWorld).elements) });
+      if (occ.has(p0)) this.occultants.push(r);   // les pièces d'origine, sur la couche 1, ne reçoivent plus le clic
+      this.corpsDe.set(r, C); this.corpsFusionnes.push(C);
+    }
+    this.corpsTemoins = [...temoins.values()];
+    if (reperes.length) reperesSurface(reperes);
+    this.statCorps = { pieces, maillages: this.corpsFusionnes.length, reperes: reperes.length, partagesMo: +(octets / 1048576).toFixed(1), defaits: 0, refaits: 0 };
+    this.corpsAVoir = true;
+    if (this.corpsFusionnes.length) this.scene.onBeforeRender = () => this.surveilleCorps();
+  }
+
+  // Appelée par three juste avant de dessiner (les matrices de l'image sont à jour) : chaque regroupement dont un
+  // témoin a changé est mis de côté, ses pièces d'origine sont dessinées ; il reprend quand tout est revenu en place.
+  // Une seule fois par image du jeu, au premier dessin de la scène qui suit maj() : les passes d'effets d'image qui
+  // viennent ensuite redessinent la scène en cachant des maillages le temps d'une passe (N8AO cache tout ce qui est
+  // opaque pour dessiner les objets transparents, puis remet tout). Ce n'est pas un changement du jeu : sans cette
+  // règle, tous les regroupements étaient écartés puis repris à chaque image sur ordinateur.
+  surveilleCorps() {
+    if (!this.corpsAVoir) return;
+    this.corpsAVoir = false;
+    const L = this.corpsFusionnes;
+    for (const C of L) C.ok = true;
+    for (const t of this.corpsTemoins) {
+      const o = t.o;
+      if (o.visible !== t.v || (t.mat && (o.material !== t.mat || o.geometry !== t.geo))) { for (const C of t.vis) C.ok = false; for (const C of t.pose) C.ok = false; continue; }
+      if (t.e) { const E = o.matrix.elements, e = t.e; for (let q = 0; q < 16; q++) if (E[q] !== e[q]) { for (const C of t.pose) C.ok = false; break; } }
+    }
+    const inv = this._corpsInv || (this._corpsInv = new THREE.Matrix4()), rel = this._corpsRel || (this._corpsRel = new THREE.Matrix4());
+    for (const C of L) {
+      if (C.ok && C.porteurs.length) {
+        inv.copy(C.ancre.matrixWorld).invert();
+        for (const q of C.porteurs) { const E = rel.multiplyMatrices(inv, q.o.matrixWorld).elements; for (let k = 0; k < 16; k++) if (Math.abs(E[k] - q.rel[k]) > 1e-7) { C.ok = false; break; } if (!C.ok) break; }
+      }
+      if (C.ok !== C.actif) this.basculeCorps(C, C.ok);
+    }
+  }
+
+  basculeCorps(C, actif) {
+    C.actif = actif;
+    C.mesh.layers.set(actif ? 0 : 1);
+    for (const m of C.sources) m.layers.set(actif ? 1 : 0);
+    this.distRevele = true;   // tablette : le tri par distance repasse dès l'image suivante (prepareDistance)
+    if (actif) { this.statCorps.refaits++; return; }
+    this.statCorps.defaits++;
+    if (!this.corpsAverti) { this.corpsAverti = true; console.warn('Cubex : une pièce d\'un corps regroupé a changé (' + C.mesh.name + ') ; ses pièces sont dessinées une à une tant qu\'elle n\'est pas revenue en place.'); }
+  }
+
+  // (v68) Index 0, 1, 2… d'une fusion de pièces sans index : il ne sert à rien, on dessine les sommets dans l'ordre
+  // (mêmes triangles, 4 octets par sommet de moins en mémoire graphique et en mémoire vive).
+  sansIndexInutile(geo) {
+    const I = geo?.index?.array;
+    if (!I || I.length !== geo.attributes.position.count) return geo;
+    for (let i = 0; i < I.length; i++) if (I[i] !== i) return geo;
+    geo.setIndex(null);
+    return geo;
+  }
+  // (v68) Les pièces d'origine d'un corps regroupé restent en mémoire vive (témoins, dénivelé, retour au dessin pièce par
+  // pièce). Là où leurs tableaux de sommets ont exactement les valeurs du maillage regroupé (usure, occlusion, uv ; et
+  // positions et normales quand la pièce a le repère du corps), la pièce relit la même mémoire au lieu d'en garder une
+  // copie. Vérifié valeur par valeur avant de partager. Renvoie les octets ainsi économisés.
+  partageSommets(geo, pieces) {
+    let off = 0, gain = 0;
+    for (const m of pieces) {
+      const g = m.geometry, n = g.attributes.position.count;
+      for (const [k, A] of Object.entries(geo.attributes)) {
+        const a = g.attributes[k], t = A.itemSize;
+        if (!a || a.isInterleavedBufferAttribute || a.array.constructor !== A.array.constructor || a.itemSize !== t || a.normalized !== A.normalized || a.count !== n) continue;
+        const vue = A.array.subarray(off * t, (off + n) * t), src = a.array;
+        let pareil = src.length >= vue.length; for (let i = 0; pareil && i < vue.length; i++) if (src[i] !== vue[i]) pareil = false;
+        if (!pareil) continue;
+        const na = new THREE.BufferAttribute(vue, t, a.normalized); na.gpuType = a.gpuType; na.name = a.name;
+        g.setAttribute(k, na); gain += vue.byteLength;
+      }
+      off += n;
+    }
+    return gain;
+  }
+
   // géométrie d'un maillage en Float32 (les GLB quantifiés ont des Int16 normalisés), dans le repère monde (ou celui de inv)
-  enMonde(m, inv) { return this.geoDans(m, inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld); }
-  // la même, transformée par une matrice donnée
-  geoDans(m, mat) {
+  enMonde(m, inv, garde) { return this.geoDans(m, inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld, garde); }
+
+  // (v68) Attributs que tous ces maillages rangent de la même façon (type, normalisation) et qui ne dépendent pas du
+  // repère : geoDans les garde tels quels au lieu de les passer en Float32. L'occlusion cuite et l'usure de la Cubex
+  // (3 et 4 × Uint16) pèsent ainsi 14 octets par sommet au lieu de 28, pour les mêmes valeurs lues par le shader.
+  attributsGardes(liste) {
+    const garde = new Set(), A0 = liste[0].geometry.attributes;
+    for (const k of Object.keys(A0)) {
+      const a0 = A0[k];
+      if (k === 'position' || k === 'normal' || k === 'tangent' || a0.array instanceof Float32Array) continue;
+      if (liste.every(m => { const a = m.geometry.attributes[k]; return a && !a.isInterleavedBufferAttribute && a.array.constructor === a0.array.constructor && a.normalized === a0.normalized && a.itemSize === a0.itemSize && a.gpuType === a0.gpuType; })) garde.add(k);
+    }
+    return garde;
+  }
+  // la même, transformée par une matrice donnée (telQuel : la matrice est l'identité, sommets et normales recopiés tels quels)
+  geoDans(m, mat, garde, telQuel) {
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(m.geometry.attributes)) {
-      const n = a.count, t = a.itemSize, out = new Float32Array(n * t);
+      const n = a.count, t = a.itemSize;
+      if (garde?.has(k)) { const b = new THREE.BufferAttribute(a.array.slice(0, n * t), t, a.normalized); b.gpuType = a.gpuType; g.setAttribute(k, b); continue; }
+      const out = new Float32Array(n * t);
       for (let i = 0; i < n; i++) for (let c = 0; c < t; c++) out[i * t + c] = a.getComponent(i, c);
       g.setAttribute(k, new THREE.BufferAttribute(out, t));
     }
@@ -1073,7 +1278,7 @@ export class Chantier {
     const miroir = mat.determinant() < 0;
     if (miroir) for (let i = 0; i < idx.length; i += 3) { const x = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = x; }
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.applyMatrix4(mat);
+    if (!telQuel) g.applyMatrix4(mat);
     if (miroir && g.attributes.tangent) { const tg = g.attributes.tangent; for (let i = 0; i < tg.count; i++) tg.setW(i, -tg.getW(i)); }
     return g;
   }
@@ -1631,7 +1836,7 @@ export class Chantier {
   }
 
 
-  maj(dt) { for (const f of this.anim) f(dt); }
+  maj(dt) { for (const f of this.anim) f(dt); this.corpsAVoir = true; }   // (v68) corps regroupés : à revoir au prochain dessin (surveilleCorps)
 
   // ---------- distance de rendu (téléphone) : petites pièces lointaines non dessinées ----------
   // Passage sur la couche 1 (la caméra ne voit que la couche 0) : la visibilité du jeu (.visible) n'est pas touchée.
@@ -1650,7 +1855,13 @@ export class Chantier {
       if (m.isInstancedMesh) { if (!m.boundingSphere) m.computeBoundingSphere(); sph = m.boundingSphere; }
       else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); sph = m.geometry.boundingSphere; }
       const r = sph.radius * m.matrixWorld.getMaxScaleOnAxis();
-      const s = seuils.find(([rmax]) => r < rmax); if (s) this.distListe.push({ m, sph, d2: s[1] * s[1] });
+      // (v68) corps regroupés de la Cubex (fusionneCorps) : le regroupement de petites pièces est écarté quand son
+      // point le plus proche dépasse leur distance ; les pièces d'origine ne sont dessinées que s'il est mis de côté
+      const C = this.corpsDe?.get(m);
+      if (C && m === C.mesh) { this.distListe.push(C.dist ? { m, sph, d2: 0, d: C.dist, marge: r, corps: C } : { m, sph, d2: Infinity, corps: C }); return; }
+      const s = seuils.find(([rmax]) => r < rmax);
+      if (C) this.distListe.push({ m, sph, d2: s ? s[1] * s[1] : Infinity, corps: C, source: true });
+      else if (s) this.distListe.push({ m, sph, d2: s[1] * s[1] });
     });
     const c = new THREE.Vector3(); let t = 0;
     this.anim.push(dt => {
@@ -1659,7 +1870,11 @@ export class Chantier {
       // dessinées presque tout le temps
       if (((t += dt) < 0.2 && !this.distRevele) || !this.camera) return; t = 0; this.distRevele = false;
       const cam = this.camera.position;
-      for (const e of this.distListe) { c.copy(e.sph.center).applyMatrix4(e.m.matrixWorld); e.m.layers.set(c.distanceToSquared(cam) > e.d2 ? 1 : 0); }
+      for (const e of this.distListe) {
+        if (e.corps && e.corps.actif === !!e.source) { e.m.layers.set(1); continue; }   // pièce regroupée, ou regroupement mis de côté
+        const d2 = c.copy(e.sph.center).applyMatrix4(e.m.matrixWorld).distanceToSquared(cam);
+        e.m.layers.set((e.marge ? Math.sqrt(d2) - e.marge > e.d : d2 > e.d2) ? 1 : 0);
+      }
       // e.loin : version allégée d'un maillage, dessinée seulement au-delà de la distance (l'autre l'est en deçà)
       for (const e of this.distFixes || []) {
         const dessine = e.m.layers.mask === 1, etaitLoin = e.loin ? dessine : !dessine;
@@ -1685,7 +1900,7 @@ export class Chantier {
   // avant le calcul des cartes d'ombre : tout sur la couche 0 (les ombres des pièces lointaines restent)
   reveleTout() {
     this.distRevele = true;
-    for (const e of this.distListe || []) e.m.layers.set(0);
+    for (const e of this.distListe || []) e.m.layers.set(e.corps && e.corps.actif === !!e.source ? 1 : 0);
     for (const e of this.distFixes || []) if (e.m.castShadow) e.m.layers.set(0);
     for (const g of this.distGens || []) if (g.hors) { g.hors = false; for (const m of g.l) m.layers.set(0); }
   }

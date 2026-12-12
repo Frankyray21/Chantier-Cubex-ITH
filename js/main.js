@@ -15,6 +15,7 @@ import { creeEffets } from './effets.js';
 import { installeSons } from './sons.js';
 import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
+import { installeMesure } from './mesure.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -383,7 +384,9 @@ function prepareRenduDirect() {
   // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
   {
     const sel = $('#sel-qualite'), nomQ = { max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'économie' };
-    if (apk) $('#ligne-qualite').hidden = true;
+    // (v68) seul le choix de qualité est caché dans l'appli : depuis la v62, cacher toute la ligne y cachait aussi
+    // Texte et Son
+    if (apk) { const e = $('#regl-qualite'); if (e) e.hidden = true; }
     else if (sel) {
       sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
       $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
@@ -392,6 +395,9 @@ function prepareRenduDirect() {
         const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
       });
     }
+    // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
+    { const bR = $('#btn-reglages'), L = $('#ligne-qualite');
+      if (bR && L) bR.addEventListener('click', () => { const o = L.classList.toggle('ouvert'); bR.setAttribute('aria-expanded', o ? 'true' : 'false'); if (o) L.scrollIntoView({ block: 'nearest' }); }); }
   }
   if (apk && $('#version')) $('#version').textContent += ' · appli Android · qualité ' + ({ max: 'maximale', haute: 'haute', mobile: 'tablette', legere: 'allégée' }[window.__cubex.qualite] || window.__cubex.qualite);
 
@@ -456,11 +462,17 @@ function prepareRenduDirect() {
     const note = () => { const s = cad.etat(); window.__cubex.ratio = s.ratio; window.__cubex.msImage = Math.round(s.ms); window.__cubex.effetsActifs = !!effets && effetsActifs; };
     window.__cubex.cadence = cad; window.__cubex.echelon = n => { applique(cad.echelons[n]); note(); };   // essais : forcer un échelon
     note();
+    // (v68) mesure à l'écran, à la demande (mesure.js) : ce que donne le jeu sur l'appareil qu'on a en main
+    const mesure = installeMesure({ renderer, plafond: ipsMax,
+      etat: () => ({ qualite: window.__cubex.qualite, effets: !!effets && effetsActifs, defaits: ch.statCorps?.defaits || 0 }) });
+    window.__cubex.mesure = mesure;
     renderer.setAnimationLoop(() => {
       const t = performance.now();
       if (t - derniere < pasMin) return;        // plafond de cadence : l'image suivante attend
       derniere = t;
+      mesure?.debut();
       boucle();
+      mesure?.image(t);
       const d = t - prec; prec = t;
       const e = renduDirectPret ? cad.image(d) : null;
       if (e) applique(e);
