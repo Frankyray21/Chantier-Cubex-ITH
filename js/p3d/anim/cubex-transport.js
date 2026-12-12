@@ -185,5 +185,10 @@ export function animerTransport(root) {
 
   // Objets que l'animation déplace (le jeu ne doit pas les fusionner avec le décor fixe).
   const mobiles = [...tournent, ...valves.map((x) => x.p), mast, extra, ...bascule.flatMap(({ v: vb }) => [vb.fut, vb.tige])];
-  return { poser, extra, mobiles };
+  // (jeu v68) Tous les nœuds que poser() déplace, rangés par corps rigide (nœuds qui bougent toujours du même
+  // mouvement), y compris ce qui bouge à l'intérieur du mât : F17 qui reste sur la bride, vérin d'extension.
+  // Le jeu regroupe les pièces de chaque corps en un maillage par matériau.
+  const corps = [tournent, valves.map((x) => x.p), [mast], [extra], bascule.map(({ v: vb }) => vb.fut), bascule.map(({ v: vb }) => vb.tige),
+    f17 ? [f17] : [], [ram.fut], [ram.tige]].filter((E) => E.length);
+  return { poser, extra, mobiles, corps };
 }

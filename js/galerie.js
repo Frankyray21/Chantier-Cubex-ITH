@@ -8,6 +8,7 @@
 // Le même code sert à cuire les GLB pour Unreal (outils/cuire-galerie.js).
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { rangeTriangles } from './pointage.js';
 
 // ---------- bruit déterministe ----------
 const fr = x => x - Math.floor(x);
@@ -239,6 +240,9 @@ export function construitGalerie({ pas = 0.07, ancres = [] } = {}) {
     fonds.push(g);
   }
   const rocGeo = mergeGeometries([roc, ...fonds]);
+  // (v68) triangles rangés par voisinage plutôt qu'anneau par anneau : pointer un objet n'essaie plus que les triangles
+  // des paquets de roc que le rayon traverse (pointage.js) ; mêmes triangles, seul leur ordre change
+  rangeTriangles(rocGeo);
 
   // --- boulons d'ancrage : rangées sur le profil, quinconce le long de la galerie ---
   const jTreillisBas = P.findIndex(p => p.y >= 1.2), jTreillisHaut = ns - 1 - [...P].reverse().findIndex(p => p.y >= 1.2);

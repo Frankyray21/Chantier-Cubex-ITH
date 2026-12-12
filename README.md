@@ -3,6 +3,80 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Pièces du mât regroupées, pointage allégé, mesure à l'écran (v68)
+
+Suite du plan « expérience, réalisme, appareils ». Rien n'est retiré de la scène et l'image ne change pas : les 15 points
+de vue de contrôle sont comparés pixel par pixel avec la v67, sur tablette et sur ordinateur (boyaux simulés cachés,
+ils ne se posent jamais deux fois pareil : 1 pixel d'écart sur une vue de tablette, 2 à 4 pixels sur trois vues
+d'ordinateur, sur des arêtes fines).
+
+- **Pièces mobiles de la Cubex regroupées par corps rigide** (`js/scene.js` : `corpsCubex`, `fusionneCorps`). Le mât,
+  la tête, le chariot, les tables, les vérins et les stingers comptaient plus de 260 pièces dessinées une à une. Les
+  pièces qui bougent toujours du même mouvement et partagent un matériau sont réunies en un maillage `corps_<matériau>`
+  posé sur le repère de leur corps : 261 pièces en 64 maillages sur tablette, 266 en 61 sur ordinateur. Les pièces
+  d'origine restent dans la scène, sur une couche qui n'est pas dessinée : elles servent toujours au dénivelé du sol,
+  aux obstacles de l'eau et de témoins au garde-fou. `?corps=0` : sans regroupement, pour comparer.
+- **Chaque pièce garde son repère.** La saleté lavable et le grain sont calculés dans le repère de chaque pièce. Un
+  maillage regroupé porte donc, par sommet, le numéro du repère de sa pièce (`aSurfI`) et lit la matrice dans une
+  texture (`uSurfRep`, `js/p3d/viewer/materials.js`). Les numéros commencent à 16 : la valeur que le pilote graphique
+  donne à un attribut absent ne peut pas passer pour un repère.
+- **Garde-fou** (`surveilleCorps`). Si une pièce d'un corps regroupé est déplacée, cachée ou repeinte (erreur à repérer,
+  aménagement), les pièces d'origine de ce corps sont redessinées une à une, et le regroupement reprend quand tout est
+  revenu en place. Le contrôle se fait une fois par image du jeu : les effets d'image redessinent la scène plusieurs
+  fois par image, maillages opaques cachés, ce qui défaisait et refaisait tous les regroupements à chaque image.
+- **Défaut corrigé (depuis la v61)** : au pilotage, le support coulissant du mât (glissière latérale, F08 rep. 25) ne
+  suivait plus la glissière, ses pièces ayant été fondues dans le décor fixe.
+- **Mémoire** : les index qui ne servaient à rien sont retirés des pièces fusionnées, et les maillages regroupés
+  partagent les tableaux de sommets au lieu de les copier (25 Mo sur tablette, 27 Mo sur ordinateur).
+- **Pointer un objet** (survol à la souris, clic, toucher ; `js/pointage.js`). three essayait le rayon sur chaque
+  triangle de chaque gros maillage frôlé : le roc de la galerie à chaque fois (on est dedans), le décor et les pièces
+  réunis, et les travailleurs, dont chaque sommet était d'abord déplacé par ses os. Sur ordinateur, ce calcul se
+  refaisait à chaque mouvement de la souris. Les triangles sont maintenant pris par blocs de 256 dont la boîte est
+  connue d'avance, et three n'essaie que ceux des blocs traversés, à la portée du rayon. Pour un travailleur, les
+  boîtes sont gardées dans le repère de chaque os et replacées seulement quand un os a bougé. Les triangles du roc,
+  générés anneau par anneau, sont rangés par voisinage (`rangeTriangles`). Mêmes objets pointés, même distance, même
+  face : vérifié contre three sur 4 185 rayons par profil (les 15 vues de contrôle et 16 vues de près sur les
+  travailleurs, debout puis dans d'autres postures) et contre la v67 sur 7 728 points d'écran, sans aucun écart.
+  Essais : `node --test essais/pointage.test.mjs` (15 essais).
+- **Mesure à l'écran** (`js/mesure.js`). La case « Mesure » du menu d'accueil (ou `?mesure=1`) affiche pendant le jeu,
+  sous la barre du haut : images par seconde et pire image, netteté et qualité, appels de dessin et triangles, taille
+  de l'image et puce graphique. Rien n'est envoyé nulle part. C'est ce qui permettra de régler le jeu sur un vrai
+  appareil : jusqu'ici tout est mesuré en émulation.
+- **Menu d'accueil sur téléphone** : les réglages (qualité, texte, son, mesure) sont repliés derrière un bouton
+  « Réglages ». Le menu tient sans défiler sur un écran de 320 × 658 et de 360 × 640, où il défilait de 45 et de 15
+  pixels ; à 658 × 320 il défile de 12 pixels au lieu de 52. Le lien vers la version Unreal ne passe plus par-dessus
+  le bas du menu.
+- **Appli Android** : les réglages Texte et Son reviennent dans le menu. Ils étaient cachés avec le choix de qualité
+  depuis les v62 et v64.
+
+Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, 15 points de vue, les deux versions dans la
+même passe, fenêtre de 480 × 300) :
+
+| | v67 | v68 |
+|---|---|---|
+| Tablette : appels de dessin par image, en moyenne | 443 | 355 |
+| Tablette : triangles par image, en moyenne | 1,86 M | 1,87 M |
+| Ordinateur : appels de dessin par image | 519 | 415 |
+| Ordinateur : triangles par image | 3,08 M | 3,09 M |
+| Tablette : calcul d'un pointage (survol, clic, toucher), en moyenne | 22,9 ms | 1,3 ms |
+| Ordinateur : calcul d'un pointage | 55,2 ms | 1,2 ms |
+
+Un corps regroupé est dessiné en entier dès qu'une de ses pièces est dans le champ : quelques vues où l'on ne voyait
+qu'un bout du mât comptent donc un peu plus d'appels et de triangles qu'avant (console sur ordinateur : 260 appels au
+lieu de 223), les vues où la foreuse est entière en comptent jusqu'à 200 de moins.
+
+Vérifications, avec le code publié : image comparée à la v67 sur les 15 vues (tablette et ordinateur) ; dénivelé du sol,
+obstacles de l'eau et sol dur identiques à 8 étapes (dévissage, équipement déplacé, tourné, retiré) ; pilotage complet,
+mât replié puis déplié, pilotage mât couché, six manœuvres de tiges : les sommets des maillages regroupés restent à
+0,1 µm de ceux des pièces d'origine et aucun regroupement n'est défait ; garde-fou sur quatre corps, sur tablette et sur
+ordinateur avec les effets d'image ; les 20 erreurs à repérer ; tous les modes sur les trois profils (visite, dévissage,
+arrosage, repérer, ordonner, aménager, équipements, pilotage, transport), sans erreur de page ni de console ; la mesure
+à l'écran en visite et au pilotage sur téléphone, appli Android et ordinateur.
+
+Essais : `node --test essais/*.test.mjs` (73 essais, dont 15 pour le pointage et 8 pour la mesure à l'écran).
+Pas encore essayé sur les Samsung de François : ces chiffres viennent d'une émulation. Avec la case « Mesure », quatre
+lignes lues sur l'appareil suffiront pour savoir où il en est.
+
 ## Plus fluide sur tablette et téléphone (v67)
 
 Suite du plan « expérience, réalisme, appareils ». Rien n'est retiré de la scène. Les 15 points de vue de contrôle sont

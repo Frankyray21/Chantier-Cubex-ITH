@@ -211,15 +211,60 @@ function surfaceTexture() {
   return tex;
 }
 
+// (jeu v68) Repère d'origine des pièces regroupées. Le relief, le grain et l'usure sont lus dans le repère de la pièce
+// (position et normale de l'objet). Quand le jeu réunit plusieurs pièces en un seul maillage (scene.js, fusionneCorps),
+// chaque sommet garde le numéro de son repère d'origine (attribut aSurfI) et la table uSurfRep donne, par numéro, la
+// matrice qui y ramène : une ligne par repère, 3 texels = les 3 lignes d'une matrice 3 × 4 (repère du maillage → repère
+// de la pièce). Le motif reste ainsi exactement où il était sur chaque pièce. Géométrie sans cet attribut (toutes les
+// autres) : aucune lecture de la table, rien ne change.
+// Le numéro est rangé décalé de 16 (repère n → n + 16, sans repère → 0). Une géométrie sans l'attribut lit la valeur
+// courante de WebGL pour cet emplacement : 0 en temps normal, mais three y écrit 1 quand un ShaderMaterial utilise une
+// couleur par sommet absente de sa géométrie (defaultAttributeValues), et l'emplacement dépend du pilote graphique.
+// Avec le décalage, ni 0 ni 1 ne peuvent passer pour un repère.
+export const DECALAGE_REPERE = 16;
+const REPERE_NUL = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+function tableReperes(data, n) {
+  const t = new THREE.DataTexture(data, 3, n, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.colorSpace = THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+const SURF_REPERES = { value: tableReperes(new Float32Array(REPERE_NUL), 1) };
+/** Table des repères d'origine : matrices (Matrix4, repère du maillage regroupé → repère de la pièce), numérotées à partir de 1. */
+export function reperesSurface(matrices) {
+  const n = matrices.length + 1, d = new Float32Array(n * 12);
+  d.set(REPERE_NUL, 0);
+  matrices.forEach((m, i) => {
+    const e = m.elements, o = (i + 1) * 12;
+    for (let r = 0; r < 3; r++) { d[o + r * 4] = e[r]; d[o + r * 4 + 1] = e[4 + r]; d[o + r * 4 + 2] = e[8 + r]; d[o + r * 4 + 3] = e[12 + r]; }
+  });
+  SURF_REPERES.value.dispose();
+  SURF_REPERES.value = tableReperes(d, n);
+}
+
 const SURF_VERT_PARS = /* glsl */`#include <common>
 varying vec3 vSurfP;
 varying vec3 vSurfN;
-varying mat3 vSurfM;`;
+varying mat3 vSurfM;
+attribute float aSurfI;
+uniform highp sampler2D uSurfRep;`;
 
 const SURF_VERT = /* glsl */`#include <begin_vertex>
 vSurfP = position;
 vSurfN = objectNormal;
 vSurfM = normalMatrix;
+if ( aSurfI > 15.5 ) {
+  int sRi = int( aSurfI - 15.5 );
+  vec4 sR0 = texelFetch( uSurfRep, ivec2( 0, sRi ), 0 );
+  vec4 sR1 = texelFetch( uSurfRep, ivec2( 1, sRi ), 0 );
+  vec4 sR2 = texelFetch( uSurfRep, ivec2( 2, sRi ), 0 );
+  vec4 sRp = vec4( position, 1.0 );
+  vSurfP = vec3( dot( sR0, sRp ), dot( sR1, sRp ), dot( sR2, sRp ) );
+  vSurfN = vec3( dot( sR0.xyz, objectNormal ), dot( sR1.xyz, objectNormal ), dot( sR2.xyz, objectNormal ) );
+  vSurfM = normalMatrix * mat3( sR0.xyz, sR1.xyz, sR2.xyz );
+}
 #ifdef USE_INSTANCING
   vSurfM = normalMatrix * mat3( instanceMatrix );
 #endif`;
@@ -324,6 +369,7 @@ if ( dot( vGrain, vGrain ) > 0.5 ) {
 
 function injectSurface(shader, fin) {
   shader.uniforms.uSurfTex = { value: surfaceTexture() };
+  shader.uniforms.uSurfRep = SURF_REPERES;
   shader.uniforms.uSurfGrain = { value: fin.grain || 0 };
   shader.uniforms.uSurfAmp = { value: new THREE.Vector4(fin.fine, fin.wave, fin.rough, fin.tint) };
   shader.uniforms.uSurfFreq = { value: new THREE.Vector3(fin.fs, fin.cs, fin.stretch || 1) };

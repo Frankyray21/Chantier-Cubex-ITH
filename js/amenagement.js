@@ -15,6 +15,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { poseLigne } from './boyaux_sol.js';
 import { Solide } from './solides.js';
+import { accelerePointage } from './pointage.js';
 
 // lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
 const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
@@ -447,6 +448,7 @@ export class Amenagement {
     } else return null;
     const g = new THREE.Group(); g.name = 'Equipement_' + type; g.userData.equipement = type; g.add(objet);
     ch.scene.add(g);
+    accelerePointage([g]);   // (v68) une copie ne garde pas le pointage par blocs de son modèle : il est reposé ici
     const n = this.liste.filter(x => x.type === type).length;
     const e = { id: `${type}#${n}`, type, racine: g, corps: g, ajoute: true, origine: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
     if (t.solide) { e.solide = new Solide().calcule(g, 0.05); ch.solides.push(e.solide); }
