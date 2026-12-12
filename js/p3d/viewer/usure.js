@@ -21,8 +21,136 @@ const GRAISSE = { F14: 0.75, F15: 0.9, F16: 0.9, F17: 0.7, F18: 0.85, F07: 0.55,
 // Chenilles : les maillons frottent sur le roc, arêtes polies au lieu d'écaillées.
 const FROTTE = { F05: 1, F06: 1 };
 
-/** Arêtes vives convexes et hauteur, en attribut aUsure (Uint16 normalisés), pour une géométrie non indexée. */
+const F64 = new Float64Array(1), U32 = new Uint32Array(F64.buffer);
+// Tampons de travail de cuireUsure, repris d'une géométrie à l'autre (la Cubex en compte un millier) et rendus à la fin
+// de usureCubex : un millier d'allocations de tables en moins.
+let tampons = null;
+function prendTampons(nv, cap) {
+  if (!tampons || tampons.nv < nv || tampons.cap < cap) {
+    const n = Math.max(nv, tampons?.nv || 0), c = Math.max(cap, tampons?.cap || 0);
+    tampons = { nv: n, cap: c, ids: new Uint32Array(n), lieu: new Int32Array(n), suiv: new Int32Array(n), tCle: new Float64Array(c), tId: new Int32Array(c),
+      aMin: new Int32Array(c), aMax: new Int32Array(c), tete: new Int32Array(c), queue: new Int32Array(c), nombre: new Int32Array(c) };
+  }
+  return tampons;
+}
+/** Rend les tampons de travail de cuireUsure (ils se recréent au besoin). */
+export function libereTamponsUsure() { tampons = null; }
+// Longueur d'un vecteur comme Math.hypot la calcule (plus grande composante en facteur, somme compensée de Kahan) :
+// même résultat au bit près dans Chrome et node (vérifié sur les 2,5 millions d'arêtes de la Cubex et 3 millions de
+// tirages), sans le coût de l'appel à nombre variable d'arguments (un tiers du temps).
+export function longueur(a, b, c) {
+  a = Math.abs(a); b = Math.abs(b); c = Math.abs(c);
+  if (a !== a || b !== b || c !== c) return (a === Infinity || b === Infinity || c === Infinity) ? Infinity : NaN;
+  const mx = a > b ? (a > c ? a : c) : (b > c ? b : c);
+  if (mx === Infinity) return Infinity;
+  if (mx === 0) return 0;
+  let n = a / mx, s = n * n, somme = s, comp = (somme - 0) - s, pre;
+  n = b / mx; s = n * n - comp; pre = somme + s; comp = (pre - somme) - s; somme = pre;
+  n = c / mx; s = n * n - comp; pre = somme + s; comp = (pre - somme) - s; somme = pre;
+  return Math.sqrt(somme) * mx;
+}
+
+/**
+ * Arêtes vives convexes et hauteur, en attribut aUsure (Uint16 normalisés), pour une géométrie non indexée.
+ * (jeu v72) Mêmes calculs que cuireUsureReference, dans le même ordre, mais sans objets : les sommets soudés et les
+ * arêtes passent par des tables à adressage ouvert dans des tableaux typés, et les vecteurs sont des nombres. La Cubex
+ * compte 2,5 millions de sommets : deux Map de cette taille et un tableau par arête prenaient l'essentiel du temps.
+ */
 export function cuireUsure(geo, versRef = null, solY = 0, hautFixe = null) {
+  if (geo.index) return cuireHauteur(geo, versRef, solY, hautFixe);
+  const P = geo.attributes.position, N = geo.attributes.normal;
+  const p = P.array, n = N ? N.array : null;
+  const nv = P.count, nt = nv / 3;
+  if (nv % 3 !== 0 || nv > 0x3fffffff) return cuireUsureReference(geo, versRef, solY, hautFixe);
+  let cap = 16; while (cap < nv * 2) cap *= 2;
+  const masque = cap - 1;
+  const { ids, lieu, suiv, tCle, tId, aMin, aMax, tete, queue, nombre } = prendTampons(nv, cap);
+  tId.fill(-1, 0, cap); tete.fill(-1, 0, cap); nombre.fill(0, 0, cap); lieu.fill(-1, 0, nv); suiv.fill(-1, 0, nv);
+  // Sommets soudés par position (0,2 mm) : même clé que la référence, identifiants donnés dans le même ordre.
+  {
+    let nIds = 0, idNaN = -1;
+    for (let v = 0; v < nv; v++) {
+      const o = v * 3;
+      const k = (Math.round(p[o] * 5e3) + 32768) * 4294967296 + (Math.round(p[o + 1] * 5e3) + 32768) * 65536 + (Math.round(p[o + 2] * 5e3) + 32768);
+      if (k !== k) { if (idNaN < 0) idNaN = nIds++; ids[v] = idNaN; continue; }   // comme une Map : toutes les clés NaN n'en font qu'une
+      F64[0] = k + 0;
+      let h = Math.imul(U32[0] ^ Math.imul(U32[1], 0x85ebca6b), 0x9e3779b1); h = (h ^ (h >>> 15)) & masque;
+      while (tId[h] !== -1 && tCle[h] !== k) h = (h + 1) & masque;
+      if (tId[h] === -1) { tId[h] = nIds++; tCle[h] = k; }
+      ids[v] = tId[h];
+    }
+  }
+  // Arêtes par paire de sommets soudés : chaîne des demi-arêtes (t * 3 + k, k = arête opposée au sommet k), dans l'ordre.
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+    const a = ids[t * 3 + (k + 1) % 3], b = ids[t * 3 + (k + 2) % 3];
+    if (a === b) continue;
+    const lo = a < b ? a : b, hi = a < b ? b : a, e = t * 3 + k;
+    let h = Math.imul(lo ^ Math.imul(hi, 0x85ebca6b), 0x9e3779b1); h = (h ^ (h >>> 15)) & masque;
+    while (tete[h] !== -1 && (aMin[h] !== lo || aMax[h] !== hi)) h = (h + 1) & masque;
+    if (tete[h] === -1) { aMin[h] = lo; aMax[h] = hi; tete[h] = e; } else suiv[queue[h]] = e;
+    queue[h] = e; nombre[h]++; lieu[e] = h;
+  }
+  const out = new Uint16Array(nv * 4);
+  for (let t = 0; t < nt; t++) {
+    const o = t * 9;
+    const e1x = p[o + 3] - p[o], e1y = p[o + 4] - p[o + 1], e1z = p[o + 5] - p[o + 2];
+    const e2x = p[o + 6] - p[o], e2y = p[o + 7] - p[o + 1], e2z = p[o + 8] - p[o + 2];
+    let fx = e1y * e2z - e1z * e2y, fy = e1z * e2x - e1x * e2z, fz = e1x * e2y - e1y * e2x;   // normale de la face
+    const aire2 = Math.sqrt(fx * fx + fy * fy + fz * fz);
+    if (aire2 > 0) { const s = 1 / aire2; fx *= s; fy *= s; fz *= s; }
+    for (let k = 0; k < 3; k++) {
+      const va = t * 3 + (k + 1) % 3, vb = t * 3 + (k + 2) % 3, a3 = va * 3, b3 = vb * 3;
+      const lab = longueur(p[b3] - p[a3], p[b3 + 1] - p[a3 + 1], p[b3 + 2] - p[a3 + 2]);
+      const h = lab > 0 ? aire2 / lab : 0;   // hauteur du sommet k au-dessus de l'arête k
+      const c = lieu[t * 3 + k];
+      let convexe = c < 0 || nombre[c] <= 1;   // bord libre (tôle) : compte comme une arête vive
+      for (let u3 = c < 0 ? -1 : tete[c]; u3 !== -1; u3 = suiv[u3]) {
+        const u = (u3 / 3) | 0;
+        if (u === t) continue;
+        // Normales des deux triangles aux mêmes sommets : continues = surface lisse, pas une arête.
+        let lisse = true;
+        for (let i = 0; i < 2; i++) {
+          const vv = i ? vb : va, idv = ids[vv], v3 = vv * 3;
+          for (let j = 0; j < 3; j++) if (ids[u * 3 + j] === idv) {
+            const w3 = (u * 3 + j) * 3;
+            const d = n ? n[v3] * n[w3] + n[v3 + 1] * n[w3 + 1] + n[v3 + 2] * n[w3 + 2] : fx * fx + fy * fy + fz * fz;
+            if (d < 0.97) lisse = false;
+          }
+        }
+        if (lisse) continue;
+        const wk = (u * 3 + (u3 % 3)) * 3;   // sommet du voisin opposé à l'arête
+        if ((p[wk] - p[a3]) * fx + (p[wk + 1] - p[a3 + 1]) * fy + (p[wk + 2] - p[a3 + 2]) * fz < -1e-5 * (lab + 1e-3)) convexe = true;
+      }
+      for (let j = 0; j < 3; j++) {
+        const d = convexe ? (j === k ? h : 0) : BORD_MAX;
+        out[(t * 3 + j) * 4 + k] = Math.round(Math.min(d / BORD_MAX, 1) * 65535);
+      }
+    }
+  }
+  if (hautFixe != null) {
+    const haut = Math.round(Math.max(0, Math.min(1, hautFixe / HAUT_MAX)) * 65535);
+    for (let v = 0; v < nv; v++) out[v * 4 + 3] = haut;
+  } else if (versRef) {
+    const r = versRef.elements;
+    for (let v = 0; v < nv; v++) {
+      const x = p[v * 3], y0 = p[v * 3 + 1], z = p[v * 3 + 2], s = 1 / (r[3] * x + r[7] * y0 + r[11] * z + r[15]);
+      const y = (r[1] * x + r[5] * y0 + r[9] * z + r[13]) * s - solY;
+      out[v * 4 + 3] = Math.round(Math.max(0, Math.min(1, y / HAUT_MAX)) * 65535);
+    }
+  } else {
+    for (let v = 0; v < nv; v++) out[v * 4 + 3] = Math.round(Math.max(0, Math.min(1, (p[v * 3 + 1] - solY) / HAUT_MAX)) * 65535);
+  }
+  geo.setAttribute('aUsure', new THREE.BufferAttribute(out, 4, true));
+  geo.userData.usure = true;
+  return geo;
+}
+
+/**
+ * Version d'origine de cuireUsure, gardée comme référence : les essais du jeu (essais/usure.test.mjs) vérifient que la
+ * version rapide donne le même attribut à l'octet près ; elle sert aussi aux géométries qui ne sont pas des listes de
+ * triangles entières.
+ */
+export function cuireUsureReference(geo, versRef = null, solY = 0, hautFixe = null) {
   if (geo.index) return cuireHauteur(geo, versRef, solY, hautFixe);
   const P = geo.attributes.position, N = geo.attributes.normal;
   const p = P.array, n = N ? N.array : null;
@@ -190,5 +318,6 @@ export function usureCubex(racine, opts = {}) {
     if (o.userData.baseMaterial) o.userData.baseMaterial = o.material;
     nb++;
   });
+  libereTamponsUsure();
   return nb;
 }

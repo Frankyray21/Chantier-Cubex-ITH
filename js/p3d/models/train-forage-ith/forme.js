@@ -203,6 +203,9 @@ export function tour(profil, { seg = 64, mods = {}, zone = 'acier', ferme = fals
     const S0 = surf(z);
     const base = S0.pos.length / 3;
     for (const [P, sP, lisse] of [[A, s[i], lisseA], [B, s[i + 1], lisseB]]) {
+      // (jeu v72) l'usure ne dépend que de la place le long du profil : calculée une fois par cercle et non à chacun
+      // de ses points (une exponentielle par arête vive et par point : une demi-seconde au lancement sur une tablette)
+      const uP = usure(sP);
       for (let k = 0; k <= N; k++) {
         const t = (k / N) * Math.PI * 2;
         const r = rayon(P, t);
@@ -222,7 +225,7 @@ export function tour(profil, { seg = 64, mods = {}, zone = 'acier', ferme = fals
         n = norm3(n);
         S0.nor.push(...n);
         S0.uv.push(k / N, sP / S);
-        S0.wear.push(usure(sP));
+        S0.wear.push(uP);
       }
     }
     for (let k = 0; k < N; k++) {
