@@ -18,8 +18,13 @@ export class Controles {
     const ptrs = new Map(); let depart = null, glisse = 0;
     dom.addEventListener('pointerdown', e => {
       if (!this.actif) return;
-      dom.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      depart = { x: e.clientX, y: e.clientY, t: performance.now() }; glisse = 0;
+      // (v65) souris verrouillée : la capture du pointeur est refusée par le navigateur (InvalidStateError) et le clic
+      // n'allait pas plus loin ; elle ne sert à rien dans ce cas (le pointeur ne quitte pas le canevas)
+      if (!this.verrouille) try { dom.setPointerCapture(e.pointerId); } catch (_) { }
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // (v65) durée de l'appui d'après l'heure des événements eux-mêmes : sur un appareil lent, une image longue
+      // retardait leur traitement et un toucher bref passait pour un appui long (rien ne se passait)
+      depart = { x: e.clientX, y: e.clientY, t: e.timeStamp }; glisse = 0;
       if (ptrs.size === 1 && this.onSaisie?.(e.clientX, e.clientY)) saisi = e.pointerId;
     });
     dom.addEventListener('pointermove', e => {
@@ -39,7 +44,7 @@ export class Controles {
     const fin = e => {
       if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
       if (saisi === e.pointerId) { saisi = null; this.onLache?.(); }
-      if (depart && glisse < 8 && performance.now() - depart.t < 600) {
+      if (depart && glisse < 8 && e.timeStamp - depart.t < 600) {
         // (v61) souris verrouillée : on choisit ce que vise le point blanc au centre ; sinon, un clic dans le vide
         // (ordinateur, souris) verrouille la souris pour regarder sans tenir le bouton
         if (this.verrouille) this.onChoix?.(innerWidth / 2, innerHeight / 2);
@@ -54,8 +59,8 @@ export class Controles {
     document.addEventListener('pointerlockchange', () => { this.verrouille = document.pointerLockElement === dom; this.onVerrou?.(this.verrouille); });
     addEventListener('keydown', e => {
       if (e.target.closest?.('input,textarea,select')) return; this.touches.add(e.code);
-      // E : agir sur l'objet visé au centre de l'écran (ordinateur)
-      if (e.code === 'KeyE' && this.actif && !e.repeat) this.onChoix?.(innerWidth / 2, innerHeight / 2);
+      // E : agir sur l'objet visé au centre de l'écran (ordinateur) ; pas en vue fixe (console de la Cubex)
+      if (e.code === 'KeyE' && this.actif && this.marche && !e.repeat) this.onChoix?.(innerWidth / 2, innerHeight / 2);
     });
     addEventListener('keyup', e => this.touches.delete(e.code));
     addEventListener('blur', () => this.touches.clear());

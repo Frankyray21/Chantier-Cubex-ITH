@@ -21,7 +21,13 @@ const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOSSIER = path.join(RACINE, 'modeles');
 
 const decode = async buf => {
-  const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  // (v65) largeur et hauteur ramenées au multiple de 4 supérieur : les formats d'ordinateur (BC7, BC1, BC3) refusent
+  // un premier niveau qui ne l'est pas (les v61 à v64 avaient ainsi des étiquettes noires sur ordinateur ; le chargeur
+  // contourne maintenant le cas pour les modèles déjà convertis, voir vendor/KTX2Loader.js).
+  const m = await sharp(buf).metadata(), w4 = Math.ceil(m.width / 4) * 4, h4 = Math.ceil(m.height / 4) * 4;
+  let img = sharp(buf).ensureAlpha();
+  if (w4 !== m.width || h4 !== m.height) img = img.resize(w4, h4, { fit: 'fill', kernel: 'lanczos3' });
+  const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   return { data: new Uint8Array(data), width: info.width, height: info.height };
 };
 

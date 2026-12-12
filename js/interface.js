@@ -104,7 +104,8 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   $('#pp-suivant').onclick = () => { if (++n >= etapes.length) { pp.hidden = true; garde('cubex-premiers-pas', '1'); } else montreEtape(); };
   $('#pp-passer').onclick = () => { pp.hidden = true; garde('cubex-premiers-pas', '1'); };
   const proposePremiersPas = () => {
-    if (garde('cubex-premiers-pas') || accueilVisible() || !ctl.actif || jeu.mode === 'ordonner') return;
+    // (v65) seulement en visite libre et en repérage (au pilotage et dans les panneaux, ces cartes ne s'appliquent pas)
+    if (garde('cubex-premiers-pas') || accueilVisible() || !ctl.actif || !modesLibres.has(jeu.mode)) return;
     n = 0; montreEtape(); pp.hidden = false;
   };
   new MutationObserver(() => setTimeout(proposePremiersPas, 600)).observe($('#accueil'), { attributes: true, attributeFilter: ['hidden'] });

@@ -136,6 +136,10 @@ export class Chantier {
     // (v61) textures KTX2 (Basis Universal) : transcodées vers le format compressé de la carte graphique de l'appareil
     // (BC7/BC1 sur ordinateur, ASTC/ETC2 sur tablette et téléphone) ; elles restent compressées en mémoire graphique.
     if (renderer) this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader().setTranscoderPath('vendor/basis/').setWorkerLimit(opts.mobile ? 2 : 4).detectSupport(renderer));
+    // (v65) essais : ?formats=bureau fait comme une carte d'ordinateur (BC7 seulement, ni ASTC ni ETC2), ?formats=mobile
+    // comme un téléphone ou une tablette (ASTC et ETC2, pas de BC7), pour vérifier les deux chemins sur la même machine
+    if (this.ktx2 && opts.formats === 'bureau') Object.assign(this.ktx2.workerConfig, { astcSupported: false, etc1Supported: false, etc2Supported: false, pvrtcSupported: false });
+    else if (this.ktx2 && opts.formats === 'mobile') Object.assign(this.ktx2.workerConfig, { bptcSupported: false, dxtSupported: false, pvrtcSupported: false });
     this.cache = new Map();
     this.analyses = new Map();  // nom → glTF analysé une seule fois ; chaque pose en reçoit un clone (géométries, matériaux et textures partagés)
     this.charges = 0; this.total = 0; this.onProgres = null;

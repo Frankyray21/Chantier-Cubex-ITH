@@ -3,6 +3,34 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Revérification des v61 à v64 : cinq défauts corrigés (v65)
+
+Chaque point a été reproduit avant d'être corrigé, puis revérifié dans le navigateur (ordinateur, tablette et téléphone
+Galaxy émulés).
+
+- **Étiquettes de cadenassage noires sur ordinateur** (depuis la v61). Les formats compressés d'ordinateur (BC7, BC1,
+  BC3) refusent une texture dont la largeur ou la hauteur n'est pas un multiple de 4 : 22 petites textures restaient
+  noires (étiquettes « DANGER » 256 × 490, marque de l'extincteur 128 × 150, cartes d'occlusion 1 × 2 des travailleurs).
+  `vendor/KTX2Loader.js` passe maintenant ces textures au format suivant (ETC2, sinon RGBA non compressé) ;
+  `js/qualite.js` ne réduit plus une texture d'ordinateur à une taille refusée ; `outils/ktx2-modeles.mjs` arrondit
+  les tailles au multiple de 4 pour les prochaines conversions. Tablettes et téléphones (ASTC, ETC2) n'étaient pas
+  touchés. Essais : `?formats=bureau` et `?formats=mobile` font jouer les deux chemins sur la même machine.
+- **Netteté qui ne remontait plus** (`js/cadence.js`, essais `essais/cadence.test.mjs`). L'ancienne boucle ne savait
+  que baisser la définition : après un ralentissement passager l'image restait adoucie, et elle baissait pour rien
+  quand la géométrie était le frein. Le nouveau régulateur essaie chaque baisse et l'annule si elle n'apporte pas 7 %,
+  remonte dès que l'appareil a de la marge (attente doublée après un échec), ne descend jamais sous la définition de
+  l'écran sur ordinateur, et coupe les effets d'image s'ils coûtent la fluidité (un seul nouvel essai ensuite).
+- **Clic sans effet quand la souris est verrouillée** (`js/controles.js`) : le navigateur refuse la capture du pointeur
+  dans ce cas et l'erreur arrêtait le clic. La durée d'un toucher se mesure aussi à l'heure des événements : sur un
+  appareil lent, un toucher bref ne passe plus pour un appui long.
+- **Touches du pilotage** : M ouvrait le plan en plus de changer le mode de la console ; le plan et la touche E ne
+  servent plus qu'en marche libre, et les « premiers pas » ne s'affichent plus au pilotage.
+- **Plan du chantier** (`js/plan.js`) : « Rack à tiges » amenait au fond de la galerie (le rack est fusionné dans le
+  décor, sa boîte était vide). Chaque poste a maintenant un point de vue choisi : endroit libre, distance selon la taille
+  de la machine, rien ni personne entre le visiteur et le poste, regard à la hauteur de la machine.
+- Chargement : les shaders du chemin de rendu qui sert sont préparés derrière l'écran de chargement, ceux de l'autre
+  chemin en arrière-plan une fois le jeu lancé (plus d'à-coup en se retournant vers un objet pas encore vu).
+
 ## Son, plan du chantier et manette de jeu (v64)
 
 Plan « expérience, réalisme et appareils », lot 4 :
