@@ -57,6 +57,13 @@ function cablesBoitesJonction(racine) {
     }
   }
 }
+
+// (v67) tablette et téléphone : distance (m) au-delà de laquelle les plus petits détails fixes ne sont plus dessinés.
+// À ces distances ils font moins d'un pixel de haut, vus au ras du sol : éclats fins du sol (moins de 3 cm), autres
+// éclats, petites roches et brisures (moins de 9 cm), écrous des boulons de paroi (5 cm).
+// Réglées sur des captures à la définition d'une tablette (1280 × 800) : cacher les éclats fins entre 6 et 12 m change
+// 0,08 % des pixels, des points isolés dans le grain du sol ; au-delà de 12 m, 0,01 %.
+const DIST = { eclatsFins: 9, eclats: 22, petits: 16, ecrous: 16 };
 const TEINTE_ROCHES = 3.5;   // gain des teintes des roches scannées (semeRoches)
 
 export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
@@ -203,7 +210,44 @@ export class Chantier {
     const buf = await this.cache.get(nom);
     const g = await this.loader.parseAsync(buf, '');
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.fusionnePrimitives(g);
     return g;
+  }
+
+  // (v67) Primitives d'un même maillage glTF qui partagent un matériau : fusionnées en une seule, donc un seul appel de
+  // dessin. Les raccords des lignes d'air et d'eau (tiges à boyau, écrous à oreilles, whip checks) comptaient jusqu'à
+  // 13 morceaux du même acier zingué chacun : 230 appels de dessin pour 60 000 triangles. Le nœud glTF garde son nom, sa
+  // pose et ses nœuds enfants : le jeu le déplace, le copie ou le cache d'un bloc, comme avant. Seules les primitives du
+  // maillage sont réunies (repérées par le chargeur), jamais deux pièces nommées, ni les maillages à squelette.
+  fusionnePrimitives(g) {
+    const assoc = g.parser?.associations; if (!assoc) return;
+    const groupes = []; g.scene.traverse(o => { if (!o.isMesh && assoc.get(o)?.meshes !== undefined) groupes.push(o); });
+    const faites = new Map(); let avant = 0, apres = 0;
+    for (const G of groupes) {
+      const no = assoc.get(G).meshes, parMat = new Map();
+      for (const m of G.children) {
+        const a = assoc.get(m);
+        if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.children.length || !a || a.meshes !== no || a.primitives === undefined || a.nodes !== undefined) continue;
+        const geo = m.geometry;
+        if (Array.isArray(m.material) || !geo.attributes.position || Object.keys(geo.morphAttributes || {}).length) continue;
+        const cle = m.material.uuid + '|' + Object.keys(geo.attributes).sort().map(k => k + geo.attributes[k].itemSize).join(',');
+        if (!parMat.has(cle)) parMat.set(cle, []); parMat.get(cle).push(m);
+      }
+      for (const liste of parMat.values()) {
+        if (liste.length < 2) continue;
+        for (const m of liste) m.updateMatrix();
+        // les copies d'un même maillage (plusieurs nœuds) partagent la géométrie fusionnée
+        const cle = liste.map(m => m.geometry.uuid + ':' + m.matrix.elements.map(x => +x.toFixed(6)).join(',')).join('|');
+        let geo = faites.get(cle);
+        if (!geo) { geo = mergeGeometries(liste.map(m => this.geoDans(m, m.matrix))); if (!geo) continue; faites.set(cle, geo); }
+        const p = liste[0], r = new THREE.Mesh(geo, p.material), rang = G.children.indexOf(p);
+        r.name = p.name; r.userData = { ...p.userData }; r.castShadow = p.castShadow; r.receiveShadow = p.receiveShadow; r.renderOrder = p.renderOrder; r.visible = p.visible;
+        for (const m of liste) m.removeFromParent();
+        G.add(r); G.children.splice(G.children.indexOf(r), 1); G.children.splice(Math.min(rang, G.children.length), 0, r);   // à la place de la première
+        avant += liste.length; apres++;
+      }
+    }
+    if (avant) { const f = (this.statPrimitives ||= { maillages: 0, fusions: 0 }); f.maillages += avant; f.fusions += apres; }
   }
 
   // place un GLB entier : pivot à la position Unreal, lacet en degrés
@@ -665,7 +709,7 @@ export class Chantier {
     this.majReliefSol();        // dénivelé du sol, plat sous tout ce qui est posé (v36)
     this.asseoirTravailleurs();
     this.fusionneDecor();
-    if (this.mobile) this.prepareDistance();
+    if (this.mobile) { this.decoupeFixes(); this.prepareDistance(); }
     this.memorise();     // après la fusion : restaure() remet aussi les maillages fusionnés (matériau changé par D06…)
   }
 
@@ -676,35 +720,73 @@ export class Chantier {
   majReliefSol() {
     const t0 = performance.now(), Z = RELIEF.uMasqueZone.value, pas = 0.05;
     const nx = Math.round((Z.z - Z.x) / pas), nz = Math.round((Z.w - Z.y) / pas);
-    const pris = new Uint8Array(nx * nz), v = new THREE.Vector3(), b = new THREE.Box3();
-    let marque = (x, z) => { const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas); if (i >= 0 && j >= 0 && i < nx && j < nz) pris[j * nx + i] = 1; };
+    const pris = new Uint8Array(nx * nz), b = new THREE.Box3();
+    // cases de 5 cm touchées par le maillage en cours : chacune notée une fois, dans l'ordre où elle est rencontrée
+    const tampon = this.reliefTampon?.length === nx * nz ? this.reliefTampon : (this.reliefTampon = new Uint32Array(nx * nz));
+    let estampe = this.reliefEstampe || 0, liste = [];
+    const marque = (x, z) => {
+      const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas); if (i < 0 || j < 0 || i >= nx || j >= nz) return;
+      const k = j * nx + i; if (tampon[k] !== estampe) { tampon[k] = estampe; liste.push(k); }
+    };
     const boite = (bb) => { for (let x = bb.min.x; x <= bb.max.x + pas; x += pas) for (let z = bb.min.z; z <= bb.max.z + pas; z += pas) marque(Math.min(x, bb.max.x), Math.min(z, bb.max.z)); };
+    // sommets à moins de 35 cm du sol : lecture directe des tableaux (quantifiés ou non), hauteur calculée en premier
+    const sommetsBas = (o) => {
+      const P = o.geometry.attributes.position, n = P.count, E = o.matrixWorld.elements, entrelace = P.isInterleavedBufferAttribute;
+      const A = entrelace ? P.data.array : P.array, saut = entrelace ? P.data.stride : P.itemSize;
+      const div = !P.normalized ? 1 : A instanceof Int16Array ? 32767 : A instanceof Uint16Array ? 65535 : A instanceof Int8Array ? 127 : A instanceof Uint8Array ? 255 : 1;
+      const borne = P.normalized && (A instanceof Int16Array || A instanceof Int8Array);
+      const e0 = E[0], e1 = E[1], e2 = E[2], e4 = E[4], e5 = E[5], e6 = E[6], e8 = E[8], e9 = E[9], e10 = E[10], e12 = E[12], e13 = E[13], e14 = E[14];
+      const w = 1 / E[15];   // 1 pour une pose ordinaire (même calcul que Vector3.applyMatrix4)
+      for (let k = 0, j = entrelace ? P.offset : 0; k < n; k++, j += saut) {
+        let x = A[j], y = A[j + 1], z = A[j + 2];
+        if (div !== 1) { x /= div; y /= div; z /= div; if (borne) { if (x < -1) x = -1; if (y < -1) y = -1; if (z < -1) z = -1; } }
+        if ((e1 * x + e5 * y + e9 * z + e13) * w < 0.35) marque((e0 * x + e4 * y + e8 * z + e12) * w, (e2 * x + e6 * y + e10 * z + e14) * w);
+      }
+    };
     this.scene.updateMatrixWorld(true);
     // empreinte de chaque maillage gardée en cache tant qu'il n'a pas bougé (un glisser ne refait que l'objet déplacé)
+    // (v67) Les ombres sont recalculées 4 fois par seconde pendant une manœuvre et ce calcul les accompagne (30 ms à
+    // chaque fois sur un ordinateur, bien plus sur une tablette : un à-coup 4 fois par seconde). La pose de chaque
+    // maillage est comparée nombre à nombre (plus de clé en texte pour 900 maillages), les sommets des pièces qui
+    // bougent sont lus directement, et la carte du dénivelé n'est refaite que si l'empreinte au sol a changé (le mât,
+    // la tête et les tiges bougent au-dessus d'une machine qui a déjà aplani le sol sous elle).
     const cache = this.empreintes || (this.empreintes = new Map()), vus = new Set();
+    let change = this.reliefPris?.length !== nx * nz;
     const parcours = (o) => {
       if (o.userData.sansRelief) return;
       if (o.isMesh && o.geometry?.attributes?.position) {
         vus.add(o);
-        const cle = o.isSkinnedMesh ? Math.random() : o.matrixWorld.elements.join(',');   // maillage animé : toujours refait (sa boîte suffit)
-        let e = cache.get(o);
-        if (!e || e.cle !== cle) {
-          const cases = new Set(); const m0 = marque;
-          marque = (x, z) => { const i = Math.floor((x - Z.x) / pas), j = Math.floor((z - Z.y) / pas); if (i >= 0 && j >= 0 && i < nx && j < nz) cases.add(j * nx + i); };
+        const E = o.matrixWorld.elements; let e = cache.get(o);
+        let meme = !!e && !o.isSkinnedMesh;   // maillage animé : toujours refait (sa boîte suffit)
+        if (meme) for (let q = 0; q < 16; q++) if (e.pose[q] !== E[q]) { meme = false; break; }
+        if (!meme) {
+          estampe++; liste = [];
           b.setFromObject(o);
           if (!b.isEmpty() && b.min.y < 0.35 && b.max.x - b.min.x < 30) {
             const pos = o.geometry.attributes.position;
             if (o.isSkinnedMesh || o.isInstancedMesh || pos.count > 400000) boite(b);
-            else for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld); if (v.y < 0.35) marque(v.x, v.z); }
+            else sommetsBas(o);
           }
-          marque = m0; e = { cle, cases: Int32Array.from(cases) }; cache.set(o, e);
+          const neuves = Int32Array.from(liste), avant = e?.cases;
+          if (!avant || avant.length !== neuves.length) change = true;
+          else for (let q = 0; q < neuves.length; q++) if (avant[q] !== neuves[q]) { change = true; break; }
+          if (e && e.pose.length === 16) { e.pose.set(E); e.cases = neuves; } else { e = { pose: Float64Array.from(E), cases: neuves }; cache.set(o, e); }
         }
-        for (const k of e.cases) pris[k] = 1;
       }
       for (const c of o.children) parcours(c);
     };
     parcours(this.scene);
-    for (const o of cache.keys()) if (!vus.has(o)) cache.delete(o);
+    if (estampe > 4e9) { estampe = 0; tampon.fill(0); }
+    this.reliefEstampe = estampe;
+    for (const o of cache.keys()) if (!vus.has(o)) { if (cache.get(o).cases.length) change = true; cache.delete(o); }
+    if (change) {
+      for (const e of cache.values()) { const C = e.cases; for (let q = 0; q < C.length; q++) pris[C[q]] = 1; }
+      // même empreinte au sol qu'au calcul précédent (une pièce a bougé au-dessus d'un sol déjà aplani) : rien à refaire
+      const A = this.reliefPris;
+      if (A?.length === pris.length) { change = false; for (let k = 0; k < pris.length; k++) if (A[k] !== pris[k]) { change = true; break; } }
+    }
+    if (!change) { this.reliefMs = +(performance.now() - t0).toFixed(0); return false; }
+    this.reliefPris = pris; this.reliefVersion = (this.reliefVersion || 0) + 1;
     // distance (m) à la case prise la plus proche : chanfrein en deux passes
     const D = new Float32Array(nx * nz), INF = 1e6, d1 = pas, d2 = pas * Math.SQRT2;
     for (let k = 0; k < D.length; k++) D[k] = pris[k] ? 0 : INF;
@@ -732,6 +814,7 @@ export class Chantier {
     if (!RELIEF.uEau.value) RELIEF.uEau.value = this.carteEau(nx, nz, pas, Z);
     if (!this.eclats3D) this.semeEclats(data, nx, nz, pas, Z);
     this.reliefMs = +(performance.now() - t0).toFixed(0);
+    return true;
   }
 
   // ---------- éclats de roc en 3D (v39) ----------
@@ -780,6 +863,7 @@ export class Chantier {
     }
     // (v52) les gros blocs à facettes de la v42 sont remplacés par des roches scannées (semeRoches)
     this.scene.add(groupe); this.eclats3D = groupe;
+    if (this.mobile) this.figeSemis(groupe, groupe.children.slice());
     this.semeRoches(groupe, { data, nx, pas, Z, solBase });
   }
 
@@ -836,10 +920,11 @@ export class Chantier {
       return caillou(x, z, Math.abs(z) < 1.25 ? 0.6 + rnd() * 0.7 : 0.9 + rnd() * rnd() * 2.2);
     });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), po = new THREE.Vector3(), c = new THREE.Color();
+    const semis = [];
     for (const type of ['eclat', 'gravier']) formes[type].forEach((m, kf) => {
       const miens = places.filter(p => p.type === type && p.kf === kf);
       if (!miens.length) return;
-      const im = new THREE.InstancedMesh(m.geometry, m.material, miens.length);
+      const im = new THREE.InstancedMesh(m.geometry, m.material, miens.length); semis.push(im);
       miens.forEach((p, i) => {
         e.set((rnd() - 0.5) * 0.25, rnd() * 6.283, (rnd() - 0.5) * 0.25); q.setFromEuler(e);
         sc.set(p.s, p.s * p.plat, p.s);
@@ -850,6 +935,7 @@ export class Chantier {
       im.castShadow = type === 'eclat' && !mobile; im.receiveShadow = true; im.frustumCulled = false; im.name = 'Roches_' + m.name;
       groupe.add(im);
     });
+    if (mobile) this.figeSemis(groupe, semis);
     this.roches3D = places.length;
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
   }
@@ -973,7 +1059,9 @@ export class Chantier {
   }
 
   // géométrie d'un maillage en Float32 (les GLB quantifiés ont des Int16 normalisés), dans le repère monde (ou celui de inv)
-  enMonde(m, inv) {
+  enMonde(m, inv) { return this.geoDans(m, inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld); }
+  // la même, transformée par une matrice donnée
+  geoDans(m, mat) {
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(m.geometry.attributes)) {
       const n = a.count, t = a.itemSize, out = new Float32Array(n * t);
@@ -982,7 +1070,7 @@ export class Chantier {
     }
     // (v61) géométrie sans index (pièces procédurales de la Cubex) : index 0, 1, 2… pour la fusionner comme les autres
     const idx = m.geometry.index ? Uint32Array.from(m.geometry.index.array) : Uint32Array.from({ length: m.geometry.attributes.position.count }, (_, i) => i);
-    const mat = inv ? inv.clone().multiply(m.matrixWorld) : m.matrixWorld, miroir = mat.determinant() < 0;
+    const miroir = mat.determinant() < 0;
     if (miroir) for (let i = 0; i < idx.length; i += 3) { const x = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = x; }
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.applyMatrix4(mat);
@@ -1482,6 +1570,7 @@ export class Chantier {
       const c = b.getCenter(new THREE.Vector3()), k = colonnes.find(o => Math.hypot(o.c.x - c.x, o.c.z - c.z) < 0.02);
       if (!k) colonnes.push({ c, b }); else if (b.min.y < k.b.min.y) { k.b = b; k.c = c; }
     }
+    const morceaux = [];
     for (const { b } of colonnes) {
       const c = b.getCenter(new THREE.Vector3()), r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
       rc.set(new THREE.Vector3(c.x, b.min.y - 0.002, c.z), new THREE.Vector3(0, -1, 0)); rc.far = 1.2;
@@ -1490,8 +1579,13 @@ export class Chantier {
       tube.position.set(c.x, b.min.y - L / 2 + 0.005, c.z);
       const ecrou = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.022, 6), acier); ecrou.position.set(c.x, h.point.y + 0.011, c.z);
       const bague = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r * 0.7, 0.018, 6), acier); bague.position.set(c.x, b.min.y - 0.009, c.z);
-      for (const o of [tube, ecrou, bague]) { o.castShadow = true; o.receiveShadow = true; o.userData.anime = true; o.name = 'Tube_Embout_Tete'; this.scene.add(o); haut.attach(o); }
+      for (const o of [tube, ecrou, bague]) { o.updateMatrix(); morceaux.push(o.geometry.applyMatrix4(o.matrix)); }
     }
+    // (v67) tubes, raccords et bagues des neuf embouts réunis en un seul maillage (27 appels de dessin auparavant) :
+    // même acier, et ils suivent la tête d'un bloc
+    if (!morceaux.length) return;
+    const o = new THREE.Mesh(mergeGeometries(morceaux), acier);
+    o.castShadow = true; o.receiveShadow = true; o.userData.anime = true; o.name = 'Tube_Embout_Tete'; this.scene.add(o); haut.attach(o);
   }
 
   // Bas2 (fait dans Unreal) : on retire les 9 tronçons remplacés par les boyaux simulés (haut entre 1,55 et 1,75 m)
@@ -1542,22 +1636,209 @@ export class Chantier {
   // ---------- distance de rendu (téléphone) : petites pièces lointaines non dessinées ----------
   // Passage sur la couche 1 (la caméra ne voit que la couche 0) : la visibilité du jeu (.visible) n'est pas touchée.
   // Seuils : rayon < 0,3 m → 14 m (= portée du clic), rayon < 0,8 m → 20 m. Le brouillard noircit déjà au-delà de 26 m.
+  // (v67) Un maillage instancié compte pour l'étendue de toutes ses copies, pas pour une seule : les 295 plaques et écrous
+  // des boulons de paroi passaient pour une pièce de 10 cm posée à l'origine et disparaissaient toutes ensemble à plus de
+  // 14 m du fond de la galerie ; les chenilles de la Cubex, à plus de 14 m d'elle. Les tranches fixes (decoupeFixes,
+  // figeSemis) ont leur propre distance, mesurée au bord de la tranche, avec 1 m d'écart entre cacher et montrer.
   prepareDistance(seuils = [[0.3, 14], [0.8, 20]]) {
     this.scene.updateMatrixWorld(true);
     this.distListe = [];
+    const fixes = new Set((this.distFixes || []).map(e => e.m));
     this.scene.traverse(m => {
-      if (!m.isMesh || m.isSkinnedMesh || m.userData.lod) return;
-      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-      const r = m.geometry.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis();
-      const s = seuils.find(([rmax]) => r < rmax); if (s) this.distListe.push({ m, d2: s[1] * s[1] });
+      if (!m.isMesh || m.isSkinnedMesh || m.userData.lod || fixes.has(m)) return;
+      let sph;
+      if (m.isInstancedMesh) { if (!m.boundingSphere) m.computeBoundingSphere(); sph = m.boundingSphere; }
+      else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); sph = m.geometry.boundingSphere; }
+      const r = sph.radius * m.matrixWorld.getMaxScaleOnAxis();
+      const s = seuils.find(([rmax]) => r < rmax); if (s) this.distListe.push({ m, sph, d2: s[1] * s[1] });
     });
     const c = new THREE.Vector3(); let t = 0;
     this.anim.push(dt => {
-      if ((t += dt) < 0.2 || !this.camera) return; t = 0;
+      // après un calcul des ombres (tout a été remis à l'écran par reveleTout), le tri est refait dès l'image suivante :
+      // pendant une manœuvre les ombres sont recalculées 4 fois par seconde, et les pièces lointaines restaient
+      // dessinées presque tout le temps
+      if (((t += dt) < 0.2 && !this.distRevele) || !this.camera) return; t = 0; this.distRevele = false;
       const cam = this.camera.position;
-      for (const e of this.distListe) { c.copy(e.m.geometry.boundingSphere.center).applyMatrix4(e.m.matrixWorld); e.m.layers.set(c.distanceToSquared(cam) > e.d2 ? 1 : 0); }
+      for (const e of this.distListe) { c.copy(e.sph.center).applyMatrix4(e.m.matrixWorld); e.m.layers.set(c.distanceToSquared(cam) > e.d2 ? 1 : 0); }
+      // e.loin : version allégée d'un maillage, dessinée seulement au-delà de la distance (l'autre l'est en deçà)
+      for (const e of this.distFixes || []) {
+        const dessine = e.m.layers.mask === 1, etaitLoin = e.loin ? dessine : !dessine;
+        const loin = e.boite.distanceToPoint(cam) > e.d + (etaitLoin ? -0.5 : 0.5);
+        e.m.layers.set(loin === !!e.loin ? 0 : 1);
+      }
+    });
+    // Travailleurs hors du champ : non dessinés. Leurs maillages à squelette (110 000 triangles chacun) ne sont jamais
+    // écartés par three, qui ne connaît pas leur posture ; une sphère large autour du corps suffit à le savoir.
+    const gens = this.distGens = [this.foreur, this.aide].filter(Boolean).map(o => { const l = []; o.traverse(m => { if (m.isSkinnedMesh) l.push(m); }); return { o, l, hors: false }; });
+    const F = new THREE.Frustum(), PV = new THREE.Matrix4(), S = new THREE.Sphere();
+    this.anim.push(() => {
+      const cam = this.camera; if (!cam) return;
+      cam.updateMatrixWorld();
+      F.setFromProjectionMatrix(PV.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix));
+      for (const g of gens) {
+        g.o.getWorldPosition(S.center); S.center.y += 0.9; S.radius = 2.2;
+        const hors = !F.intersectsSphere(S);
+        if (hors !== g.hors) { g.hors = hors; for (const m of g.l) m.layers.set(hors ? 1 : 0); }
+      }
     });
   }
   // avant le calcul des cartes d'ombre : tout sur la couche 0 (les ombres des pièces lointaines restent)
-  reveleTout() { for (const e of this.distListe || []) e.m.layers.set(0); }
+  reveleTout() {
+    this.distRevele = true;
+    for (const e of this.distListe || []) e.m.layers.set(0);
+    for (const e of this.distFixes || []) if (e.m.castShadow) e.m.layers.set(0);
+    for (const g of this.distGens || []) if (g.hors) { g.hors = false; for (const m of g.l) m.layers.set(0); }
+  }
+
+  // ---------- (v67) tablette et téléphone : grands maillages fixes découpés en tranches le long de la galerie ----------
+  // Le sol, ses éclats, la paroi et le treillis sont chacun d'un seul tenant sur 37 m : ils étaient dessinés en entier,
+  // même quand on n'en voyait qu'un bout (1,3 M de triangles quel que soit le regard). Découpés en tranches de 6 m, seules
+  // les tranches devant le visiteur sont dessinées. Rien n'est retiré de la scène : mêmes sommets, mêmes triangles.
+  // Les éclats du sol (240 000, presque tous de moins de 2 cm) ne sont plus dessinés quand ils sont trop loin pour être
+  // vus (DIST) et les plus fins ne comptent plus dans les cartes d'ombre, où ils sont plus petits qu'un point de la carte.
+  decoupeFixes(pas = 6) {
+    this.scene.updateMatrixWorld(true);
+    const proteges = new Set();
+    for (const g of this.racinesMobiles || []) g.traverse(o => proteges.add(o));
+    for (const a of Object.values(this.acteurs)) { a.objet.traverse(o => proteges.add(o)); for (const p of a.pick) p.traverse(o => proteges.add(o)); }
+    const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
+    const sous = (o, nom) => { for (let v = o; v; v = v.parent) if (v.name === nom) return true; return false; };
+    const B = new THREE.Box3(), cibles = [], longs = new Set();
+    this.scene.traverse(m => {
+      if (!m.isMesh || m.isSkinnedMesh || m.userData.lod || m.userData.anime || m.userData.tranche || proteges.has(m) || Array.isArray(m.material) || !m.geometry.attributes.position || !visible(m)) return;
+      if (m.isInstancedMesh) { if (m.count < 24 || m.instanceMatrix.usage === THREE.DynamicDrawUsage) return; }
+      else if ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) < 60000) return;   // moins de 20 000 triangles
+      B.setFromObject(m); if (B.max.x - B.min.x >= 2 * pas) { cibles.push(m); if (B.max.x - B.min.x >= 30) longs.add(m); }
+    });
+    // éclat fin : triangle dont le plus long côté fait moins de 3 cm
+    const fin = (W, a, b, c) => {
+      const d2 = (p, q) => (W[p * 3] - W[q * 3]) ** 2 + (W[p * 3 + 1] - W[q * 3 + 1]) ** 2 + (W[p * 3 + 2] - W[q * 3 + 2]) ** 2;
+      return Math.max(d2(a, b), d2(b, c), d2(c, a)) < 0.0009 ? 1 : 0;
+    };
+    const stat = this.statTranches = [];
+    for (const m of cibles) {
+      const eclats = sous(m, 'Sol_Eclats');
+      const tr = m.isInstancedMesh ? this.trancheInstances(m, pas) : this.trancheMaillage(m, eclats ? pas / 2 : pas, eclats ? fin : null);
+      if (!tr) continue;
+      const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1, ...tr.map(t => t.mesh));
+      for (const t of tr) {
+        // un maillage de plus de 30 m (le sol) ne compte pas dans le dénivelé du sol (majReliefSol) : ses tranches non plus
+        if (longs.has(m)) t.mesh.userData.sansRelief = true;
+        let d = 0;
+        if (eclats) { d = t.classe ? DIST.eclatsFins : DIST.eclats; if (t.classe) t.mesh.castShadow = false; }
+        else if (m.name === 'Galerie_Ecrous') d = DIST.ecrous;
+        if (d) (this.distFixes ||= []).push({ m: t.mesh, boite: t.boite, d });
+      }
+      stat.push({ nom: m.name || m.parent?.name || '', tranches: tr.length });
+    }
+  }
+
+  // positions des sommets d'un maillage dans le repère monde (lecture directe des tableaux, quantifiés ou non) : mêmes
+  // valeurs que Vector3.fromBufferAttribute puis applyMatrix4, sans leurs appels (arrosage.js s'en sert aussi)
+  positionsMonde(m) {
+    const P = m.geometry.attributes.position, n = P.count, W = new Float32Array(n * 3), e = m.matrixWorld.elements;
+    const entrelace = P.isInterleavedBufferAttribute, A = entrelace ? P.data.array : P.array, saut = entrelace ? P.data.stride : P.itemSize;
+    const div = !P.normalized ? 1 : A instanceof Int16Array ? 32767 : A instanceof Uint16Array ? 65535 : A instanceof Int8Array ? 127 : A instanceof Uint8Array ? 255 : 1;
+    const borne = P.normalized && (A instanceof Int16Array || A instanceof Int8Array), w = 1 / e[15];
+    for (let i = 0, j = entrelace ? P.offset : 0; i < n; i++, j += saut) {
+      let x = A[j], y = A[j + 1], z = A[j + 2];
+      if (div !== 1) { x /= div; y /= div; z /= div; if (borne) { if (x < -1) x = -1; if (y < -1) y = -1; if (z < -1) z = -1; } }
+      W[i * 3] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; W[i * 3 + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; W[i * 3 + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+    }
+    return W;
+  }
+
+  // Découpe un maillage en tranches de « pas » m le long de la galerie (x). Les sommets restent partagés : chaque tranche
+  // n'a que son index et ses bornes. classe(W, a, b, c) : sous-classe (0 à 3) du triangle a, b, c (positions monde W).
+  // Rend [{ mesh, boite (monde), classe }], ou null s'il n'y a qu'une tranche (le maillage reste alors tel quel).
+  trancheMaillage(m, pas, classe = null) {
+    m.updateWorldMatrix(true, false);
+    const g = m.geometry, W = this.positionsMonde(m), I = g.index ? g.index.array : null, nt = (I ? I.length : W.length / 3) / 3;
+    const cles = new Int32Array(nt), compte = new Map();
+    for (let t = 0; t < nt; t++) {
+      const a = I ? I[t * 3] : t * 3, b = I ? I[t * 3 + 1] : t * 3 + 1, c = I ? I[t * 3 + 2] : t * 3 + 2;
+      const k = Math.floor((W[a * 3] + W[b * 3] + W[c * 3]) / 3 / pas) * 4 + (classe ? classe(W, a, b, c) : 0);
+      cles[t] = k; compte.set(k, (compte.get(k) || 0) + 1);
+    }
+    if (compte.size < 2) return null;
+    const lots = new Map(), v = new THREE.Vector3();
+    for (const [k, nb] of compte) lots.set(k, { idx: new Uint32Array(nb * 3), n: 0, boite: new THREE.Box3() });
+    for (let t = 0; t < nt; t++) {
+      const L = lots.get(cles[t]);
+      for (let q = 0; q < 3; q++) { const s = I ? I[t * 3 + q] : t * 3 + q; L.idx[L.n++] = s; L.boite.expandByPoint(v.set(W[s * 3], W[s * 3 + 1], W[s * 3 + 2])); }
+    }
+    const inv = m.matrixWorld.clone().invert(), parent = m.parent, out = [];
+    for (const [k, L] of lots) {
+      const geo = new THREE.BufferGeometry(); for (const [nom, a] of Object.entries(g.attributes)) geo.setAttribute(nom, a);   // sommets partagés
+      geo.setIndex(new THREE.BufferAttribute(L.idx, 1));
+      geo.boundingBox = L.boite.clone().applyMatrix4(inv); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const kx = Math.floor(k / 4), cl = k - kx * 4, s = new THREE.Mesh(geo, m.material);
+      s.name = `${m.name}_t${kx}${cl ? '_c' + cl : ''}`; s.userData = { ...m.userData, tranche: true };
+      s.castShadow = m.castShadow; s.receiveShadow = m.receiveShadow; s.renderOrder = m.renderOrder; s.visible = m.visible;
+      s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale);
+      s.matrixAutoUpdate = m.matrixAutoUpdate; s.matrix.copy(m.matrix); s.matrixWorld.copy(m.matrixWorld);
+      parent.add(s); out.push({ mesh: s, boite: L.boite, classe: cl });
+    }
+    m.removeFromParent();
+    return out;
+  }
+
+  // La même découpe pour un maillage instancié : ses copies sont réparties en un maillage instancié par tranche.
+  trancheInstances(im, pas) {
+    im.updateWorldMatrix(true, false);
+    const m4 = new THREE.Matrix4(), w = new THREE.Matrix4(), c = new THREE.Color(), par = new Map();
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m4); w.multiplyMatrices(im.matrixWorld, m4);
+      const k = Math.floor(w.elements[12] / pas); if (!par.has(k)) par.set(k, []); par.get(k).push(i);
+    }
+    if (par.size < 2) return null;
+    const parent = im.parent, out = [];
+    for (const [k, ids] of par) {
+      const t = new THREE.InstancedMesh(im.geometry, im.material, ids.length);
+      ids.forEach((i, j) => { im.getMatrixAt(i, m4); t.setMatrixAt(j, m4); if (im.instanceColor) { im.getColorAt(i, c); t.setColorAt(j, c); } });
+      t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true;
+      t.name = `${im.name}_t${k}`; t.userData = { ...im.userData, tranche: true };
+      t.castShadow = im.castShadow; t.receiveShadow = im.receiveShadow; t.renderOrder = im.renderOrder; t.visible = im.visible;
+      t.position.copy(im.position); t.quaternion.copy(im.quaternion); t.scale.copy(im.scale);
+      parent.add(t); t.updateWorldMatrix(true, false); t.computeBoundingBox(); t.computeBoundingSphere();
+      out.push({ mesh: t, boite: t.boundingBox.clone().applyMatrix4(t.matrixWorld), classe: 0 });
+    }
+    im.removeFromParent(); im.dispose();
+    return out;
+  }
+
+  // (v67) tablette et téléphone : un semis de maillages instanciés (éclats, roches scannées) refait en maillages
+  // ordinaires, un par tranche de la galerie et par classe de taille. Il comptait 18 appels de dessin toujours tous
+  // faits, 168 000 triangles quel que soit le regard. Mêmes formes aux mêmes endroits ; la couleur de chaque copie
+  // devient celle de ses sommets (même rendu). Les petites roches et les brisures (moins de 9 cm) ne sont plus
+  // dessinées au-delà de DIST.petits. Si une forme ne se prête pas à la fusion, le semis reste comme il était.
+  figeSemis(groupe, ims, pas = 6) {
+    const m4 = new THREE.Matrix4(), c = new THREE.Color(), lots = new Map();
+    for (const im of ims) {
+      const g0 = im.geometry; if (!g0.boundingSphere) g0.computeBoundingSphere();
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m4);
+        const petit = g0.boundingSphere.radius * m4.getMaxScaleOnAxis() < 0.045;
+        const g = this.geoDans(im, m4), n = g.attributes.position.count, coul = new Float32Array(n * 3);
+        if (im.instanceColor) im.getColorAt(i, c); else c.setRGB(1, 1, 1);
+        for (let k = 0; k < n; k++) { coul[k * 3] = c.r; coul[k * 3 + 1] = c.g; coul[k * 3 + 2] = c.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(coul, 3));
+        const cle = [im.material.uuid, Math.floor(m4.elements[12] / pas), petit, im.castShadow, im.receiveShadow].join('|');
+        if (!lots.has(cle)) lots.set(cle, { mat: im.material, petit, porte: im.castShadow, recoit: im.receiveShadow, geos: [] });
+        lots.get(cle).geos.push(g);
+      }
+    }
+    const faits = [];
+    for (const L of lots.values()) { const geo = mergeGeometries(L.geos); if (!geo) return false; faits.push([L, geo]); }
+    for (const [L, geo] of faits) {
+      if (!L.mat.vertexColors) { L.mat.vertexColors = true; L.mat.needsUpdate = true; }
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, L.mat); m.name = L.petit ? 'Semis_petits' : 'Semis_roches'; m.userData.tranche = true;
+      m.castShadow = L.porte; m.receiveShadow = L.recoit; m.matrixAutoUpdate = false;
+      groupe.add(m); m.updateWorldMatrix(true, false);
+      if (L.petit) (this.distFixes ||= []).push({ m, boite: geo.boundingBox.clone().applyMatrix4(m.matrixWorld), d: DIST.petits });
+    }
+    for (const im of ims) { im.removeFromParent(); im.dispose(); }
+    return true;
+  }
 }

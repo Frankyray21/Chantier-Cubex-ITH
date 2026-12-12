@@ -3,6 +3,49 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Plus fluide sur tablette et téléphone (v67)
+
+Suite du plan « expérience, réalisme, appareils ». Rien n'est retiré de la scène. Les 15 points de vue de contrôle sont
+comparés pixel par pixel avec la v66, sur tablette et sur ordinateur. Écarts sur tablette : les plaques de boulons et
+les chenilles revenues à distance. Écarts sur les deux : les boyaux simulés, qui ne se posent pas au même instant d'une
+passe à l'autre, et quelques dizaines de pixels (bord des tubes d'embouts réunis, une surface qui scintillait déjà).
+
+- **Défaut corrigé (tablette et téléphone, depuis la v59)** : la distance de rendu prenait un maillage instancié pour une
+  seule petite pièce posée à l'origine. Les 295 plaques et écrous des boulons de paroi disparaissaient tous ensemble à
+  plus de 14 m du fond de la galerie (donc presque partout), et les chenilles de la Cubex à plus de 14 m d'elle.
+- **Moins d'appels de dessin** (`js/scene.js`) : les primitives d'un même maillage glTF qui partagent un matériau sont
+  réunies au chargement (`fusionnePrimitives` : les raccords des lignes d'air et d'eau comptaient jusqu'à 13 morceaux du
+  même acier chacun) ; les tubes des neuf embouts de la tête ne font plus qu'un maillage.
+- **Tablette et téléphone, on ne dessine que ce qui est devant soi** : le sol, ses éclats, la paroi, le treillis et les
+  boulons sont découpés en tranches le long de la galerie (`decoupeFixes`, mêmes sommets et mêmes triangles) ; le semis
+  d'éclats et de roches devient un maillage par tranche (`figeSemis`) ; les travailleurs et la couche de lavage ne sont
+  plus dessinés hors du champ ; à plus de 9 m, la couche de lavage est dessinée avec un sommet sur deux. Les éclats de
+  moins de 3 cm ne sont plus dessinés au-delà de 9 m, les autres au-delà de 22 m, les petites roches et les écrous au-delà
+  de 16 m : distances réglées sur des captures à 1280 × 800, où les cacher change moins de 0,1 % des pixels.
+- **Pendant une manœuvre** (les ombres sont recalculées 4 fois par seconde) :
+  les petites pièces lointaines, remises à l'écran pour le calcul des ombres, y restaient presque tout le temps ; elles
+  sont retriées dès l'image suivante. Le dénivelé du sol et les obstacles de l'eau étaient refaits à chaque fois, avec
+  une clé en texte par maillage : la pose est comparée nombre à nombre, les sommets des pièces qui bougent sont lus
+  directement, et rien n'est refait si l'empreinte au sol n'a pas changé (`majReliefSol`, `js/arrosage.js`). Résultat
+  identique à la v66 : dénivelé, obstacles et sol dur comparés à 8 étapes (dévissage, équipement déplacé, tourné, retiré).
+- **Boyaux du mât** (`js/boyaux.js`) : raccords placés une fois par pas au lieu de neuf, distances écrites sur place,
+  anneaux des tubes sans vecteur intermédiaire. Positions identiques au bit près (600 pas comparés hors du navigateur) ;
+  le pas de calcul passe de 1,19 à 1,00 ms et la mise à jour des tubes de 1,07 à 0,63 ms sur l'ordinateur d'essai.
+  Essais : `node --test essais/boyaux.test.mjs` (5 essais : raccords, longueur, sol, répétabilité, anneaux).
+
+Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, 15 points de vue) :
+
+| | v66 | v67 |
+|---|---|---|
+| Tablette : appels de dessin par image, en moyenne | 548 | 443 |
+| Tablette : triangles par image, en moyenne | 2,46 M | 1,86 M |
+| Ordinateur : appels de dessin par image | 690 | 547 |
+| Ordinateur : triangles par image | 3,41 M | 3,09 M |
+
+Tous les modes passent sans erreur sur les trois profils (visite, dévissage, arrosage, les 20 erreurs à repérer,
+ordonner, aménager, équipements, pilotage, transport). Pas encore essayé sur les Samsung de François : ces chiffres
+viennent d'une émulation, la fluidité réelle reste à constater sur l'appareil.
+
 ## Cubex plus réaliste d'après les photos de terrain (v66)
 
 Demande de François (2026-12-12) : la Cubex la plus réaliste possible. Comparée aux photos de la Cubex sous terre
