@@ -3,8 +3,12 @@
 // clavier 8 boutons dessous, arrêt d'urgence et sélecteur TRAM / SET-UP / Drilling à droite, joysticks gauche et droit en
 // bas de part et d'autre du clavier 12 boutons. Les décalques du clavier 12 ont deux bandes : rouge = mise en place (SET-UP),
 // noire = forage (Drilling). La console se replie pour dégager la vue.
+// (v71) Téléphone à l'horizontale : la console prend toute la hauteur sous une bande d'une ligne (consigne « Que faire ? »,
+// signe à l'aide-foreur, repli) ; les décalques font partie de leur touche (cible plus haute pour le doigt) ; les messages
+// brefs se posent au-dessus de la console au lieu de passer derrière elle.
 import { FONCTIONS } from './pilotage.js';
 import { TOURS } from './cycle.js';
+import { LARGE, hautConsole, echelleConsole } from './console-echelle.js';
 
 const CSS = `
 #console-ip67 { position: fixed; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 14; width: 820px; transform-origin: 50% 100%;
@@ -12,8 +16,12 @@ const CSS = `
 #console-ip67 .boite { background: linear-gradient(#d9dadb, #c3c5c7); border: 3px solid #8b8e92; border-radius: 14px; padding: 10px 12px; box-shadow: 0 8px 30px #000b, inset 0 1px 0 #fff8;
   display: grid; grid-template-columns: 140px 1fr 140px; gap: 10px; color: #111; }
 #console-ip67.replie .boite { display: none; }
-#console-ip67 .languette { display: flex; justify-content: center; gap: 6px; margin-bottom: 4px; }
+/* (v71) la languette garde sa taille à l'écran quelle que soit l'échelle de la console (elle rapetissait avec elle :
+   49 × 15 points sur un téléphone) */
+#console-ip67 .languette { display: flex; justify-content: center; gap: 6px; margin-bottom: 4px; transform: scale(calc(1 / var(--k, 1))); transform-origin: 50% 100%; }
+#console-ip67.compacte:not(.replie) .languette { display: none; }
 #console-ip67 .languette button { padding: 5px 14px; font-size: 13px; background: #1c1f22e6; color: #f2f2f0; border: 1px solid #3a3f45; }
+@media (pointer: coarse) { #console-ip67 .languette button { min-height: 40px; } }
 .ip-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .ip-pot { width: 132px; background: #2a2b2d; border-radius: 10px; padding: 4px 6px 6px; color: #fff; text-align: center; cursor: ns-resize; touch-action: none; }
 .ip-pot b { display: block; font-size: 12px; letter-spacing: .02em; }
@@ -24,7 +32,7 @@ const CSS = `
 .lcd .t { display: flex; justify-content: space-between; color: #7fd1ff; border-bottom: 1px solid #23435a; margin-bottom: 3px; font-weight: 700; }
 .lcd .l { display: flex; justify-content: space-between; gap: 6px; } .lcd .ok { color: #8ff0a4; } .lcd .no { color: #8796a3; } .lcd .al { color: #ffb347; } .lcd .rg { color: #ff7a6b; }
 .lcd .barre { display: inline-block; width: 64px; height: 7px; background: #23435a; vertical-align: middle; } .lcd .barre i { display: block; height: 100%; background: #7fd1ff; }
-.ip-ecran .touches { display: flex; gap: 5px; margin-top: 4px; } .ip-ecran .touches button { flex: 1; padding: 4px 0; font-size: 10.5px; background: #2a2b2d; color: #ddd; border-radius: 4px; border: 1px solid #000; }
+.ip-ecran .touches { display: flex; gap: 5px; margin-top: 4px; } .ip-ecran .touches button { flex: 1; padding: 7px 0; font-size: 10.5px; background: #2a2b2d; color: #ddd; border-radius: 4px; border: 1px solid #000; }
 .ip-ecran .touches button.on { color: #7fd1ff; border-color: #7fd1ff; }
 .ip-clavier { background: #111; border-radius: 9px; padding: 5px; display: grid; gap: 3px; }
 .ip-clavier .bt { width: 100%; height: 30px; border-radius: 15px / 12px; background: radial-gradient(#e9eaeb, #b9bcbf); border: 2px solid #000; padding: 0; position: relative; }
@@ -33,6 +41,7 @@ const CSS = `
 .ip-clavier .bt.led::after { content: ""; position: absolute; right: 5px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: #3a3; box-shadow: 0 0 5px #6f6; }
 .ip-leg { display: grid; font-size: 9px; font-weight: 700; text-align: center; line-height: 1.05; gap: 1px; }
 .ip-leg span { padding: 2px 1px; border-radius: 2px; min-height: 20px; display: grid; place-items: center; }
+.ip-leg .decalque, .ip-leg span[data-touche] { cursor: pointer; }
 .ip-leg .r { background: #b8261b; color: #fff; } .ip-leg .n { background: #232323; color: #fff; } .ip-leg .g { background: #6b6e72; color: #ddd; } .ip-leg .v { background: #2f8f3a; color: #fff; } .ip-leg .rr { background: #c0231a; color: #fff; }
 .ip-leg span.eteint { opacity: .35; }
 .ip-12 { display: grid; grid-template-columns: 22px 1fr 22px; gap: 4px; align-items: stretch; }
@@ -43,7 +52,7 @@ const CSS = `
 .ip-urg .feu { width: 34px; height: 54px; border-radius: 6px; padding: 0; background: #444; color: #fff; font-size: 9px; border: 1px solid #000; }
 .ip-urg small { color: #fff; font-weight: 800; font-size: 10px; display: block; text-align: center; }
 .ip-mode { display: grid; grid-template-columns: 1fr 34px; gap: 6px; align-items: center; }
-.ip-mode .noms { display: grid; gap: 3px; } .ip-mode .noms button { padding: 3px 6px; font-size: 11px; font-weight: 800; background: #fff; color: #111; border: 1px solid #333; border-radius: 3px; text-align: left; }
+.ip-mode .noms { display: grid; gap: 3px; } .ip-mode .noms button { padding: 8px 6px; font-size: 11px; font-weight: 800; background: #fff; color: #111; border: 1px solid #333; border-radius: 3px; text-align: left; }
 .ip-mode .noms button[data-m="miseEnPlace"] { background: #b8261b; color: #fff; } .ip-mode .noms button[data-m="forage"] { background: #232323; color: #fff; }
 .ip-mode .noms button.actif { outline: 3px solid #f2c230; outline-offset: 1px; }
 .ip-mode .cle { width: 34px; height: 60px; background: #1b1b1b; border-radius: 6px; position: relative; }
@@ -65,7 +74,34 @@ const CSS = `
 #pilote-conseil button:disabled { opacity: .4; cursor: default; }
 #pilote-conseil button { margin-top: 8px; padding: 7px 10px; font-size: 13px; width: 100%; }
 #pilote-conseil .etat { margin-top: 6px; color: var(--doux); font-size: 12px; }
+@media (pointer: coarse) { #pilote-conseil button { min-height: 40px; } }
+#pilote-conseil .repli2, #pilote-conseil .tourne { display: none; }
+#pilote-conseil .tourne.vu { display: block; margin-top: 6px; color: var(--jaune); font-size: 12px; }
 @media (max-width: 700px) { #pilote-conseil { font-size: 12px; top: calc(52px + env(safe-area-inset-top)); } #pilote-hud .titre { display: none; } }
+/* (v71) téléphone à l'horizontale, console ouverte : la consigne tient dans une bande d'une ligne au-dessus de la console
+   (elle recouvrait la console) ; un toucher la déplie en entier */
+#pilote-conseil.bande { left: max(4px, env(safe-area-inset-left)); right: calc(80px + env(safe-area-inset-right)); top: max(4px, env(safe-area-inset-top)); width: auto;
+  min-height: 40px; max-height: calc(100dvh - 12px); overflow: auto; padding: 2px 6px 2px 4px; border-left-width: 4px; z-index: 15;
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 6px; font-size: 12px; line-height: 1.25; }
+#pilote-conseil.bande b { display: none; }
+#pilote-conseil.bande .repli2 { display: block; width: 40px; min-height: 36px; margin: 0; padding: 0; font-size: 15px; }
+#pilote-conseil.bande .txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+#pilote-conseil.bande .signe { width: auto; min-height: 36px; margin: 0; padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
+/* dans la bande, les deux boutons gardent 36 points à l'œil (la console n'y perd rien) mais se touchent sur 40 */
+#pilote-conseil.bande .repli2, #pilote-conseil.bande .signe { position: relative; }
+#pilote-conseil.bande .repli2::after, #pilote-conseil.bande .signe::after { content: ""; position: absolute; inset: -3px 0; }
+#pilote-conseil.bande .etat { display: none; grid-column: 2 / -1; margin: 2px 0 4px; }
+#pilote-conseil.bande.ouverte .txt { display: block; -webkit-line-clamp: unset; padding: 4px 0; }
+#pilote-conseil.bande.ouverte .etat { display: block; }
+#pilote-hud.bande { left: auto; right: max(4px, env(safe-area-inset-right)); top: max(4px, env(safe-area-inset-top)); flex-wrap: nowrap; }
+#pilote-hud.bande .vues, #pilote-hud.bande .titre, #pilote-hud.bande .espace { display: none; }
+/* (v71) pilotage : le message bref passait derrière la console (même plan, console plus tard dans la page). Il se pose
+   maintenant au-dessus d'elle, ou sur la bande de la consigne sur téléphone à l'horizontale (il la couvre deux ou trois
+   secondes, pas l'écran de la console), sans prendre le toucher des touches */
+body.pilote #toast { z-index: 16; pointer-events: none; bottom: calc(var(--console-h, 0px) + 14px + env(safe-area-inset-bottom)); }
+body.pilote.pilote-bande #toast { top: max(4px, env(safe-area-inset-top)); bottom: auto; padding: 6px 12px; font-size: 13px; }
+/* le numéro de version ne se pose pas sur les décalques de la console quand elle arrive jusqu'à lui */
+body.pilote.console-large #version { display: none; }
 `;
 
 const el = (tag, attrs = {}, ...enfants) => {
@@ -74,6 +110,9 @@ const el = (tag, attrs = {}, ...enfants) => {
   for (const c of enfants) if (c) e.append(c);
   return e;
 };
+// capture du pointeur : la commande reste tenue si le doigt glisse hors d'elle. Un pointeur que le navigateur a déjà
+// relâché fait échouer la capture : l'appui doit compter quand même.
+const capte = (cible, e) => { try { cible.setPointerCapture(e.pointerId); } catch (_) { } };
 
 // clavier 12 : libellés courts des décalques (bande rouge = SET-UP, bande noire = Drilling)
 const COURTS = {
@@ -88,6 +127,19 @@ const HUIT = [
   { haut: '⏻ START', bas: '⭘ STOP', c: 'groupe', titre: 'Groupe hydraulique (moteur 115 HP) : marche / arrêt' },
 ];
 const MODES = [['chenilles', 'TRAM'], ['miseEnPlace', 'SET-UP'], ['forage', 'Drilling']];
+
+// marges de l'écran (encoche, barre de gestes) : env() ne se lit pas depuis le script, on le fait porter par une sonde
+let sonde = null;
+function margesEcran() {
+  if (typeof document === 'undefined') return {};
+  if (!sonde) {
+    sonde = document.createElement('div');
+    sonde.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.append(sonde);
+  }
+  const c = getComputedStyle(sonde), n = v => parseFloat(v) || 0;
+  return { haut: n(c.paddingTop), droite: n(c.paddingRight), bas: n(c.paddingBottom), gauche: n(c.paddingLeft) };
+}
 
 export class ConsoleIP67 {
   constructor(pilote, { toast, onVue, onAide, onMenu }) {
@@ -106,7 +158,7 @@ export class ConsoleIP67 {
     const racine = el('div', { id: 'console-ip67' });
     const lang = el('div', { class: 'languette' });
     this.btnReplie = el('button', { class: 'sec', text: '▾ Console' });
-    this.btnReplie.onclick = () => { racine.classList.toggle('replie'); this.btnReplie.textContent = racine.classList.contains('replie') ? '▴ Console' : '▾ Console'; };
+    this.btnReplie.onclick = () => this.replie(!racine.classList.contains('replie'));
     lang.append(this.btnReplie);
     const boite = el('div', { class: 'boite' });
     // colonne gauche : potentiomètres, joystick gauche
@@ -119,6 +171,8 @@ export class ConsoleIP67 {
     this.touches = [['princ', 'Princ.'], ['train', 'Train'], ['alarmes', 'Alarmes'], ['aide', 'Touches']].map(([id, n]) => {
       const b = el('button', { text: n }); b.onclick = () => { this.page = id; this.majTouches(); this.ecran(true); }; touches.append(b); return [id, b];
     });
+    // (v71) l'onglet « Touches » liste les raccourcis du clavier : sans objet sur un écran tactile (trois onglets plus larges)
+    if (matchMedia('(pointer: coarse)').matches) this.touches.find(([id]) => id === 'aide')[1].hidden = true;
     ecran.append(this.lcd, touches);
     const centre = el('div'); centre.style.cssText = 'display:grid;grid-template-columns:1fr 196px;gap:8px;align-items:start';
     centre.append(ecran, this.huit());
@@ -165,7 +219,7 @@ export class ConsoleIP67 {
       pc.textContent = Math.round(v * 100) + ' %';
     };
     let y0 = null, v0 = 0;
-    boite.addEventListener('pointerdown', e => { y0 = e.clientY; v0 = this.p.cmd[cle]; boite.setPointerCapture(e.pointerId); });
+    boite.addEventListener('pointerdown', e => { y0 = e.clientY; v0 = this.p.cmd[cle]; capte(boite, e); });
     boite.addEventListener('pointermove', e => { if (y0 === null) return; this.p.cmd[cle] = Math.min(1, Math.max(0, v0 + (y0 - e.clientY) / 120 / (this.k || 1))); maj(); });
     boite.addEventListener('pointerup', () => { y0 = null; }); boite.addEventListener('pointercancel', () => { y0 = null; });
     boite.addEventListener('wheel', e => { e.preventDefault(); this.p.cmd[cle] = Math.min(1, Math.max(0, this.p.cmd[cle] - Math.sign(e.deltaY) * 0.05)); maj(); }, { passive: false });
@@ -188,7 +242,7 @@ export class ConsoleIP67 {
     let id = null;
     const pose = (y) => { this.p.cmd[cle] = y; this.souris[cle] = y; knob.style.transform = `translateY(${(-y * 34).toFixed(1)}px)`; };
     const lit = e => { const b = socle.getBoundingClientRect(); const y = -(e.clientY - (b.top + b.height / 2)) / (34 * (this.k || 1)); pose(Math.max(-1, Math.min(1, y))); };
-    socle.addEventListener('pointerdown', e => { id = e.pointerId; socle.setPointerCapture(id); lit(e); });
+    socle.addEventListener('pointerdown', e => { id = e.pointerId; capte(socle, e); lit(e); });
     socle.addEventListener('pointermove', e => { if (e.pointerId === id) lit(e); });
     const lache = e => { if (e.pointerId !== id) return; id = null; pose(0); };
     socle.addEventListener('pointerup', lache); socle.addEventListener('pointercancel', lache);
@@ -203,9 +257,12 @@ export class ConsoleIP67 {
     const legH = el('div', { class: 'ip-leg' }), legB = el('div', { class: 'ip-leg' }), cl = el('div', { class: 'ip-clavier' });
     for (const x of [legH, legB, cl]) x.style.gridTemplateColumns = 'repeat(4, 1fr)';
     const rangees = [[], []];
+    // (v71) le décalque fait partie de sa touche : le toucher appuie sur la touche d'à côté (cible plus haute)
     HUIT.forEach((f, i) => {
-      legH.append(el('span', { class: f.c === 'groupe' ? 'v' : 'g', text: f.haut, title: f.titre }));
-      legB.append(el('span', { class: f.c === 'groupe' ? 'rr' : 'g', text: f.bas, title: f.titre }));
+      const h = el('span', { class: f.c === 'groupe' ? 'v' : 'g', text: f.haut, title: f.titre, 'data-touche': `8:${i}:0` });
+      const b = el('span', { class: f.c === 'groupe' ? 'rr' : 'g', text: f.bas, title: f.titre, 'data-touche': `8:${i}:1` });
+      h.onclick = () => this.huitAppuie(i, 0); b.onclick = () => this.huitAppuie(i, 1);
+      legH.append(h); legB.append(b);
     });
     for (const r of [0, 1]) HUIT.forEach((f, i) => {
       const b = el('button', { class: 'bt', title: `${f.titre} (touche ${r ? 'Maj+' : ''}${[7, 8, 9, 0][i]})` });
@@ -231,7 +288,10 @@ export class ConsoleIP67 {
       const spans = [];
       for (let i = 0; i < 6; i++) {
         const fr = FONCTIONS.miseEnPlace[i], ff = FONCTIONS.forage[i];
-        const cel = el('div'); cel.style.cssText = 'display:grid;gap:1px';
+        // (v71) le décalque fait partie de sa touche : le tenir tient la touche (cible deux fois plus haute pour le doigt)
+        const cel = el('div', { class: 'decalque', 'data-touche': `12:${i}:${r}` }); cel.style.cssText = 'display:grid;gap:1px';
+        cel.addEventListener('pointerdown', e => { capte(cel, e); this.presse12[r][i](true, 'decalque'); });
+        for (const t of ['pointerup', 'pointercancel']) cel.addEventListener(t, () => this.presse12[r][i](false, 'decalque'));
         const sr = el('span', { class: 'r', text: COURTS.miseEnPlace[i][r], title: 'SET-UP : ' + (r ? fr.bas : fr.haut) });
         const sn = el('span', { class: 'n', text: COURTS.forage[i][r], title: 'Drilling : ' + (r ? ff.bas : ff.haut) });
         if (r === 0) cel.append(sr, sn); else cel.append(sn, sr);
@@ -241,13 +301,14 @@ export class ConsoleIP67 {
     };
     const h = leg(0), b = leg(1);
     const cl = el('div', { class: 'ip-clavier' }); cl.style.gridTemplateColumns = 'repeat(6, 1fr)';
-    this.bt12 = [[], []];
+    this.bt12 = [[], []]; this.presse12 = [[], []];
     for (const r of [0, 1]) for (let i = 0; i < 6; i++) {
       const bt = el('button', { class: 'bt', title: `Touche ${r ? 'Maj+' : ''}${i + 1}` });
-      const presse = (on) => { this.appuie12(i, r, on, 'souris'); bt.classList.toggle('presse', on); };
-      bt.addEventListener('pointerdown', e => { bt.setPointerCapture(e.pointerId); presse(true); });
+      // la touche reste enfoncée tant qu'un doigt la tient, sur elle ou sur son décalque
+      const presse = (on, src = 'souris') => { this.appuie12(i, r, on, src); bt.classList.toggle('presse', !!this.sources.get(`${i}:${r}`)?.size); };
+      bt.addEventListener('pointerdown', e => { capte(bt, e); presse(true); });
       bt.addEventListener('pointerup', () => presse(false)); bt.addEventListener('pointercancel', () => presse(false));
-      cl.append(bt); this.bt12[r].push(bt);
+      cl.append(bt); this.bt12[r].push(bt); this.presse12[r].push(presse);
     }
     mid.append(h.L, cl, b.L);
     this.leg12 = [h.spans, b.spans];
@@ -287,10 +348,16 @@ export class ConsoleIP67 {
     document.body.append(h);
     this.hudEl = h;
     const cs = el('div', { id: 'pilote-conseil' });
-    this.conseilTxt = el('div'); this.conseilEtat = el('div', { class: 'etat' });
-    this.btnAide = el('button', { text: 'Faire signe à l\'aide-foreur' });
+    this.conseilTxt = el('div', { class: 'txt' }); this.conseilEtat = el('div', { class: 'etat' });
+    this.btnAide = el('button', { class: 'signe', text: 'Faire signe à l\'aide-foreur' });
     this.btnAide.onclick = onAide;
-    cs.append(el('b', { text: 'Que faire ?' }), this.conseilTxt, this.btnAide, this.conseilEtat);
+    // (v71) téléphone à l'horizontale : bouton de repli dans la bande, consigne dépliée d'un toucher ; téléphone à la
+    // verticale : rappel de le tourner (la console y est trop petite pour le doigt)
+    this.btnReplie2 = el('button', { class: 'sec repli2', text: '▾', title: 'Replier la console', 'aria-label': 'Replier la console' });
+    this.btnReplie2.onclick = () => this.replie(true);
+    this.conseilTxt.onclick = () => { if (cs.classList.contains('bande')) cs.classList.toggle('ouverte'); };
+    this.conseilTourne = el('div', { class: 'tourne', text: '⟳ Tournez le téléphone à l\'horizontale : la console sera presque deux fois plus grande.' });
+    cs.append(this.btnReplie2, el('b', { text: 'Que faire ?' }), this.conseilTxt, this.btnAide, this.conseilEtat, this.conseilTourne);
     document.body.append(cs);
     this.conseilEl = cs;
   }
@@ -323,7 +390,9 @@ export class ConsoleIP67 {
     this.majEnfoncees = new Map();
     addEventListener('keydown', e => { if (/^Digit[1-6]$/.test(e.code)) this.majEnfoncees.set(e.code, e.shiftKey); touche(e, true); });
     addEventListener('keyup', e => { touche(e, false); this.majEnfoncees.delete(e.code); });
-    addEventListener('blur', () => { T.clear(); this.clav = null; });
+    const quitte = () => { T.clear(); this.clav = null; this.majEnfoncees.clear(); this.relache(); };
+    addEventListener('blur', quitte);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) quitte(); });
   }
   majTenue(code) { return !!this.majEnfoncees.get(code); }
   ajustePot(cle, d) { this.p.cmd[cle] = Math.min(1, Math.max(0, this.p.cmd[cle] + d)); for (const f of this.majPots) f(); }
@@ -336,7 +405,13 @@ export class ConsoleIP67 {
     for (const r of this.leg12 || []) for (const { sr, sn } of r) { sr.classList.toggle('eteint', m !== 'miseEnPlace'); sn.classList.toggle('eteint', m !== 'forage'); }
     for (const l of this.legJoy || []) [...l.children].forEach((s, i) => s.classList.toggle('eteint', ['chenilles', 'miseEnPlace', 'forage'][i] !== m));
     // un bouton tenu change de fonction avec le mode : on le relâche
+    this.relache();
+  }
+  // (v71) plus rien de tenu : changement de mode, console masquée, fenêtre ou onglet quitté (un doigt ou une touche
+  // qu'on ne voit jamais se relever ne doit pas laisser une fonction en marche)
+  relache() {
     this.sources?.clear(); this.p.cmd.boutons.clear();
+    for (const r of this.bt12 || []) for (const b of r) b.classList.remove('presse');
   }
   urgence() {
     const e = !this.p.s.estop;
@@ -346,15 +421,31 @@ export class ConsoleIP67 {
   }
 
   echelle() {
-    // ordinateur : la console prend au plus 48 % de la hauteur ; écran tactile : 72 % (boutons plus gros, console repliable)
-    const tactile = matchMedia('(pointer: coarse)').matches;
-    const k = Math.max(0.42, Math.min(1, (innerWidth - 8) / 820, (innerHeight * (tactile ? 0.72 : 0.48)) / 430));
-    this.k = k; this.racine.style.setProperty('--k', k.toFixed(3));
+    this.tactile = matchMedia('(pointer: coarse)').matches;
+    const { k, compacte } = echelleConsole({ l: innerWidth, h: innerHeight, tactile: this.tactile, marges: margesEcran() });
+    this.k = k; this.compacte = compacte; this.racine.style.setProperty('--k', k.toFixed(3));
+    this.disposition();
+  }
+  replie(oui) { this.racine.classList.toggle('replie', !!oui); this.disposition(); }
+  // (v71) disposition selon l'écran et le repli. « bande » : téléphone à l'horizontale, console ouverte.
+  disposition() {
+    const plie = this.racine.classList.contains('replie'), bande = this.compacte && !plie, corps = document.body;
+    this.racine.classList.toggle('compacte', this.compacte);
+    this.conseilEl.classList.toggle('bande', bande); this.hudEl.classList.toggle('bande', bande);
+    if (!bande) this.conseilEl.classList.remove('ouverte');
+    this.btnReplie.textContent = plie ? '▴ Console' : '▾ Console';
+    this.btnAide.textContent = bande ? 'Signe à l\'aide' : 'Faire signe à l\'aide-foreur';
+    this.conseilTourne.classList.toggle('vu', !this.compacte && this.k < 0.5 && innerHeight > innerWidth);
+    // place du message bref (voir le style) : au-dessus de la console, ou sous la bande
+    corps.classList.toggle('pilote-bande', bande && !this.racine.hidden);
+    corps.classList.toggle('console-large', !plie && !this.racine.hidden && (innerWidth - LARGE * this.k) / 2 < 170);
+    corps.style.setProperty('--console-h', Math.round(plie ? hautConsole(0, this.tactile) : hautConsole(this.k, this.tactile)) + 'px');
   }
   masque(oui) {
     this.racine.hidden = oui; this.hudEl.hidden = oui; this.conseilEl.hidden = oui;
+    document.body.classList.toggle('pilote', !oui); this.disposition();
     if (!oui && matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth) this.toast('Tournez le téléphone à l\'horizontale : la console sera plus grande.', 3600);
-    if (oui) { this.p.cmd.joyG = this.p.cmd.joyD = 0; this.p.cmd.boutons.clear(); this.sources?.clear(); }
+    if (oui) { this.p.cmd.joyG = this.p.cmd.joyD = 0; this.relache(); }
   }
 
   // ---------- chaque image ----------

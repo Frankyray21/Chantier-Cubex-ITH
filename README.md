@@ -3,6 +3,113 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Téléphone et tablette : console de pilotage, panneaux, menu pendant le chargement (v71)
+
+Suite du plan « expérience, réalisme, appareils » : deuxième passe sur l'interface, écran par écran. Les 22 écrans du
+jeu ont été capturés sur un téléphone à l'horizontale (658 × 320 points), le même à la verticale et une tablette, puis
+relus un à un. Rien ne change dans la scène ni dans l'image : seulement ce qui se pose par-dessus.
+
+- **Console de pilotage sur téléphone** (`js/console.js`, `js/console-echelle.js`). À l'horizontale, la console IP67
+  était réduite à 54 % (touches de 37 × 16 points) et la consigne « Que faire ? » se posait sur elle. La consigne tient
+  maintenant dans une bande d'une ligne en haut de l'écran (un toucher la déplie en entier) et la console prend toute
+  la hauteur qui reste : 68 % sur un écran de 658 × 320, 79 % sur 800 × 360, soit des touches 28 à 30 % plus grandes.
+  Tablette et ordinateur gardent leur disposition.
+- **Le décalque fait partie de sa touche.** Toucher l'étiquette rouge ou noire au-dessus ou au-dessous d'une touche du
+  clavier 12 tient cette touche (cible de 49 × 53 points au lieu de 37 × 16) ; au clavier 8, toucher START ou STOP
+  appuie sur la touche d'à côté. Deux doigts sur la même touche, ou un doigt qui glisse hors d'elle : elle reste tenue
+  jusqu'au lever.
+- **Rien ne reste enfoncé tout seul.** Une touche tenue est relâchée si on change de mode, si la console se masque, si
+  la fenêtre perd la main ou si l'onglet passe à l'arrière-plan (appel reçu, autre appli). Avant, une touche du clavier
+  de l'ordinateur tenue au moment de quitter la fenêtre laissait sa fonction en marche.
+- **Défaut corrigé : les messages du pilotage étaient cachés par la console.** « Groupe hydraulique en marche », l'arrêt
+  d'urgence, les refus de manœuvre : sur tablette et sur téléphone à l'horizontale, ces messages brefs s'affichaient
+  derrière la console (même plan, console plus tard dans la page). Ils se posent maintenant au-dessus d'elle, ou sur la
+  bande de la consigne, sans prendre le toucher des touches.
+- **Téléphone à la verticale.** La console dépassait de 12 points de chaque côté de l'écran (échelle plancher) : elle
+  tient maintenant dans la largeur, et la consigne rappelle de tourner le téléphone (la console y est presque deux
+  fois plus grande).
+- **Consignes sans rappels de clavier sur écran tactile** (`sansClavier`, `js/console-echelle.js`). La consigne « Que
+  faire ? » disait « touche 0 », « Maj+1 » ou « Espace » même sur une tablette, qui n'a pas de clavier : sur écran
+  tactile, ces rappels sont retirés et le reste de la phrase ne change pas (43 textes de consigne relus par un essai,
+  16 récrits). Sur ordinateur, les consignes gardent leurs touches.
+- **Languette et repli.** Le bouton « Console » rapetissait avec la console (49 × 15 points sur téléphone) : il garde
+  sa taille à l'écran (92 × 40). En disposition compacte, le repli est dans la bande.
+- **Barre du haut** (`index.html`, `js/interface.js`). Sur téléphone, plan, plein écran et aide sont regroupés sous un
+  bouton « ⋯ » : la barre tient sur une rangée au lieu de deux ou trois, y compris sur un téléphone de 320 points de
+  large tenu à la verticale (boutons un peu resserrés sous 350 points). Sur tablette et ordinateur, les trois boutons
+  restent côte à côte.
+- **Panneaux sur téléphone à l'horizontale.** « Simuler » s'ouvrait en petite boîte en haut à gauche (deux règles
+  d'écran étroit se mélangeaient) et le catalogue d'« Aménager » n'avait plus de place : les deux sont maintenant des
+  panneaux à droite sur toute la hauteur, comme sur tablette. À la verticale, la rangée de l'équipement choisi ne
+  déborde plus (le bouton × était coupé).
+- **Menu sur téléphone à l'horizontale.** Quatre colonnes au lieu de trois : le menu tient sans défiler sur des écrans
+  de 280 à 412 points de haut (essais à 658 × 320, 740 × 360, 780 × 280, 780 × 300 et 915 × 412), et le lien Unreal
+  comme le numéro de version ne passent plus sous lui ou par-dessus.
+- **Menu pendant le chargement** (`js/demarrage.js`). Le menu s'affiche dès l'ouverture de la page (un peu plus d'une
+  seconde) au lieu d'attendre la fin du chargement, avec l'avancement dans le menu. On peut déjà changer la qualité
+  (la page se recharge sans avoir attendu pour rien), préparer le hors-ligne, et toucher une activité : elle est
+  retenue (contour jaune, sablier) et démarre toute seule dès que le chantier est prêt ; un second toucher l'annule.
+  Rien ne se charge plus vite : l'attente se passe après le choix au lieu d'avant. Le temps du chargement,
+  l'avancement prend la place de la phrase d'introduction : le menu garde à peu près sa hauteur et ne défile pas plus
+  qu'une fois chargé. Si le chargement échoue, le message est dans le menu et les activités sont grisées.
+- **Premiers pas.** Sur téléphone à l'horizontale, la carte couvrait le bouton d'action de la foreuse : elle se place
+  entre la manette et ce bouton. Elle se retire d'elle-même quand on quitte la visite (elle restait posée sur le menu
+  ou sur une fiche), et sa troisième étape nomme le bouton « ⋯ » quand il est là.
+- **Cibles tactiles.** Sur écran tactile, plus aucun bouton de la barre du haut, du menu, des panneaux et des fenêtres
+  sous 40 points de haut. Sur le plan du chantier, chaque pastille a une cible invisible plus large.
+- **Numéro de version.** Il ne se pose plus sur le contenu d'une fenêtre ouverte (fiche, bilan, plan, aide, hors
+  ligne) ni sur les décalques de la console.
+- **Mesure à l'écran** (`?mesure=1`) : elle passait derrière la console de pilotage sur téléphone ; elle reste devant.
+- **Menu sur tablette à la verticale et sur écran bas.** Sur une tablette tenue à la verticale (712 × 1138 points), le
+  menu dépassait de quelques points et défilait : il est resserré sous 1180 points de haut, et passe à deux colonnes
+  sans descriptions sous 960. Sur un écran d'ordinateur bas (portable de 1366 × 768 dans un navigateur, tablette à
+  l'horizontale dans Chrome), il est resserré sous 680 points de haut et perd ses descriptions sous 620 : il ne
+  défile plus et laisse en bas la place du numéro de version. Mesuré sur 30 tailles d'écran, de 320 × 658 à
+  1920 × 1080.
+- **Note du clavier.** La note du menu « Ordinateur : cliquez dans la scène… » ne s'affiche plus sur un écran tactile.
+
+Vérifié dans Chromium en émulation seulement (écrans de téléphone et de tablette, doigts simulés par les événements
+tactiles du navigateur lui-même : captures de pointeur et touchers brefs compris), pas encore sur un vrai téléphone.
+`essais/interface.test.mjs` : 17 essais (taille de la console selon l'écran, menu pendant le chargement, consignes
+sans rappels de clavier).
+
+### Image noire d'un instant : protection ajoutée (v71, ordinateur)
+
+Dans pieces-3d, un carré noir clignotait pendant une animation de la Cubex affichée avec les mêmes effets d'image
+(corrigé là-bas, version 883). La cause est dans le modèle, que le jeu construit avec le même code : sur 844 530
+triangles, 72 730 sont aplatis (deux sommets confondus, ou trois sommets alignés), et leurs 67 356 sommets ont une
+normale nulle. Un triangle sans aire ne devrait rien dessiner, mais une carte graphique en remplit parfois un point ;
+le shader normalise alors un vecteur nul et la couleur du point n'est plus un nombre. Le halo des effets d'image
+(ordinateur) étale ce point sur toute l'image, qui devient noire le temps d'une image.
+
+Dans le jeu, le défaut ne s'est pas produit de lui-même pendant les essais : 800 images sous Mesa (le moteur de rendu
+qui le montre dans pieces-3d), caméra immobile puis en mouvement autour de la tête pendant le dévissage, sans une
+seule valeur invalide. Le jeu dessine la scène sans anticrénelage matériel, donc avec quatre fois moins de points
+d'échantillonnage que pieces-3d : la rencontre est plus rare, pas impossible. Et la chaîne d'effets y est aussi
+fragile : un seul point fautif posé exprès devant la caméra noircit 97 % de l'image. Deux protections, donc.
+
+- **Normales réparées au chargement** (`js/normales.js`), sur toute la scène une fois les pièces fusionnées, puis sur
+  chaque équipement ajouté en cours de jeu. Les triangles aplatis ne sont PAS retirés (pieces-3d les retire) :
+  l'occlusion cuite, l'usure et les formes d'ombre de la v70 suivent les sommets un à un. Un sommet à normale nulle
+  prend la normale de sa face si le triangle a une aire, sinon celle du sommet valide qui le précède. Ces triangles
+  n'ont pas d'aire : l'image ne change pas. Tablette et téléphone en profitent aussi. `__cubex.ch.statNormales`
+  donne le bilan (sommets réparés, maillages, durée).
+- **Garde avant le halo** (`js/effets.js`, passe `GardeNombres`, entre l'occlusion et le halo). Un point qui n'est pas
+  une couleur (non numérique, infini, franchement négatif) prend la moyenne de ses voisins valides, et les couleurs
+  sortent entre 0 et 16 384. Ce plafond laisse passer les lampes (la plus forte valeur mesurée dans la scène est
+  1 541 : une lampe de casque vue de face à 35 cm) et garantit que l'addition du halo ne déborde pas de l'image
+  demi-flottante (scène + halo ≤ 1,66 fois la valeur d'un point). La garde couvre ce que la réparation ne voit pas :
+  normales récrites à chaque image (boyaux simulés, jet d'eau), os des travailleurs.
+
+Règle pour la suite : **tout flou ou halo sur une image demi-flottante passe après la garde**, et un nouveau maillage
+aux sommets fixes n'a pas besoin d'autre précaution (la réparation le voit au chargement ou à l'ajout).
+
+Essais : `essais/normales.test.mjs` (12 essais, dont la vraie Cubex construite sans navigateur : plus une normale
+nulle, pas un sommet ni un triangle de moins). Dans la page, sous SwiftShader et sous Mesa : garde coupée (chaîne de
+la v70) et garde active donnent la même image au point près sur cinq vues et sur les lampes à faisceau vues de face à
+35 cm ; avec un point fautif posé exprès (non numérique ou infini), la garde coupée donne une image noire, la garde
+active l'image de la scène à 6 à 8 points près ; un pavé fautif de 5 × 5 points laisse une tache de 4 points au plus.
+
 ## Recalcul des ombres allégé (v70)
 
 Suite du plan « expérience, réalisme, appareils », côté fluidité cette fois. Seuls les projecteurs portent ombre, et

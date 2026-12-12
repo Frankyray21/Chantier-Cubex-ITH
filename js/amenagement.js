@@ -16,6 +16,7 @@ import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils
 import { poseLigne } from './boyaux_sol.js';
 import { Solide } from './solides.js';
 import { accelerePointage } from './pointage.js';
+import { repareNormales } from './normales.js';
 
 // lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
 const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
@@ -288,7 +289,9 @@ export class Amenagement {
     const w = f.offsetWidth, h = f.offsetHeight, mx = this.panneau.getBoundingClientRect();
     let x = (p.x + 1) / 2 * innerWidth - w / 2, y = (1 - p.y) / 2 * innerHeight - h - 10;
     // reste à l'écran et hors du panneau
-    const xmax = (innerWidth > 700 ? mx.left : innerWidth) - w - 8, ymax = (innerWidth > 700 ? innerHeight : mx.top) - h - 8;
+    // (v71) panneau à droite ou en bas : lu sur le panneau lui-même (un téléphone à l'horizontale l'a à droite, même étroit)
+    const aDroite = mx.left > 60;
+    const xmax = (aDroite ? mx.left : innerWidth) - w - 8, ymax = (aDroite ? innerHeight : mx.top) - h - 8;
     x = Math.max(8, Math.min(xmax, x)); y = Math.max(56, Math.min(ymax, y));
     f.style.transform = `translate(${x}px, ${y}px)`;
   }
@@ -449,6 +452,7 @@ export class Amenagement {
     const g = new THREE.Group(); g.name = 'Equipement_' + type; g.userData.equipement = type; g.add(objet);
     ch.scene.add(g);
     accelerePointage([g]);   // (v68) une copie ne garde pas le pointage par blocs de son modèle : il est reposé ici
+    repareNormales(g);       // (v71) un modèle chargé en cours de jeu passe le même contrôle que la scène (normales.js)
     const n = this.liste.filter(x => x.type === type).length;
     const e = { id: `${type}#${n}`, type, racine: g, corps: g, ajoute: true, origine: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
     if (t.solide) { e.solide = new Solide().calcule(g, 0.05); ch.solides.push(e.solide); }
