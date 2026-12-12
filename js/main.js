@@ -14,6 +14,7 @@ import { installeInterface } from './interface.js';
 import { creeEffets } from './effets.js';
 import { installeSons } from './sons.js';
 import { installePlan } from './plan.js';
+import { creeCadence, profilCadence } from './cadence.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -65,9 +66,10 @@ const majOmbres = () => { renderer.shadowMap.needsUpdate = true; };
 $('#scene').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, tablette ? 44 : 60);
 let effets = null;   // (v63) effets d'image (ordinateur) : occlusion ambiante, halo, anticrénelage — voir effets.js
+let effetsActifs = true;   // (v65) coupés par le régulateur de cadence quand ils coûtent la fluidité (cadence.js)
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); effets?.majTaille(); });
 
-const ch = new Chantier(renderer, { mobile: tablette }); ch.camera = camera;
+const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats') }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => { $('#barre i').style.width = Math.round(100 * n / Math.max(t, 1)) + '%'; $('#charge-txt').textContent = `Chargement du chantier… ${n} / ${t}`; };
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
@@ -96,8 +98,18 @@ async function prepareAffichage() {
   const image = () => new Promise(r => { let fait = false; const ok = () => { if (!fait) { fait = true; r(); } }; requestAnimationFrame(ok); setTimeout(ok, 100); });
   ctl.maj(0); ch.reveleTout();
   // 1) shaders : compilés en parallèle par le pilote (KHR_parallel_shader_compile), la page reste vivante
+  // (v65) avec les effets d'image, la scène est rendue dans une image intermédiaire : ce sont d'autres variantes des
+  // shaders (sans courbe de tons ni sRGB) que celles du rendu direct. Les v63 et v64 préparaient ici les variantes du
+  // rendu direct, puis compilaient les autres au vol (à-coup en se retournant vers un objet pas encore vu). On prépare
+  // maintenant celles du chemin qui sert vraiment ; les variantes du rendu direct sont préparées en arrière-plan une
+  // fois le jeu lancé (prepareRenduDirect), pour le cas où le régulateur de cadence coupe les effets.
+  const cible = effets ? new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }) : null;
   etape('shaders', 0); await image();
-  await renderer.compileAsync(S, camera).catch(e => console.warn('compileAsync :', e));
+  {
+    if (cible) renderer.setRenderTarget(cible);
+    const p = renderer.compileAsync(S, camera); renderer.setRenderTarget(null);   // les variantes sont choisies à l'appel
+    await p.catch(e => console.warn('compileAsync :', e));
+  }
   // 2) textures envoyées à la carte graphique par petits lots
   const textures = new Set();
   S.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k in m) { const v = m[k]; if (v?.isTexture && v.image && !v.isRenderTargetTexture) textures.add(v); } });
@@ -117,8 +129,8 @@ async function prepareAffichage() {
   etape('géométries et ombres', 0.65); await image();
   const remis = [];
   S.traverse(o => { if (o === S || o.isLight || o.isCamera) return; remis.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-  try { renderer.shadowMap.needsUpdate = true; renderer.render(S, camera); }
-  finally { for (const [o, v, f] of remis) { o.visible = v; o.frustumCulled = f; } }
+  try { renderer.shadowMap.needsUpdate = true; if (cible) renderer.setRenderTarget(cible); renderer.render(S, camera); }
+  finally { renderer.setRenderTarget(null); cible?.dispose(); for (const [o, v, f] of remis) { o.visible = v; o.frustumCulled = f; } }
   // 4) images réelles au point de départ jusqu'à ce que le rendu soit régulier (au plus 8 s)
   majOmbres();
   const durees = []; let prec = performance.now(); const t4 = prec;
@@ -133,6 +145,15 @@ async function prepareAffichage() {
   majOmbres();
   barre.style.width = '100%';
   window.__cubex.preparation = { s: +((performance.now() - t0) / 1000).toFixed(1), textures: textures.size, programmes: renderer.info.programs.length };
+}
+// (v65) variantes « rendu direct » des shaders, compilées en parallèle par le pilote pendant que le jeu tourne déjà :
+// le régulateur de cadence n'a le droit de couper les effets d'image qu'une fois qu'elles sont prêtes (pas d'à-coup).
+let renduDirectPret = true;
+function prepareRenduDirect() {
+  if (!effets) return;
+  renduDirectPret = false;
+  const fini = () => { renduDirectPret = true; window.__cubex.renduDirectPret = true; };
+  try { renderer.setRenderTarget(null); renderer.compileAsync(ch.scene, camera).then(fini, fini); } catch (e) { console.warn('rendu direct non préparé :', e); fini(); }
 }
 
 (async () => {
@@ -164,6 +185,7 @@ async function prepareAffichage() {
   // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
   if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
   await prepareAffichage();
+  prepareRenduDirect();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
   $('#chargement').hidden = true; $('#accueil').hidden = false;
   // (v58) appli Android : le jeu est chargé, l'appli retient cette qualité comme celle qui marche sur l'appareil
@@ -406,7 +428,7 @@ async function prepareAffichage() {
       fondVu = f;
     }
     if (renderer.shadowMap.needsUpdate) { ch.reveleTout(); ch.majReliefSol(); arro.solChange(); }   // un objet a bougé : le sol se remet plat dessous
-    if (effets) effets.rend(); else renderer.render(ch.scene, camera);
+    if (effets && effetsActifs) effets.rend(); else renderer.render(ch.scene, camera);
     sons.maj(dt);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
@@ -417,28 +439,32 @@ async function prepareAffichage() {
     }
   };
   // (v59) définition d'écran ajustée à la vitesse de l'appareil ; les textures et la scène ne changent pas, seul le
-  // nombre de pixels calculés baisse quand l'appareil peine. (v61) partout (ordinateur compris), plancher relevé à 0,75×
-  // (les textures compressées ont libéré la carte graphique), et cadence plafonnée à 30 images/s sur téléphone.
+  // nombre de pixels calculés baisse quand l'appareil peine. (v61) cadence plafonnée à 30 images/s sur téléphone.
+  // (v65) le régulateur est dans cadence.js (essais : essais/cadence.test.mjs). L'ancienne boucle ne savait que baisser :
+  // la netteté ne revenait jamais, et pouvait baisser pour rien quand la géométrie était le frein. Maintenant chaque
+  // baisse est un essai (annulé s'il n'apporte rien), la netteté remonte dès que l'appareil a de la marge, l'ordinateur
+  // ne descend jamais sous la définition de l'écran, et les effets d'image se coupent s'ils coûtent la fluidité.
   {
-    let ratio = ratioMax, cumul = 0, n = 0, prec = performance.now(), calme = 0, derniere = 0;
-    const min = Math.min(ratioMax, tablette ? 0.75 : 0.85);
-    const vise = ipsMax === 30 ? 40 : tablette ? 34 : 22;     // ms par image au-delà desquelles on baisse la définition
+    const cad = creeCadence(profilCadence({ ratioMax, tablette, ipsMax, effets: !!effets }));
     const pasMin = 1000 / ipsMax - 4;
+    let prec = performance.now(), derniere = 0, vu = 0;
+    const applique = e => {
+      if (Math.abs(e.ratio - renderer.getPixelRatio()) > 0.001) { renderer.setPixelRatio(e.ratio); renderer.setSize(innerWidth, innerHeight); }
+      effetsActifs = e.effets || !cad.echelons[0].effets;      // sans échelon « effets » (tablette), rien à couper
+      if (effets && effetsActifs) effets.majTaille();
+    };
+    const note = () => { const s = cad.etat(); window.__cubex.ratio = s.ratio; window.__cubex.msImage = Math.round(s.ms); window.__cubex.effetsActifs = !!effets && effetsActifs; };
+    window.__cubex.cadence = cad; window.__cubex.echelon = n => { applique(cad.echelons[n]); note(); };   // essais : forcer un échelon
+    note();
     renderer.setAnimationLoop(() => {
       const t = performance.now();
       if (t - derniere < pasMin) return;        // plafond de cadence : l'image suivante attend
       derniere = t;
       boucle();
       const d = t - prec; prec = t;
-      if (d > 2000) return;                     // reprise après une pause : ne compte pas
-      cumul += d; n++;
-      if (cumul < 1500) return;
-      const moy = cumul / n; cumul = 0; n = 0;
-      let r = ratio;
-      if (moy > vise) { r = Math.max(min, ratio * (moy > vise * 1.8 ? 0.8 : 0.9)); calme = 0; }
-      else if (moy < vise * 0.7 && ++calme >= 3) { r = Math.min(ratioMax, ratio * 1.1); calme = 0; }
-      if (Math.abs(r - ratio) > 0.02) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); effets?.majTaille(); }
-      window.__cubex.ratio = +ratio.toFixed(2); window.__cubex.msImage = Math.round(moy);
+      const e = renduDirectPret ? cad.image(d) : null;
+      if (e) applique(e);
+      if (e || ++vu >= 30) { vu = 0; note(); }
     });
   }
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande

@@ -48,6 +48,9 @@ const p2 = v => 2 ** Math.round(Math.log2(Math.max(1, v)));
  * scene : la scène chargée ; mobile : tablette ou téléphone.
  * Renvoie un bilan { avantMo, apresMo, partagees, reduites }.
  */
+/** Formats compressés d'ordinateur (S3TC, RGTC, BPTC), par leur numéro WebGL. */
+const formatBC = f => (f >= 33776 && f <= 33779) || (f >= 35916 && f <= 35919) || (f >= 36283 && f <= 36286) || (f >= 36492 && f <= 36495);
+
 export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
   const t0 = performance.now();
   // sources d'images → textures qui les utilisent, rôle et taille des objets qui les portent
@@ -161,7 +164,12 @@ export function adapteTextures(scene, { mobile = false, budgetMo = 480 } = {}) {
     let mips = x.t.mipmaps;
     if (f < 1) {
       const W = Math.max(4, w * f);
-      while (mips.length > 1 && mips[0].width > W && mips[1].width >= 4) mips = mips.slice(1);
+      let j = 0; while (j < mips.length - 1 && mips[j].width > W && mips[j + 1].width >= 4) j++;
+      // (v65) formats d'ordinateur (BC1 à BC7 : écran tactile sous Windows, ou qualité « Tablette » choisie sur un
+      // ordinateur) : WebGL refuse un premier niveau dont la largeur ou la hauteur n'est pas un multiple de 4 (texture
+      // noire). On s'arrête alors au niveau valide juste au-dessus (ex. logo 554 × 218 : 277 × 109 est refusé).
+      if (formatBC(x.t.format)) while (j > 0 && (mips[j].width % 4 || mips[j].height % 4)) j--;
+      if (j > 0) mips = mips.slice(j);
       if (mips !== x.t.mipmaps) {
         for (const t of x.e.textures) { t.mipmaps = mips; t.image = { width: mips[0].width, height: mips[0].height }; t.needsUpdate = true; }
         x.src.data = x.t.image; reduites++;

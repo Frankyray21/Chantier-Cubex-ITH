@@ -532,7 +532,7 @@ KTX2Loader.BasisWorker = function () {
 
 					if ( face === 0 && mip === 0 && layer === 0 && ( levelInfo.origWidth % 4 !== 0 || levelInfo.origHeight % 4 !== 0 ) ) {
 
-						console.warn( 'THREE.KTX2Loader: ETC1S and UASTC textures should use multiple-of-four dimensions.' );
+						// (Chantier Cubex v65) cas traité dans getTranscoderFormat : pas d'avertissement à chaque texture
 
 					}
 
@@ -609,6 +609,7 @@ KTX2Loader.BasisWorker = function () {
 			priorityETC1S: 3,
 			priorityUASTC: 2,
 			needsPowerOfTwo: false,
+			needsMultipleOfFour: true,
 		},
 		{
 			if: 'dxtSupported',
@@ -618,6 +619,7 @@ KTX2Loader.BasisWorker = function () {
 			priorityETC1S: 4,
 			priorityUASTC: 5,
 			needsPowerOfTwo: false,
+			needsMultipleOfFour: true,
 		},
 		{
 			if: 'etc2Supported',
@@ -663,6 +665,7 @@ KTX2Loader.BasisWorker = function () {
 
 		let transcoderFormat;
 		let engineFormat;
+		let sansMultipleDeQuatre = false;
 
 		const options = basisFormat === BasisFormat.ETC1S ? ETC1S_OPTIONS : UASTC_OPTIONS;
 
@@ -674,6 +677,12 @@ KTX2Loader.BasisWorker = function () {
 			if ( ! opt.basisFormat.includes( basisFormat ) ) continue;
 			if ( hasAlpha && opt.transcoderFormat.length < 2 ) continue;
 			if ( opt.needsPowerOfTwo && ! ( isPowerOfTwo( width ) && isPowerOfTwo( height ) ) ) continue;
+			// (Chantier Cubex v65) BC7 / BC1 / BC3 (ordinateur) : WebGL refuse un niveau de base dont la largeur ou la
+			// hauteur n'est pas un multiple de 4 (« implied base level dimensions … are not multiples of 4 ») et la
+			// texture reste noire : étiquettes de cadenassage 256 × 490, marque de l'extincteur 128 × 150, petites
+			// cartes 1 × 2 des travailleurs. Ces rares textures passent au format suivant (ETC2 s'il existe), sinon
+			// sont décodées en RGBA, sans compression (quelques centaines de Ko en tout).
+			if ( opt.needsMultipleOfFour && ( width % 4 !== 0 || height % 4 !== 0 ) ) { sansMultipleDeQuatre = true; continue; }
 
 			transcoderFormat = opt.transcoderFormat[ hasAlpha ? 1 : 0 ];
 			engineFormat = opt.engineFormat[ hasAlpha ? 1 : 0 ];
@@ -682,7 +691,7 @@ KTX2Loader.BasisWorker = function () {
 
 		}
 
-		console.warn( 'THREE.KTX2Loader: No suitable compressed texture format found. Decoding to RGBA32.' );
+		if ( ! sansMultipleDeQuatre ) console.warn( 'THREE.KTX2Loader: No suitable compressed texture format found. Decoding to RGBA32.' );
 
 		transcoderFormat = TranscoderFormat.RGBA32;
 		engineFormat = EngineFormat.RGBAFormat;
