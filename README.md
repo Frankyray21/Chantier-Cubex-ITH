@@ -3,6 +3,83 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Parois humides, halo des lampes, gaine de ventilation (v69)
+
+Suite du plan « expérience, réalisme, appareils » : les trois points de réalisme de la galerie qui restaient. Les
+références sont les photos de terrain : derrière la Cubex, la paroi est sombre et luit d'eau ; les lampes de travail
+éblouissent, elles ne sont pas de simples taches blanches. Rien n'est retiré de la scène, rien ne bouge autrement, et
+les machines ne changent pas.
+
+- **Parois humides** (`js/galerie.js` : `humiditeParoi`, `materiauRoc`). Chaque sommet du roc porte un taux d'humidité
+  (`aHum`), calculé une fois à la génération de la galerie : le pied des parois est humide partout (l'eau d'arrosage
+  et la boue du sol), des venues d'eau descendent de la voûte par tronçons le long de la galerie, différentes sur les
+  deux parois, avec des tronçons entièrement secs, et les deux parois sont arrosées sur environ 3 m de part et d'autre
+  du trou en cours, jusqu'à 3 m de haut (les foreurs arrosent entre chaque tige). Le shader découpe ce taux au pixel
+  avec le relief du roc et des filets verticaux : le roc humide est plus sombre (× 0,55), le roc mouillé est lisse
+  (rugosité 0,36, 0,22 dans les filets) et renvoie les lampes, comme sur la photo. L'ancien assombrissement uniforme
+  du pied des parois, peint dans les couleurs des sommets, est retiré : il fait partie de la carte.
+- **Roc sans points blancs en lumière rasante.** Le grain du roc (six octaves de bruit) donnait des pixels blancs
+  isolés qui clignotaient quand on marchait, là où un grain plus fin que le pixel attrapait un reflet. Chaque octave
+  s'efface maintenant quand son grain devient plus petit que le pixel, et la pente perdue est rendue à la rugosité (le
+  reflet s'élargit au lieu de clignoter). Le bruit donne sa pente par le calcul, sans lecture de voisins. De près, le
+  roc sec est le même qu'en v68.
+- **Halo des lampes** (`js/halos.js`). L'air d'une galerie n'est jamais limpide : poussière, brume d'eau du forage.
+  Autour de chaque lampe, un carré tourné vers la caméra porte un shader qui calcule, pour chaque pixel, la lumière
+  que l'air renvoie le long du rayon de vue : l'intégrale exacte de 1/d² sur le tronçon du rayon qui traverse le cône
+  éclairé, dans une boule autour de la lampe (1,2 m pour un projecteur, 0,7 m pour une ampoule, 0,32 m pour une lampe
+  de casque), avec plus de lumière renvoyée vers l'avant. Depuis la zone éclairée, le projecteur éblouit ; de côté,
+  on devine le début du faisceau ; de derrière, presque rien. Neuf lampes (trois projecteurs, quatre ampoules, les
+  lampes de casque des deux travailleurs) en un seul appel de dessin, sans texture. Les lampes de casque suivent la
+  tête de leur porteur et s'éteignent avec lui quand il est rangé dans « Aménager ».
+- **Même halo sur tous les appareils.** Sur ordinateur, les effets d'image travaillent en lumière réelle : le halo s'y
+  ajoute, puis viennent le flou lumineux (l'éblouissement autour de ce qui dépasse le blanc) et la courbe de tons.
+  Sur tablette et téléphone, la scène est dessinée directement à l'écran, déjà en tons d'écran, et rien ne vient
+  après. Le shader du halo fait donc lui-même les deux choses : il ajoute l'éblouissement des sources (verre d'un
+  projecteur, ampoule, lentille d'une lampe de casque : quatre niveaux de flou, réglés sur le flou mesuré sur
+  ordinateur, à un cinquième près de 12 à 120 points de la source) et il calcule ce que la courbe de tons donne sur un
+  fond sombre de galerie, avec et sans le halo ; le mélange « écran » rend cet écart. Mesuré sur les mêmes vues avec
+  et sans effets d'image : 0 à 5 niveaux d'écart sur 255, 12 au plus tout près du verre. Sur ordinateur, le halo
+  laisse les ombres de contact du roc là où il est faible et ne les efface que là où il domine l'image.
+- **Lampes de casque des travailleurs sur tablette et téléphone** : leur lentille s'allumait sans rien autour ; elles
+  ont maintenant leur halo, comme sur ordinateur (leur faisceau reste réservé à l'ordinateur).
+- **Défaut corrigé : verre des projecteurs.** Le verre allumé des projecteurs regardait la voûte ; d'en bas, on ne
+  voyait qu'une boîte noire. Le boîtier est maintenant orienté comme son faisceau et son verre se voit depuis la zone
+  qu'il éclaire. Les verres et les ampoules sont plus clairs que le blanc d'une surface éclairée.
+- **Gaine de ventilation** (`js/scene.js`). De près, la toile jaune portait des taches sombres déchiquetées : sa propre
+  ombre, lue dans une carte d'ombres trop grossière pour ses plis. La toile ne reçoit plus d'ombres (rien ne passe
+  entre elle et les lampes) et les plis de la version détaillée sont adoucis de moitié : une toile gonflée par le
+  ventilateur a des plis mous, pas des écailles.
+
+Essais ajoutés : `essais/halos.test.mjs` (13 essais : le calcul du shader est repris mot pour mot et comparé à une
+intégration pas à pas sur 1 500 rayons, axes et ouvertures quelconques ; l'éblouissement est comparé aux valeurs
+mesurées sur les captures d'ordinateur et aux propriétés d'un flou, qui ne crée pas de lumière ; lampes portées, lampe
+d'un porteur rangé, les deux chemins de rendu) et `essais/galerie.test.mjs` (5 essais sur la carte d'humidité : pied
+des parois, tronçons secs, zone arrosée autour du trou, coulées vers le bas, parois différentes). Chacun a été vérifié
+en glissant des erreurs volontaires dans le code (16 dans les halos, 7 dans la carte), toutes détectées.
+`node --test essais/*.test.mjs` : 91 essais.
+
+Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, les deux versions sur la même machine) :
+
+| | v68 | v69 |
+|---|---|---|
+| Tablette : appels de dessin par image, 15 vues de contrôle | 344 | 345 |
+| Tablette : triangles par image | 1,83 M | 1,83 M |
+| Ordinateur : appels de dessin par image | 417 | 419 |
+| Ordinateur : triangles par image | 3,03 M | 3,03 M |
+| Tablette : calcul d'une image sans carte graphique, 9 vues dont 3 face à une lampe | 1,72 s | 1,75 s |
+
+Le temps par image est dans la marge de la mesure (trois passes : 1,59 / 1,63 / 1,72 s en v68, 1,61 / 1,63 / 1,75 s en
+v69). Sur ordinateur, le halo est dessiné deux fois par image (une fois pour l'image, une fois pour que l'occlusion
+ambiante sache où il est).
+
+Vérifications, avec le code publié : objets pointés identiques à la v68 sur 7 728 points d'écran (tablette et
+ordinateur) ; dénivelé du sol, obstacles et lit de l'eau identiques à la v68 à 8 étapes (dévissage, compresseur
+déplacé, tourné, retiré, travailleur déplacé) ; tous les modes de jeu sur les profils tablette, téléphone et
+ordinateur sans erreur de page ni de console ; garde-fou des pièces regroupées ; travailleur retiré puis remis dans
+« Aménager » (sa lampe s'éteint, se rallume et le suit) ; scintillement (deux images prises à 3 cm d'écart) inchangé
+sur le roc sec, un peu plus élevé sur le roc mouillé, dont les reflets bougent avec le visiteur. Tout est mesuré en
+émulation, sans carte graphique : rien n'a encore été essayé sur une vraie tablette ni sur un vrai téléphone.
+
 ## Pièces du mât regroupées, pointage allégé, mesure à l'écran (v68)
 
 Suite du plan « expérience, réalisme, appareils ». Rien n'est retiré de la scène et l'image ne change pas : les 15 points

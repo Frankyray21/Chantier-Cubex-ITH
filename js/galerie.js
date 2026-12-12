@@ -95,7 +95,7 @@ function texturesTreillis() {
 }
 
 // ---------- matériaux ----------
-const BRUIT_GLSL = /* glsl */`
+export const BRUIT_GLSL = /* glsl */`
 float gh1(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float gn3(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(gh1(i),gh1(i+vec3(1,0,0)),f.x), mix(gh1(i+vec3(0,1,0)),gh1(i+vec3(1,1,0)),f.x), f.y),
@@ -103,43 +103,114 @@ float gn3(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);
 float gfbm(vec3 p){ float a=0.5, s=0.0; for(int k=0;k<4;k++){ s+=a*gn3(p); p=p*2.03+17.1; a*=0.5; } return s/0.9375; }
 `;
 // roc : couleur de grande échelle par sommet (cuite), grain fin et relief fin calculés au pixel (bruit 3D monde)
+// (v69) Le relief fin n'est plus tiré des dérivées d'écran (paquets de 2 × 2 pixels, points blancs en lumière rasante,
+// scintillement au loin) : chaque octave de bruit donne sa pente exacte, et s'efface quand le pixel devient plus gros
+// qu'elle ; ce qu'elle ne montre plus élargit le reflet (rugosité) au lieu de disparaître. Le même bruit sert au grain
+// de couleur : 10 bruits par pixel au lieu de 17, et moins encore au loin.
+// Parois humides (attribut aHum, par sommet) : la valeur est découpée au pixel par le relief (l'eau reste dans les
+// creux) et par de fins filets verticaux ; le roc mouillé est plus sombre, sa pellicule d'eau est lisse et luit sous
+// les projecteurs et la lampe du casque.
+export const ROC_GLSL = /* glsl */`
+vec4 gn3d(vec3 x){   // bruit de valeur (x) et son gradient (yzw)
+  vec3 i = floor(x), f = fract(x);
+  vec3 u = f*f*(3.0-2.0*f), du = 6.0*f*(1.0-f);
+  float a = gh1(i), b = gh1(i+vec3(1,0,0)), c = gh1(i+vec3(0,1,0)), d = gh1(i+vec3(1,1,0)),
+        e = gh1(i+vec3(0,0,1)), g = gh1(i+vec3(1,0,1)), h = gh1(i+vec3(0,1,1)), k = gh1(i+vec3(1,1,1));
+  float k1 = b-a, k2 = c-a, k3 = e-a, k4 = a-b-c+d, k5 = a-c-e+h, k6 = a-b-e+g, k7 = -a+b+c-d+e-g-h+k;
+  return vec4(a + k1*u.x + k2*u.y + k3*u.z + k4*u.x*u.y + k5*u.y*u.z + k6*u.z*u.x + k7*u.x*u.y*u.z,
+    du * vec3(k1 + k4*u.y + k6*u.z + k7*u.y*u.z, k2 + k5*u.z + k4*u.x + k7*u.z*u.x, k3 + k6*u.x + k5*u.y + k7*u.x*u.y));
+}
+// une octave du relief : f mailles par mètre, a = pente qu'elle donne ; rend sa valeur (0..1, 0,5 quand elle est effacée)
+float rocOctave(vec3 q, float f, float a, float pixel, inout vec3 pente, inout float perdu){
+  float w = 1.0 - smoothstep(0.45, 1.1, pixel * f);
+  perdu += (1.0 - w*w) * a*a;
+  if (w <= 0.0) return 0.5;
+  vec4 n = gn3d(q);
+  pente += n.yzw * (a * w);
+  return mix(0.5, n.x, w);
+}
+`;
 export function materiauRoc() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.3 });
   m.name = 'Roc_Galerie_Genere';
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMondeR;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMondeR = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float aHum;\nvarying vec3 vMondeR;\nvarying float vHum;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMondeR = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHum = aHum;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMondeR;\n' + BRUIT_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMondeR;\nvarying float vHum;\n' + BRUIT_GLSL + ROC_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  float gr = gfbm(vMondeR*9.0), gf = gn3(vMondeR*55.0);
-  diffuseColor.rgb *= mix(0.8, 1.15, gr) * mix(0.94, 1.06, gf);
+  // taille du pixel sur la paroi (m) : les octaves du relief plus fines que lui s'effacent
+  float rPixel = sqrt(length(cross(dFdx(vMondeR), dFdy(vMondeR))));
+  vec3 rPente = vec3(0.0); float rPerdu = 0.0;
+  float n1 = rocOctave(vMondeR*5.0, 5.0, 0.56, rPixel, rPente, rPerdu);
+  float n2 = rocOctave(vMondeR*10.15 + 17.1, 10.15, 0.57, rPixel, rPente, rPerdu);
+  // humidité : valeur du sommet découpée par le relief et par de fins filets qui descendent
+  float rHumide = 0.0, rMouille = 0.0, rFilet = 0.0;
+  if (vHum > 0.02) {
+    float fil = gn3(vec3(vMondeR.x*11.0, vMondeR.y*0.9, vMondeR.z*11.0));
+    float hv = vHum + (n1 - 0.5)*0.3 + (n2 - 0.5)*0.14 + (fil - 0.5)*0.3;
+    rHumide = smoothstep(0.18, 0.34, hv);
+    rMouille = smoothstep(0.3, 0.5, hv);
+    rFilet = smoothstep(0.5, 0.75, hv + (fil - 0.5)*0.4);
+  }
+  // la pellicule d'eau comble le relief le plus fin
+  float n3 = rocOctave(vMondeR*20.6 + 51.8, 20.6, 0.71*mix(1.0, 0.85, rMouille), rPixel, rPente, rPerdu);
+  float n4 = rocOctave(vMondeR*41.8 + 122.3, 41.8, 0.71*mix(1.0, 0.7, rMouille), rPixel, rPente, rPerdu);
+  float n5 = rocOctave(vMondeR*84.9 + 265.4, 84.9, 0.42*mix(1.0, 0.55, rMouille), rPixel, rPente, rPerdu);
+  float n6 = rocOctave(vMondeR*172.3 + 555.9, 172.3, 0.42*mix(1.0, 0.5, rMouille), rPixel, rPente, rPerdu);
+  float gr = (0.5*n2 + 0.25*n3 + 0.125*n4 + 0.0625*n5) / 0.9375;
+  diffuseColor.rgb *= mix(0.8, 1.15, gr) * mix(0.94, 1.06, n6);
   // fines veines et éclats plus pâles (quartz, poussière dans les fissures)
   float ve = smoothstep(0.035, 0.0, abs(gfbm(vMondeR*vec3(2.2,3.1,2.6)) - 0.5));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*1.7 + 0.01, ve*0.45);`)
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*1.7 + 0.01, ve*0.45);
+  diffuseColor.rgb *= mix(1.0, 0.55, rHumide);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(0.95 - smoothstep(0.55,0.8,gr)*0.25 - (1.0 - smoothstep(0.0, 0.6, vMondeR.y))*0.35, 0.45, 1.0);`)
+  {
+    float sec = clamp(0.95 - smoothstep(0.55, 0.8, gr)*0.25, 0.45, 1.0);
+    float r = mix(sec, mix(0.36, 0.22, rFilet), rMouille);
+    // relief plus fin que le pixel : il élargit le reflet
+    // (moins sous l'eau : de loin, une paroi mouillée garde ses éclats de lumière)
+    roughnessFactor = min(1.0, sqrt(sqrt(r*r*r*r + min(0.6*rPerdu, mix(0.18, 0.03, rMouille)))));
+  }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   {
-    // relief fin du roc (fissures, petites écailles) : bump calculé par dérivées écran
-    float hb = gfbm(vMondeR*5.0)*0.35 + gfbm(vMondeR*16.0)*0.08;
-    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
-    float dhx = dFdx(hb), dhy = dFdy(hb);
-    vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
-    float det = dot(dpx, r1);
-    vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-    normal = normalize(abs(det) * normal - grad * 0.6);
+    // relief fin du roc (fissures, petites écailles) : la pente du bruit, ramenée dans le plan de la paroi
+    vec3 pv = mat3(viewMatrix) * rPente;
+    normal = normalize(normal - (pv - normal * dot(pv, normal)));
   }`);
   };
-  m.customProgramCacheKey = () => 'roc_galerie';
+  m.customProgramCacheKey = () => 'roc_galerie_69';
   return m;
+}
+
+// ---------- humidité des parois ----------
+// (v69) Humidité de la paroi au point (x, y, z), 0 sèche … 1 ruisselante (photos de terrain : le roc mouillé est sombre
+// et luit sous les lampes, le roc sec est mat et poussiéreux). Des venues d'eau sortent des fissures à une certaine
+// hauteur et coulent en s'élargissant vers le bas ; des tronçons de galerie suintent, d'autres restent secs ; quelques
+// plaques humides à la voûte ; autour du trou en cours (forage : { x }), les parois sont arrosées à hauteur d'homme ;
+// le pied de paroi est mouillé partout (eau de forage au sol).
+export function humiditeParoi(x, y, z, forage = null) {
+  const cote = z < 0 ? 0 : 40;
+  const troncon = ss(-0.08, 0.2, fbm(x * 0.17 + cote, 0.5, 3.3, 2));
+  const filets = fbm(x * 2.6 + cote, y * 0.2, z * 0.3, 3);
+  const depart = 2.0 + 2.6 * (0.5 + 0.5 * bruit(x * 0.9 + cote, 3.1, 1.7));
+  const coulee = ss(0.0, 0.2, filets + 0.16 * (1 - y / 3.5)) * (1 - ss(depart - 0.2, depart + 0.2, y));
+  const voute = y > 3.4 ? 0.85 * ss(3.4, 3.9, y) * ss(0.1, 0.32, fbm(x * 0.8 + cote, y * 0.8, z * 0.8, 3)) : 0;
+  let h = troncon * Math.max(coulee, voute);
+  if (forage) {
+    const d = (x - forage.x) / 3.4;
+    h = Math.max(h, Math.exp(-d * d) * (1 - ss(1.5, 3.1, y)) * (0.8 + 0.3 * fbm(x * 1.3, y * 1.3, z * 1.3, 3)));
+  }
+  return Math.min(1, Math.max(h, 1 - ss(0.05, 0.55 + 0.25 * fbm(x * 0.9, 0, z, 2), y)));
 }
 
 // ---------- construction ----------
 // ancres : boîtes (THREE.Box3, monde) des objets accrochés à une paroi ; la paroi y est plate (treillis plaqué à W).
-export function construitGalerie({ pas = 0.07, ancres = [] } = {}) {
+// forage : { x } du trou en cours (les parois y sont arrosées entre les tiges).
+export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}) {
   const { W, x0, x1 } = PROFIL;
+  const humidite = (x, y, z) => humiditeParoi(x, y, z, forage);
   const P = profil(pas), ns = P.length, nx = Math.round((x1 - x0) / pas) + 1, dx = (x1 - x0) / (nx - 1);
   const X = i => x0 + i * dx;
   const ancre = (x, y, z) => {   // 0..1 : proximité d'un objet accroché du même côté
@@ -196,7 +267,7 @@ export function construitGalerie({ pas = 0.07, ancres = [] } = {}) {
   // normales vers la galerie (clef de voûte : normale vers le bas)
   if (roc.attributes.normal.getY(Math.floor(ns / 2)) > 0) { roc.index.array.reverse(); roc.computeVertexNormals(); }
   // couleurs (linéaires) : gris foncé, blocs de teinte un peu différente, dessus poussiéreux, bas mouillé et boueux
-  const N = roc.attributes.normal, col = new Float32Array(nx * ns * 3);
+  const N = roc.attributes.normal, col = new Float32Array(nx * ns * 3), hum = new Uint8Array(nx * ns);
   for (let i = 0; i < nx; i++) for (let j = 0; j < ns; j++) {
     const k = i * ns + j, x = X(i), y = pos[k * 3 + 1], z = pos[k * 3 + 2], id = ID[k];
     let v = 0.085 * (0.8 + 0.45 * fbm(x * 1.1, y * 1.1, z * 1.1, 3)) * (0.82 + 0.36 * id);
@@ -210,11 +281,12 @@ export function construitGalerie({ pas = 0.07, ancres = [] } = {}) {
     // bas de paroi : boue grise projetée et humidité
     const bas = 1 - ss(0.1, 1.1 + 0.4 * fbm(x * 0.8, 0, z, 2), y);
     r += (0.075 - r) * bas * 0.7; g += (0.075 - g) * bas * 0.7; b += (0.074 - b) * bas * 0.7;
-    const mouille = (1 - ss(0.0, 0.5, y)) * 0.5;
-    r *= 1 - mouille; g *= 1 - mouille; b *= 1 - mouille;
+    // (v69) l'assombrissement du roc mouillé n'est plus cuit ici : le matériau le fait là où la paroi est humide (aHum)
     col[k * 3] = r; col[k * 3 + 1] = g; col[k * 3 + 2] = b;
+    hum[k] = Math.round(255 * humidite(x, y, z));
   }
   roc.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  roc.setAttribute('aHum', new THREE.BufferAttribute(hum, 1, true));
 
   // fonds de galerie (fronts) aux deux bouts : disque bosselé raccordé au premier / dernier anneau
   const fonds = [];
@@ -237,6 +309,8 @@ export function construitGalerie({ pas = 0.07, ancres = [] } = {}) {
     const c = new Float32Array(fp.length); for (let q = 0; q < c.length; q += 3) { const v = 0.055 * (0.8 + 0.4 * fbm(fp[q] * 1.3, fp[q + 1] * 1.3, fp[q + 2] * 1.3, 3)); c[q] = v; c[q + 1] = v; c[q + 2] = v * 1.02; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(fp.length / 3 * 2), 2));
+    const hf = new Uint8Array(fp.length / 3); for (let q = 0; q < hf.length; q++) hf[q] = Math.round(255 * humidite(fp[q * 3], fp[q * 3 + 1], fp[q * 3 + 2]));
+    g.setAttribute('aHum', new THREE.BufferAttribute(hf, 1, true));
     fonds.push(g);
   }
   const rocGeo = mergeGeometries([roc, ...fonds]);
