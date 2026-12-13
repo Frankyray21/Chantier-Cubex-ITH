@@ -1,0 +1,111 @@
+// Essais de la perte de la carte graphique (js/contexte.js) : node --test essais/contexte.test.mjs
+// Une page simulée : document (caché ou non, « visibilitychange »), canevas (« webglcontextlost »), horloge et
+// minuteries à la main. On vérifie ce que le jeu fait : reprendre à la même qualité, descendre d'un cran, ou s'arrêter.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decidePerte, installePerteContexte, DELAI_RETOUR_MS } from '../js/contexte.js';
+
+function page({ mobile = false, legere = false } = {}) {
+  const ecoute = { doc: {}, canevas: {} };
+  const cible = nom => ({ addEventListener: (type, f) => { (ecoute[nom][type] ||= []).push(f); } });
+  const doc = { hidden: false, ...cible('doc') }, canevas = cible('canevas');
+  const journal = [], minuteries = []; let t = 0, empeches = 0;
+  const inst = installePerteContexte({
+    canevas, doc, etat: () => ({ mobile, legere }), affiche: m => journal.push(['affiche', m]),
+    recharge: () => journal.push(['recharge']), descend: c => journal.push(['descend', c]),
+    horloge: () => t, plusTard: (f, ms) => minuteries.push({ f, a: t + ms }),
+  });
+  return {
+    inst, journal, doc,
+    avance(ms) { t += ms; for (const m of minuteries.splice(0).sort((a, b) => a.a - b.a)) { if (m.a <= t) m.f(); else minuteries.push(m); } },
+    cache() { doc.hidden = true; for (const f of ecoute.doc.visibilitychange || []) f(); },
+    montre() { doc.hidden = false; for (const f of ecoute.doc.visibilitychange || []) f(); },
+    perd() { for (const f of ecoute.canevas.webglcontextlost || []) f({ preventDefault: () => { empeches++; } }); },
+    empeches: () => empeches, actions: () => journal.filter(x => x[0] !== 'affiche'),
+  };
+}
+
+test('en plein jeu : la qualité descend d\'un cran, puis le dernier cran s\'arrête sur un message', () => {
+  assert.deepEqual(decidePerte({}).action + ':' + decidePerte({}).cran, 'descendre:mobile');
+  assert.deepEqual(decidePerte({ mobile: true }).action + ':' + decidePerte({ mobile: true }).cran, 'descendre:legere');
+  const dernier = decidePerte({ mobile: true, legere: true });
+  assert.equal(dernier.action, 'bloquer'); assert.equal(dernier.cran, null);
+  assert.match(decidePerte({}).message, /qualité tablette/);
+  assert.match(decidePerte({ mobile: true }).message, /qualité allégée/);
+  assert.match(dernier.message, /pas assez de mémoire graphique/);
+});
+
+test('à l\'arrière-plan : même qualité, quelle que soit la qualité en cours, et sans parler de mémoire', () => {
+  for (const q of [{}, { mobile: true }, { mobile: true, legere: true }, { legere: true }]) {
+    const d = decidePerte({ cachee: true, ...q });
+    assert.equal(d.action, 'reprendre'); assert.equal(d.cran, null);
+    assert.doesNotMatch(d.message, /mémoire/i); assert.match(d.message, /même qualité/);
+  }
+});
+
+test('juste après le retour devant l\'écran : la perte vient encore de la veille ; plus tard, non', () => {
+  // quelques secondes : assez pour que le navigateur signale la perte au réveil, trop peu pour cacher un vrai manque
+  assert.ok(DELAI_RETOUR_MS >= 2000 && DELAI_RETOUR_MS <= 10000);
+  assert.equal(decidePerte({ depuisRetourMs: 0, mobile: true }).action, 'reprendre');
+  assert.equal(decidePerte({ depuisRetourMs: DELAI_RETOUR_MS - 1, legere: true }).action, 'reprendre');
+  assert.equal(decidePerte({ depuisRetourMs: DELAI_RETOUR_MS, mobile: true }).action, 'descendre');
+  assert.equal(decidePerte({ depuisRetourMs: 60000, legere: true }).action, 'bloquer');
+  // horloge douteuse (négatif, non numérique) : on ne suppose pas une veille
+  assert.equal(decidePerte({ depuisRetourMs: -5 }).action, 'descendre');
+  assert.equal(decidePerte({ depuisRetourMs: NaN }).action, 'descendre');
+  assert.equal(decidePerte({ depuisRetourMs: Infinity }).action, 'descendre');
+});
+
+test('page : perte en plein jeu, la page recharge un cran plus bas après le message', () => {
+  const p = page({ mobile: true });
+  p.perd();
+  assert.equal(p.empeches(), 1, 'le navigateur est prévenu que la page gère la perte');
+  assert.match(p.journal[0][1], /qualité allégée/);
+  assert.deepEqual(p.actions(), [], 'le message est d\'abord montré');
+  p.avance(799); assert.deepEqual(p.actions(), []);
+  p.avance(1); assert.deepEqual(p.actions(), [['descend', 'legere']]);
+  assert.equal(p.inst.derniere().action, 'descendre');
+});
+
+test('page : perte à l\'arrière-plan, rien ne bouge avant le retour, puis rechargement à la même qualité', () => {
+  for (const q of [{}, { mobile: true }, { mobile: true, legere: true }]) {
+    const p = page(q);
+    p.avance(120000); p.cache(); p.avance(30000); p.perd();
+    assert.match(p.journal[0][1], /même qualité/);
+    p.avance(600000); assert.deepEqual(p.actions(), [], 'aucun rechargement tant que la page est cachée');
+    p.cache(); p.avance(1000); assert.deepEqual(p.actions(), [], 'un second signal « cachée » ne recharge pas non plus');
+    p.montre(); p.avance(299); assert.deepEqual(p.actions(), []);
+    p.avance(1); assert.deepEqual(p.actions(), [['recharge']]);
+    p.avance(60000); assert.deepEqual(p.actions(), [['recharge']], 'une seule fois');
+  }
+});
+
+test('page : perte signalée au retour (dans le délai) = veille ; passé le délai = manque de mémoire', () => {
+  const a = page({ mobile: true });
+  a.cache(); a.avance(40000); a.montre(); a.avance(DELAI_RETOUR_MS - 1); a.perd(); a.avance(800);
+  assert.deepEqual(a.actions(), [['recharge']]);
+  const b = page({ mobile: true });
+  b.cache(); b.avance(40000); b.montre(); b.avance(DELAI_RETOUR_MS); b.perd(); b.avance(800);
+  assert.deepEqual(b.actions(), [['descend', 'legere']]);
+  // une page jamais passée à l'arrière-plan n'a pas de « retour »
+  const c = page(); c.avance(1000); c.perd(); c.avance(800);
+  assert.deepEqual(c.actions(), [['descend', 'mobile']]);
+});
+
+test('page : une seule suite par perte, même si l\'événement arrive deux fois ou si la page est cachée ensuite', () => {
+  const p = page();
+  p.perd(); p.perd(); p.cache(); p.perd(); p.montre(); p.avance(5000);
+  assert.deepEqual(p.actions(), [['descend', 'mobile']]);
+  assert.equal(p.journal.filter(x => x[0] === 'affiche').length, 1);
+  // retour devant l'écran sans perte : rien
+  const q = page({ mobile: true }); q.cache(); q.avance(1000); q.montre(); q.avance(10000);
+  assert.deepEqual(q.journal, []);
+});
+
+test('page : dernier cran en plein jeu, message seulement ; une veille ensuite fait quand même reprendre', () => {
+  const p = page({ mobile: true, legere: true });
+  p.avance(1000); p.perd(); p.avance(10000);
+  assert.deepEqual(p.actions(), []); assert.match(p.journal[0][1], /pas assez de mémoire graphique/);
+  p.cache(); p.perd(); p.montre(); p.avance(300);
+  assert.deepEqual(p.actions(), [['recharge']]);
+});
