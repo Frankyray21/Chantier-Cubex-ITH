@@ -32,7 +32,7 @@ export function installeDemarrage() {
   const accueil = $('#accueil'), fond = $('#chargement'), choix = accueil?.querySelector('.choix');
   const etat = $('#accueil-charge'), etatTxt = $('#accueil-charge-txt'), barreMenu = etat?.querySelector('.barre i');
   const txt = $('#charge-txt'), barre = $('#barre i');
-  let retenue = null, fini = false, progression = 'Chargement du chantier…';
+  let retenue = null, fini = false, lache = false, progression = 'Chargement du chantier…';
   // réglages branchés seulement une fois le jeu chargé (texte, son, mesure) : inertes d'ici là
   const geles = ['#sel-texte', '#sel-son', '#chk-mesure'].map($).filter(e => e && !e.disabled);
   const ecrit = () => { if (etatTxt && !fini) etatTxt.textContent = texteAttente(progression, retenue ? nomActivite(retenue) : ''); };
@@ -54,17 +54,20 @@ export function installeDemarrage() {
   }
   return {
     progres(texte, part) {
+      // (v74) la carte graphique a lâché : son message reste à l'écran (le chargement, qui continue un instant, l'effaçait)
+      if (lache) return;
       if (texte != null) { progression = texte; if (txt) txt.textContent = texte; ecrit(); }
       if (part !== undefined) { const l = Math.round(100 * Math.min(1, Math.max(0, part))) + '%'; if (barre) barre.style.width = l; if (barreMenu) barreMenu.style.width = l; }
     },
     erreur(texte) {
+      if (lache) return;   // (v74) suite de la perte de la carte graphique : son message en dit plus
       // les activités ne peuvent plus démarrer : grisées, sans toucher (le reste du menu, hors ligne et qualité, reste)
       fini = true; retenue = null; if (choix) { marque(); choix.classList.add('inerte'); }
       if (txt) txt.textContent = texte;
       if (etat && etatTxt) { etat.hidden = false; etat.classList.add('mal'); etatTxt.textContent = texte; }
     },
     perdu(texte) {
-      fini = true; retenue = null; if (choix) marque();
+      fini = true; lache = true; retenue = null; if (choix) marque();
       if (fond) { fond.classList.remove('fond'); fond.hidden = false; }
       if (accueil) accueil.hidden = true;   // le menu laisse la place au message (il le recouvrait)
       if (txt && texte) txt.textContent = texte;

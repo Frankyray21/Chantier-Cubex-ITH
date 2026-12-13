@@ -3,6 +3,44 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Reprise après une mise en veille (v74)
+
+Suite du plan « expérience, réalisme, appareils », côté téléphone et tablette. Quand le navigateur retire la carte
+graphique à la page (événement `webglcontextlost`), le jeu rechargeait toujours un cran de qualité plus bas, avec le
+message « Mémoire graphique pleine ». Or la cause la plus courante n'est pas un manque de mémoire : le jeu était à
+l'arrière-plan (autre appli, autre onglet, écran éteint, ordinateur en veille) et le système a repris la carte
+graphique. Passer voir une procédure puis revenir suffisait donc à baisser la qualité pour le reste de la séance,
+et au second passage le dernier cran finissait sur un message sans issue (« pas assez de mémoire graphique »).
+
+| La carte graphique lâche… | v73 | v74 |
+| --- | --- | --- |
+| en plein jeu (mémoire pleine) | un cran plus bas | un cran plus bas (inchangé) |
+| à l'arrière-plan, ou dans les 5 s qui suivent le retour | un cran plus bas | même qualité, au retour devant l'écran |
+| à l'arrière-plan, déjà au dernier cran | message sans issue | même qualité, au retour devant l'écran |
+| en plein jeu, déjà au dernier cran | message | message (inchangé) |
+
+Le rechargement attend le retour devant l'écran : relancer le chantier pendant que le système réclame de la mémoire
+pour une autre appli ferait perdre la carte graphique une seconde fois. Le message affiché dit ce qui se passe
+(« Le jeu était en veille : reprise du chantier à la même qualité… »), sans parler de mémoire.
+
+- `js/contexte.js` (nouveau, sans dépendance) : `decidePerte()` dit quoi faire (reprendre, descendre, s'arrêter) et
+  `installePerteContexte()` le branche sur la page ; `js/main.js` ne garde que les trois actions.
+- `js/demarrage.js` : le message de perte reste à l'écran. Quand la carte graphique lâchait pendant le chargement,
+  la suite du chargement pouvait l'effacer (on lisait « Chargement du chantier… 12 / 35 » à la place).
+- `essais/contexte.test.mjs` (8 essais, sur une page simulée) : chaque cas du tableau, une seule suite par perte,
+  aucun rechargement tant que la page est cachée ; un essai de plus dans `essais/interface.test.mjs` pour le message.
+  21 fautes glissées exprès dans une copie du code font toutes échouer un essai. En tout : 237 essais
+  (`node --test essais/*.test.mjs`).
+- Au navigateur (Chromium, perte provoquée par l'extension d'essai `WEBGL_lose_context`, arrière-plan simulé),
+  14 scénarios conformes sur ordinateur, tablette et téléphone simulés : en plein jeu, à l'arrière-plan (rien ne
+  bouge tant que la page est cachée, puis même adresse et même qualité au retour), 1 s et 6 s après le retour,
+  pendant le chargement, au dernier cran, en qualité maximale.
+
+**Limites.** La vraie reprise de la carte graphique par Android ou par un ordinateur qui s'endort ne se provoque pas
+ici : elle est simulée. Pas essayé sur un vrai téléphone ni une vraie tablette. Le jeu reprend au début de la
+séance, comme après tout rechargement : l'aménagement de la place de travail est gardé, l'avancement du forage et
+du lavage ne l'est pas.
+
 ## Compresseurs neufs et un peu sales (v73)
 
 Suite du plan « expérience, réalisme, appareils ». Un tour complet de la v72 (36 captures, ordinateur et tablette) a

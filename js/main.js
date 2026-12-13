@@ -19,6 +19,7 @@ import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
 import { installeDemarrage } from './demarrage.js';
+import { installePerteContexte } from './contexte.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -52,15 +53,14 @@ const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 :
 // (v61) images par seconde visées : 30 sur téléphone et en économie (batterie, chaleur), 60 ailleurs
 const ipsMax = (cell || legere) ? 30 : 60;
 renderer.setPixelRatio(ratioMax);
-// (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir
-renderer.domElement.addEventListener('webglcontextlost', e => {
-  e.preventDefault();
-  if (!legere) {
-    // (v57) qualité forcée haute ou max (appli Android) : on descend d'abord d'un cran (mobile), puis allégée
-    const cran = !mobile ? 'mobile' : 'legere';
-    dem.perdu(cran === 'mobile' ? 'Mémoire graphique pleine : rechargement en qualité tablette…' : 'Mémoire graphique pleine : rechargement en qualité allégée…');
-    const u = new URL(location.href); u.searchParams.set('qualite', cran); setTimeout(() => location.replace(u.href), 800);
-  } else dem.perdu('Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.');
+// (v56) la carte graphique a manqué de mémoire (tablette, téléphone) : on recharge en qualité allégée au lieu d'un écran noir.
+// (v57) qualité forcée haute ou max (appli Android) : on descend d'abord d'un cran (mobile), puis allégée.
+// (v74) si la carte graphique a été reprise pendant que le jeu était à l'arrière-plan (autre appli, écran éteint,
+// ordinateur en veille), rien n'a manqué : le jeu reprend à la même qualité, au retour devant l'écran (contexte.js).
+const perteContexte = installePerteContexte({
+  canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere }), affiche: t => dem.perdu(t),
+  recharge: () => location.reload(),
+  descend: cran => { const u = new URL(location.href); u.searchParams.set('qualite', cran); location.replace(u.href); },
 });
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -83,7 +83,7 @@ const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('forma
 ch.onProgres = (n, t, nom) => dem.progres(`Chargement du chantier… ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
-window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege };
+window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
 
 // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
 // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).

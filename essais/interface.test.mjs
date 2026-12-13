@@ -264,6 +264,21 @@ test('carte graphique qui lâche : le menu laisse la place au message, rien n\'e
   assert.equal(q.fond.hidden, false); assert.equal(q.txt.textContent, 'Cet appareil n’a pas assez de mémoire graphique pour le chantier.');
 });
 
+test('carte graphique qui lâche pendant le chargement : la suite du chargement n\'efface pas le message (v74)', () => {
+  const p = page(), d = installeDemarrage();
+  d.progres('Chargement du chantier… 12 / 35.', 0.3);
+  d.perdu('Le jeu était en veille : reprise du chantier à la même qualité…');
+  d.progres('Chargement du chantier… 13 / 35.', 0.4);   // le chargement continue un instant
+  d.progres(null, 0.9); d.progres('Préparation de l’affichage… shaders.');
+  assert.equal(p.txt.textContent, 'Le jeu était en veille : reprise du chantier à la même qualité…');
+  assert.equal(p.barre.style.width, '30%'); assert.equal(p.barreMenu.style.width, '30%');
+  d.erreur('Le chargement a échoué.');                  // une erreur qui suit la perte ne prend pas sa place
+  assert.equal(p.txt.textContent, 'Le jeu était en veille : reprise du chantier à la même qualité…');
+  assert.ok(!p.etat.classes.has('mal')); assert.equal(p.accueil.hidden, true); assert.equal(p.fond.hidden, false);
+  d.perdu('Mémoire graphique pleine : rechargement en qualité allégée…');   // un nouveau message de perte, lui, s'affiche
+  assert.equal(p.txt.textContent, 'Mémoire graphique pleine : rechargement en qualité allégée…');
+});
+
 test('page sans menu (éléments absents) : sans erreur', () => {
   globalThis.document = { querySelector: () => null };
   const d = installeDemarrage();
