@@ -3,6 +3,89 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Compresseurs neufs et un peu sales (v73)
+
+Suite du plan « expérience, réalisme, appareils ». Un tour complet de la v72 (36 captures, ordinateur et tablette) a
+montré que les trois compresseurs n'avaient pas suivi la règle des machines (François, 2026-12-04) : « pas de
+peinture usée, écaillée ou rouillée ; la machine doit être NEUVE et un peu sale ». La Cubex est neuve depuis la v63.
+Le R-55 et le surcompresseur R-55 Booster (dans la scène de départ) et le R-110 (catalogue « Aménager ») avaient
+encore une peinture délavée, des éclats et des rayures, de la rouille, des plaques grises de boue séchée sur les
+toits et les timons, et un logo « MRI » écaillé.
+
+| | v72 | v73 |
+| --- | --- | --- |
+| Peinture | délavée, éclats, rayures, rouille | intacte, encore lustrée |
+| Saleté | croûtes de boue séchée, coulées marquées | voile de poussière sur les dessus, éclaboussures de boue en bas |
+| Logo « MRI » peint | écaillé et rayé | entier, un peu de boue dans le bas des lettres |
+| Les trois modèles à télécharger | 28,4 Mo | 16,9 Mo |
+| Jeu complet hors ligne | 103,8 Mo | 92,4 Mo |
+| Textures en mémoire graphique, ordinateur | 192 Mo | 163 Mo |
+| Textures en mémoire graphique, tablette et téléphone | 141 Mo | 114 Mo |
+
+Rien d'autre ne change : mêmes pièces, mêmes formes, mêmes matériaux, mêmes cadrans, plaques et étiquettes, même
+mode « Simuler les équipements ». Seules des images de textures sont remplacées (73 sur 81 pour le R-55, 57 sur 63
+pour le surcompresseur, 73 sur 79 pour le R-110), à la même taille, avec le même nombre de niveaux et le même
+codage. Les chiffres de mémoire graphique sont ceux que le jeu compte lui-même.
+
+**Comment.** L'aspect des compresseurs ne vient pas d'un calcul du jeu : il est cuit dans les textures de leurs
+modèles (`modeles/r55.glb`, `modeles/surcompresseur_r55_booster.glb`, `modeles/SM_Compresseur_R110.glb`), dessinées
+par les outils de pieces-3d (`tools/compresseur-r55`, `tools/surcompresseur`, `tools/compresseur-r110`,
+`src/salissure.js`), un jeu de trois images (couleur, relief, occlusion et rugosité) par matériau. Le nom du
+matériau dit ses réglages : `M_rouge_bas` est la famille « rouge » au palier « bas » (tables `FAM` et `TIERS` de
+`src/main.js`), `M_moteur` un matériau simple (table `SINGLE`).
+
+`outils/compresseurs-neufs.mjs` redessine ces images avec le générateur d'origine, non modifié, et les mêmes
+graines, mais avec les réglages « neuf » de `outils/compresseurs-reglages.mjs` :
+
+- décoloration, éclats et rayures, rouille, croûtes de boue séchée : zéro (de loin, les croûtes grises se lisent
+  comme de la peinture partie) ;
+- rugosité de la peinture × 0,75 (les métaux nus et le caoutchouc gardent la leur) ;
+- poussière de roc × 0,45, éclaboussures de boue × 0,6, coulées et huile × 0,3 : la poussière reste plus forte sur
+  les dessus, la boue plus forte en bas.
+
+Puis il remet chaque image à la place de l'ancienne, matériau par matériau, et repasse le fichier par
+`outils/ktx2-modeles.mjs` (KTX2, mêmes réglages que le reste du jeu). Le logo « MRI » (`M_Logo_MRI`) est redessiné
+entier, à la même place et avec le même dessin de lettres (les lettres d'origine tombent toutes dans les nouvelles),
+avec 40 taches de boue claire à graine fixe.
+
+    cd outils && npm i
+    node outils/compresseurs-neufs.mjs <dossier du dépôt pieces-3d>
+    node outils/manifeste-hors-ligne.mjs
+
+**Preuves.**
+- Le script compare chaque modèle avant et après, avant et après la conversion KTX2 : nœuds, maillages (empreinte de
+  chaque tableau de sommets, d'index et d'attributs), matériaux et réglages des textures sont identiques, sinon il
+  n'écrit rien. Relancé sur ses propres fichiers, il redonne les mêmes octets.
+- Empreinte de toute la scène (`outils/mesure/empreinte-scene.cjs`), v72 contre v73, au lancement et après
+  200 images. Ordinateur : 2 437 lignes sur 2 481 identiques, les 44 autres sont les pièces des deux compresseurs et
+  ne diffèrent que par l'empreinte de leurs textures. Tablette et téléphone : 2 543 lignes sur 2 545 identiques, les
+  deux autres ne diffèrent que par la taille d'une texture (voir ci-dessous).
+- `essais/compresseurs-neufs.test.mjs` (5 essais) : aucune usure dans aucun réglage, salissures toujours plus
+  légères qu'à l'origine, boue plus forte en bas et poussière plus forte en haut, couleur de base, graine et taille
+  gardées, et dans les trois modèles chaque matériau peint a ses trois images en KTX2. En tout : 228 essais
+  (`node --test essais/*.test.mjs`).
+
+**Pourquoi la mémoire graphique baisse.** Le R-55 et le surcompresseur partagent le même générateur. Leurs
+matériaux de même nom donnent maintenant des images égales à l'octet près, que `js/qualite.js` n'envoie qu'une fois
+à la carte graphique : 55 images communes aux deux machines au lieu de 8, 161 images distinctes pour les
+équipements au lieu de 208. Sur tablette et téléphone, une image partagée garde la taille demandée par la plus
+grosse des pièces qui la portent : deux matériaux du R-55 (zinc du haut, caoutchouc) gardent ainsi des images de
+512 points au lieu de 128 et 256.
+
+**À savoir pour la suite.**
+- Le générateur n'est pas copié dans ce dépôt : il faut une copie de pieces-3d à côté (vérifié avec son commit
+  447bd4c). Si ses tables ou son `salissure.js` changent, relancer le script.
+- Tout nouveau modèle venu de ces outils doit passer par le script avant d'entrer dans `modeles/` (ajouter son
+  fichier à `MACHINES` dans `outils/compresseurs-reglages.mjs`).
+- three.js retourne les images de haut en bas à l'export : le script retourne donc chaque image avant de la ranger
+  dans le modèle. Sans cela les salissures sont à l'envers (vérifié contre les textures du catalogue de pieces-3d).
+- Le catalogue de pieces-3d garde sa propre variante « neuve », moins stricte (fines rayures et croûtes de boue
+  encore visibles) : les deux sites ne montrent donc pas exactement le même état.
+- Les lettres du logo sont dessinées avec la police installée là où le script tourne (Arial Black, ou la police de
+  remplacement) ; les autres images ne dépendent que du navigateur qui les dessine.
+
+**Limite.** Vérifié en émulation seulement (ordinateur, tablette et téléphone simulés), pas sur un vrai appareil.
+
 ## Démarrage plus court (v72)
 
 Suite du plan « expérience, réalisme, appareils ». Une fois les fichiers arrivés (ou déjà gardés pour le jeu hors
