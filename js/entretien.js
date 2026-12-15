@@ -1,0 +1,351 @@
+// entretien.js (v76) : mode « Entretien mensuel » de la Cubex MRI 5200.
+// La fiche d'entretien mensuel (donnees/entretien_mensuel.json) devient une tournée de la machine : chaque ligne est
+// posée sur sa pièce (repères numérotés à l'écran), la personne lit le constat ou le cadran et juge « Vérifié » ou
+// « À faire », règle les pressions, choisit les pièces à changer. Essais foreuse en marche d'abord, puis cadenassage
+// des énergies, puis l'inspection foreuse arrêtée. À la fin, la fiche remplie est corrigée ligne par ligne.
+// Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
+import * as THREE from '../vendor/three.module.min.js';
+import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, fmt, tachesDe } from './entretien-logique.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
+
+// Repères des pièces : appelé par scene.js pendant la construction, avant la fusion du décor (les pièces ont encore leurs
+// maillages). Pour chaque point de la fiche, on garde le nœud de la pièce (il suit le mât quand il bouge) et le centre de
+// sa boîte dans le repère du nœud, plus la position monde à la construction en secours.
+export function resoutReperes(ch, points) {
+  const racines = [ch.cubex, ch.consoleGLB].filter(Boolean), sortie = {};
+  if (!racines.length || !points) return sortie;
+  ch.scene.updateMatrixWorld(true);
+  const cherche = (depart, ref) => {   // premier descendant (en largeur) qui porte ce numéro de pièce
+    const file = [...depart];
+    while (file.length) { const o = file.shift(); for (const c of o.children) { if (c.userData.partRef === ref) return c; file.push(c); } }
+    return null;
+  };
+  const b = new THREE.Box3();
+  for (const [id, p] of Object.entries(points)) {
+    let n = null, dep = racines;
+    for (const ref of p.chemin) { n = cherche(dep, ref); if (!n) break; dep = [n]; }
+    if (!n) { console.warn('entretien : pièce introuvable', id, p.chemin.join(' > ')); continue; }
+    b.setFromObject(n); if (b.isEmpty()) continue;
+    const monde = b.getCenter(new THREE.Vector3());
+    sortie[id] = { noeud: n, local: n.worldToLocal(monde.clone()), monde, rayon: b.getSize(new THREE.Vector3()).length() / 2 };
+  }
+  return sortie;
+}
+
+export class Entretien {
+  constructor(ch, ctl, { camera, toast, fiche, onMenu }) {
+    Object.assign(this, { ch, ctl, camera, toast, fiche, onMenu });
+    this.p = null; this.ouvert = false; this.marques = []; this.zoneChoisie = 'hydraulique';
+    this.racine = $('#ent-marqueurs');
+    $('#ent-zones').innerHTML = [...this.fiche.zones, { id: 'tout', nom: 'Fiche complète', detail: 'Les cinq zones à la suite' }].map(z =>
+      `<button class="sec" data-zone="${z.id}"><b>${esc(z.nom)}</b><small>${tachesDe(this.fiche, z.id).length} lignes · ${esc(z.detail)}</small></button>`).join('');
+    for (const b of document.querySelectorAll('#ent-zones button')) b.onclick = () => this.demarre(b.dataset.zone);
+    $('#ent-choix-fermer').onclick = () => { this.ferme(); this.onMenu?.(); };
+    $('#ent-btn-fiche').onclick = () => this.montreFiche();
+    $('#ent-btn-suite').onclick = () => this.suite();
+    $('#ent-btn-terminer').onclick = () => this.montreBilan();
+    $('#ent-carte-fermer').onclick = () => this.fermeCarte();
+    $('#ent-fiche-fermer').onclick = () => { $('#ent-fiche').hidden = true; this.ctl.actif = true; };
+    $('#ent-bilan-rejouer').onclick = () => { $('#ent-bilan').hidden = true; this.demarre(this.p.zone); };
+    $('#ent-bilan-zones').onclick = () => { $('#ent-bilan').hidden = true; this.ouvre(); };
+  }
+
+  // ---------------- choix de la zone ----------------
+  ouvre() {
+    this.ouvert = true; this.p = null; this.videMarques();
+    $('#accueil').hidden = true; $('#ent-hud').hidden = true; $('#ent-choix').hidden = false; this.ctl.actif = false;
+  }
+
+  ferme() {
+    this.ouvert = false; this.p = null; this.videMarques();
+    for (const s of ['#ent-choix', '#ent-hud', '#ent-carte', '#ent-fiche', '#ent-bilan']) $(s).hidden = true;
+  }
+
+  demarre(zone) {
+    this.p = tirePartie(this.fiche, zone);
+    this.reperes = this.ch.reperesEntretien || {};
+    $('#ent-choix').hidden = true; $('#ent-hud').hidden = false;
+    $('#ent-zone').textContent = zone === 'tout' ? 'Fiche complète' : this.fiche.zones.find(z => z.id === zone).nom;
+    this.majPhase(true);
+    this.ctl.actif = true;
+    this.toast(this.p.phase === 'marche'
+      ? 'Essais foreuse en marche : touchez un repère jaune. Personne à moins de 1,5 m du mât pendant les essais.'
+      : 'Cadenassez d\'abord les énergies : touchez les cadenas rouges dans l\'ordre.', 5200);
+  }
+
+  // ---------------- repères à l'écran ----------------
+  videMarques() { this.marques = []; if (this.racine) this.racine.innerHTML = ''; }
+
+  // repères de la phase en cours : un par pièce (ses lignes restantes), ou un cadenas par énergie
+  majMarques() {
+    this.videMarques();
+    const p = this.p; if (!p) return;
+    if (p.phase === 'cadenassage') {
+      this.fiche.energies.forEach((e, i) => { if (!p.energies[e.id]) this.ajoute({ type: 'energie', id: e.id, point: e.point, num: i + 1, nom: e.nom }); });
+    } else {
+      const parPoint = new Map();
+      for (const t of restantes(p, p.phase)) { if (!parPoint.has(t.point)) parPoint.set(t.point, []); parPoint.get(t.point).push(t); }
+      let i = 0;
+      for (const [point, L] of parPoint) this.ajoute({ type: 'point', id: point, point, num: ++i, nom: this.fiche.points[point].nom, n: L.length });
+    }
+    // deux repères sur la même pièce (énergie hydraulique et essai à la console) : le second est décalé à l'écran
+    const vus = new Map(); for (const m of this.marques) { const k = m.point; m.decale = vus.get(k) || 0; vus.set(k, m.decale + 1); }
+  }
+
+  ajoute(m) {
+    const r = this.reperes[m.point];
+    if (!r) return;
+    const el = document.createElement('div');
+    el.className = 'ent-marque ' + (m.type === 'energie' ? 'energie' : 'point');
+    el.innerHTML = m.type === 'energie'
+      ? `<i><svg viewBox="0 0 20 22" aria-hidden="true"><rect x="3" y="9" width="14" height="11" rx="2" fill="currentColor"/><path d="M6 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i><span>${m.num}. ${esc(m.nom)}</span>`
+      : `<i>${m.num}</i><span>${esc(m.nom)}${m.n > 1 ? ` · ${m.n}` : ''}</span>`;
+    this.racine.appendChild(el);
+    this.marques.push({ ...m, el, r, ecran: new THREE.Vector2(), vu: false, largeur: el.querySelector('span').textContent.length * 7.2 + 24 });
+  }
+
+  position(r) { return r.noeud.parent ? r.noeud.localToWorld(r.local.clone()) : r.monde.clone(); }
+
+  // à chaque image : les repères suivent leur pièce à l'écran (au travers de la machine : on voit où est la pièce)
+  maj() {
+    if (!this.p || !this.marques.length) return;
+    const W = innerWidth, H = innerHeight, cam = this.camera.position, ouvert = !$('#ent-carte').hidden || !$('#ent-fiche').hidden;
+    this.racine.hidden = ouvert;
+    for (const m of this.marques) {
+      const w = this.position(m.r), s = w.project(this.camera);
+      m.d = this.position(m.r).distanceTo(cam);
+      m.vu = s.z < 1 && Math.abs(s.x) < 1.1 && Math.abs(s.y) < 1.1 && m.d < 16;
+      m.ecran.set((s.x + 1) / 2 * W, (1 - s.y) / 2 * H + m.decale * 30);
+      m.el.style.display = m.vu ? '' : 'none';
+      if (m.vu) m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)`;
+    }
+    // étiquettes : la plus proche d'abord ; une étiquette qui en chevaucherait une autre ne garde que son numéro
+    const poses = [];
+    for (const m of this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d)) {
+      const r = { x0: m.ecran.x - 16, x1: m.ecran.x + 22 + m.largeur, y0: m.ecran.y - 16, y1: m.ecran.y + 16 };
+      const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
+      m.el.classList.toggle('loin', !libre);
+      poses.push(libre ? r : { x0: r.x0, x1: r.x0 + 32, y0: r.y0, y1: r.y1 });
+    }
+  }
+
+  // repère le plus proche d'un point de l'écran (clic, toucher, centre de l'écran quand la souris est verrouillée)
+  vise(x, y, rayon = 34) {
+    let meilleur = null, dm = rayon;
+    for (const m of this.marques) { if (!m.vu) continue; const d = Math.hypot(m.ecran.x - x, m.ecran.y - y); if (d < dm) { dm = d; meilleur = m; } }
+    return meilleur;
+  }
+
+  survol(x, y) { const m = this.vise(x, y); for (const k of this.marques) k.el.classList.toggle('survol', k === m); return m; }
+
+  choisit(x, y) {
+    if (!this.p) return false;
+    const m = this.vise(x, y); if (!m) return false;
+    if (m.type === 'energie') this.carteEnergie(m.id); else this.carteTache(restantes(this.p, this.p.phase).find(t => t.point === m.point));
+    return true;
+  }
+
+  // ---------------- regard vers la zone ----------------
+  // Postes possibles le long des deux parois et aux deux bouts de la foreuse ; on garde celui d'où l'on voit le plus de
+  // repères de la phase dans le champ, à une distance de travail, avec le moins d'obstacles devant (rayons sur le décor).
+  vers(points) {
+    const P = points.map(id => this.reperes[id]).filter(Boolean).map(r => this.position(r));
+    if (!P.length) return;
+    const B = this.ctl.bornes || { xmin: -1e9, xmax: 1e9, zmin: -2.45, zmax: 2.45 }, oeil = this.ctl.oeil;
+    const c = P.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(P.length);
+    const xs = P.map(v => v.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const zb = [B.zmin + 0.15, B.zmax - 0.15], cands = [];
+    for (const z of zb) for (const dx of [-1.6, -0.6, 0.6, 1.6]) cands.push(new THREE.Vector3(c.x + dx, oeil, z));
+    for (const x of [x0 - 2.4, x1 + 2.4]) for (const z of [-1, 0, 1]) cands.push(new THREE.Vector3(x, oeil, z));
+    // obstacles : tout le décor visible sauf la foreuse elle-même (les repères sont dedans) ; champ selon l'écran
+    const ray = new THREE.Raycaster(), d = new THREE.Vector3(), cubex = this.ch.cubex;
+    const dedans = o => { for (let v = o; v; v = v.parent) { if (v === cubex) return true; if (!v.visible) return true; } return false; };
+    const demiChamp = Math.min(0.75, 0.85 * Math.atan(Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect));
+    let meilleur = null;
+    for (const q of cands) {
+      if (q.x < B.xmin || q.x > B.xmax) continue;
+      const vise = c.clone().sub(q).setY(0).normalize();
+      let score = 0;
+      for (const v of P) {
+        d.copy(v).sub(q); const L = d.length(), h = d.clone().setY(0).normalize();
+        if (L < 1 || L > 6.5 || h.dot(vise) < Math.cos(demiChamp)) continue;   // hors du champ ou trop près, trop loin
+        ray.set(q, d.normalize()); ray.far = L;
+        score += ray.intersectObjects(this.ch.scene.children, true).some(i => !dedans(i.object)) ? 1 : 3;
+      }
+      score -= c.distanceTo(q) * 0.05;
+      if (!meilleur || score > meilleur.score) meilleur = { q, score };
+    }
+    const pos = meilleur.q, v = c.clone().sub(pos);
+    this.ctl.place(pos.x, pos.z, Math.atan2(-v.x, -v.z), Math.max(-0.6, Math.atan2(c.y - oeil, Math.hypot(v.x, v.z))));
+  }
+
+  // ---------------- phase ----------------
+  majPhase(regarder) {
+    const p = this.p;
+    const nom = { marche: 'Essais foreuse en marche', cadenassage: 'Cadenassage des énergies', arret: 'Inspection foreuse cadenassée' }[p.phase];
+    const reste = p.phase === 'cadenassage' ? this.fiche.energies.filter(e => !p.energies[e.id]).length : restantes(p, p.phase).length;
+    const total = p.phase === 'cadenassage' ? this.fiche.energies.length : dePhase(p, p.phase).length;
+    $('#ent-phase').textContent = `${nom} · ${total - reste} / ${total}`;
+    const suite = $('#ent-btn-suite');
+    suite.hidden = p.phase === 'cadenassage';
+    suite.textContent = p.phase === 'marche' ? 'Arrêter et cadenasser' : 'Voir la fiche remplie';
+    suite.classList.toggle('pret', reste === 0);
+    this.majMarques();
+    if (regarder) this.vers(p.phase === 'cadenassage' ? this.fiche.energies.map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
+  }
+
+  suite() {
+    const p = this.p;
+    if (p.phase === 'marche') {
+      const r = restantes(p, 'marche').length;
+      finitEssais(p); this.majPhase(true);
+      this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Foreuse arrêtée : cadenassez chaque énergie, dans l\'ordre des numéros.', 4800);
+    } else this.montreBilan();
+  }
+
+  // ---------------- cartes ----------------
+  ouvreCarte(html, classe = '') {
+    $('#ent-carte-contenu').innerHTML = html; $('#ent-carte').className = classe; $('#ent-carte').hidden = false; this.ctl.actif = false;
+    this.racine.hidden = true;
+  }
+  fermeCarte() { $('#ent-carte').hidden = true; this.ctl.actif = true; }
+
+  lexique(t) {
+    if (!t.lexique?.length) return '';
+    return `<div class="ent-mots">${t.lexique.map(m => `<button class="sec ent-mot" data-mot="${esc(m)}">${esc(m)}</button>`).join('')}<p class="ent-def" hidden></p></div>`;
+  }
+  brancheLexique() {
+    for (const b of document.querySelectorAll('#ent-carte .ent-mot')) b.onclick = () => {
+      const p = $('#ent-carte .ent-def'), m = b.dataset.mot, ouvert = !p.hidden && p.dataset.mot === m;
+      p.hidden = ouvert; p.dataset.mot = m; p.innerHTML = `<b>${esc(m)} :</b> ${esc(fr(this.fiche.lexique[m]))}`;
+      for (const x of document.querySelectorAll('#ent-carte .ent-mot')) x.classList.toggle('actif', !ouvert && x === b);
+    };
+  }
+
+  carteEnergie(id) {
+    const e = this.fiche.energies.find(x => x.id === id), i = this.fiche.energies.indexOf(e);
+    this.ouvreCarte(`
+      <div class="ent-tete energie"><span>Cadenassage · ${i + 1} / ${this.fiche.energies.length}</span><span>${esc(this.fiche.points[e.point].nom)}</span></div>
+      <h2>${esc(e.nom)}</h2>
+      <section><h3>Le geste</h3><p>${esc(fr(e.geste))}</p></section>
+      <section><h3>Pourquoi</h3><p>${esc(fr(e.pourquoi))}</p></section>
+      <div class="pied"><button class="sec" id="ent-annule">Plus tard</button><button id="ent-cadenasse">${id === 'essai' ? 'Essai fait : rien ne démarre' : 'Cadenas posé'}</button></div>`, 'energie');
+    $('#ent-annule').onclick = () => this.fermeCarte();
+    $('#ent-cadenasse').onclick = () => {
+      const r = cadenasse(this.fiche, this.p, id);
+      if (!r.ok && r.raison === 'essai-trop-tot') { this.toast('L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.', 4200); return; }
+      this.fermeCarte();
+      if (r.fini) { this.majPhase(true); this.toast('Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200); }
+      else this.majPhase(false);
+    };
+  }
+
+  carteTache(t) {
+    if (!t) return;
+    const p = this.p, e = p.etats[t.id], L = restantes(p, p.phase).filter(x => x.point === t.point);
+    const tete = `<div class="ent-tete"><span>${esc(this.fiche.zones.find(z => z.id === t.zone).nom)} · ${esc(this.fiche.points[t.point].nom)}</span>${L.length > 1 ? `<span>${L.indexOf(t) + 1} / ${L.length} ici</span>` : ''}</div>
+      <p class="ent-ligne">Ligne de la fiche</p><h2>${esc(fr(t.texte))}</h2>${t.spec && t.type !== 'changer' ? `<p class="ent-spec">Spec OEM : <b>${esc(t.spec)}</b></p>` : ''}${this.lexique(t)}`;
+    let corps = '';
+    if (t.type === 'inspecter') {
+      corps = t.essai
+        ? `<section class="ent-constat"><h3>Essai</h3><button id="ent-essai">${esc(t.essai)}</button><p id="ent-vu" hidden>${esc(fr(constat(t, e)))}</p></section>`
+        : `<section class="ent-constat"><h3>Ce que vous constatez</h3><p id="ent-vu">${esc(fr(constat(t, e)))}</p></section>`;
+      corps += `<div class="pied ent-juge"${t.essai ? ' hidden' : ''}><button class="ent-afaire" data-r="afaire">À faire</button><button class="ent-verifie" data-r="verifie">Vérifié</button></div>`;
+    } else if (t.type === 'regler') {
+      corps = `<section class="ent-reglage"><h3>Cadran</h3><div class="ent-cadran">${this.cadran(t, e)}</div>
+        <div class="ent-vis"><button class="sec" data-s="-1" aria-label="Desserrer la vis de réglage">−</button><span>Vis de réglage</span><button class="sec" data-s="1" aria-label="Serrer la vis de réglage">+</button></div></section>
+        <div class="pied"><button class="ent-verifie" id="ent-valide">Valider la lecture</button></div>`;
+    } else {
+      corps = `<section><h3>${esc(fr(t.question))}</h3><div class="ent-choix">${e.choix.map(c => `<button class="sec" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div></section>`;
+    }
+    this.ouvreCarte(tete + corps + '<div id="ent-retour"></div>');
+    this.brancheLexique();
+    const verdict = (v, texte) => {
+      const suivante = restantes(p, p.phase).find(x => x.point === t.point);
+      $('#ent-retour').innerHTML = `<section class="ent-verdict ${v.juste ? 'juste' : 'faux'}"><h3>${v.juste ? 'Juste' : 'À revoir'}</h3><p>${texte}</p></section>
+        <div class="pied"><button id="ent-suivant">${suivante ? 'Ligne suivante ici' : 'Continuer'}</button></div>`;
+      for (const b of document.querySelectorAll('#ent-carte .ent-juge button, #ent-carte .ent-vis button, #ent-valide, #ent-carte .ent-choix button')) b.disabled = true;
+      $('#ent-suivant').onclick = () => { this.fermeCarte(); this.majPhase(false); if (suivante) this.carteTache(suivante); else this.finPhase(); };
+      $('#ent-suivant').focus();
+    };
+    if (t.type === 'inspecter') {
+      if (t.essai) $('#ent-essai').onclick = () => { $('#ent-vu').hidden = false; $('#ent-essai').disabled = true; $('#ent-carte .ent-juge').hidden = false; };
+      for (const b of document.querySelectorAll('#ent-carte .ent-juge button')) b.onclick = () => {
+        const v = repond(t, e, b.dataset.r);
+        verdict(v, e.defaut ? `C'est un défaut : ligne à cocher « À faire ». Note attendue : ${esc(fr(v.note))}`
+          : `Rien d'anormal : ligne à cocher « Vérifié ».${b.dataset.r === 'afaire' ? ' Une fausse alerte immobilise la foreuse pour rien.' : ''}`);
+      };
+    } else if (t.type === 'regler') {
+      for (const b of document.querySelectorAll('#ent-carte .ent-vis button')) b.onclick = () => { tourneVis(t, e, +b.dataset.s); $('#ent-carte .ent-cadran').innerHTML = this.cadran(t, e); };
+      $('#ent-valide').onclick = () => {
+        const v = repond(t, e, null), u = t.reglage.unite;
+        verdict(v, v.juste ? (e.valeur !== e.lu ? `Lu ${fmt(e.lu)} ${u} : hors spec. Réglé à ${fmt(e.valeur)} ${u}, dans la spec (${esc(t.spec)}).` : `Lecture dans la spec (${esc(t.spec)}).`)
+          : `${fmt(e.valeur)} ${u} est hors spec (${esc(t.spec)}) : il fallait tourner la vis jusqu'à la zone verte avant de valider.`);
+      };
+    } else {
+      for (const b of document.querySelectorAll('#ent-carte .ent-choix button')) b.onclick = () => {
+        const v = repond(t, e, b.dataset.c);
+        if (!v.juste) { b.classList.add('faux'); b.disabled = true; this.toast(`Non : ${b.dataset.c} ne va pas ici. Essayez encore.`, 2600); return; }
+        b.classList.add('juste');
+        verdict({ juste: e.reponse.juste }, `${esc(t.choix[0])} : c'est la bonne. Ligne faite.${e.reponse.juste ? '' : ' (pas du premier coup)'}`);
+      };
+    }
+  }
+
+  finPhase() {
+    const p = this.p;
+    if (restantes(p, p.phase).length) return;
+    if (p.phase === 'marche') this.toast('Essais en marche terminés. Touchez « Arrêter et cadenasser ».', 4200);
+    else if (p.phase === 'arret') this.toast('Toutes les lignes sont faites. Touchez « Voir la fiche remplie ».', 4200);
+  }
+
+  // cadran : arc de 270°, zone verte de la spec, aiguille sur la valeur
+  cadran(t, e) {
+    const r = t.reglage, A0 = -225, A1 = 45, ang = v => (A0 + (A1 - A0) * Math.min(1, Math.max(0, v / r.echelle))) * Math.PI / 180;
+    const pt = (v, R) => [60 + R * Math.cos(ang(v)), 60 + R * Math.sin(ang(v))].map(x => x.toFixed(2));
+    const arc = (a, b, R) => { const [x0, y0] = pt(a, R), [x1, y1] = pt(b, R), grand = (b - a) / r.echelle * 270 > 180 ? 1 : 0; return `M${x0} ${y0}A${R} ${R} 0 ${grand} 1 ${x1} ${y1}`; };
+    const lo = r.cible !== undefined ? r.cible - r.tol : (r.min ?? 0), hi = r.cible !== undefined ? r.cible + r.tol : (r.max ?? r.echelle);
+    const n = 10, ticks = Array.from({ length: n + 1 }, (_, i) => { const v = r.echelle * i / n, [a, b] = pt(v, 50), [c, d] = pt(v, 44), [tx, ty] = pt(v, 35);
+      return `<path d="M${a} ${b}L${c} ${d}"/>${i % 2 === 0 ? `<text x="${tx}" y="${ty}">${fmt(v)}</text>` : ''}`; }).join('');
+    const [nx, ny] = pt(e.valeur, 44), ok = enSpec(r, e.valeur);
+    return `<svg viewBox="0 0 120 112" role="img" aria-label="Cadran : ${fmt(e.valeur)} ${r.unite}">
+      <circle cx="60" cy="60" r="56" class="fond"/><path d="${arc(0, r.echelle, 50)}" class="piste"/><path d="${arc(Math.max(0, lo), Math.min(r.echelle, hi), 50)}" class="spec"/>
+      <g class="ticks">${ticks}</g><path d="M60 60L${nx} ${ny}" class="aiguille"/><circle cx="60" cy="60" r="4" class="axe"/>
+      <text x="60" y="86" class="val ${ok ? 'ok' : 'hors'}">${fmt(e.valeur)}</text><text x="60" y="97" class="unite">${r.unite}</text></svg>`;
+  }
+
+  // ---------------- fiche en cours et bilan ----------------
+  tableau(lignes, corrige) {
+    const zones = this.fiche.zones.filter(z => lignes.some(l => l.t.zone === z.id));
+    return zones.map(z => `<h3>${esc(z.nom)}</h3><table class="ent-table"><thead><tr><th>Tâche d'entretien</th><th>Spec OEM</th><th>Vérifié</th><th>À faire</th><th>Notes</th></tr></thead><tbody>${
+      lignes.filter(l => l.t.zone === z.id).map(({ t, e }) => {
+        const r = e.reponse, cl = !corrige || !r ? '' : r.juste ? 'juste' : 'faux';
+        let note = r?.note || '';
+        if (corrige && e.defaut && t.type === 'inspecter' && r?.choix !== 'afaire') note = `Défaut manqué : ${t.defauts[e.variante].note}`;
+        if (corrige && !r) note = e.defaut ? `Non faite. Défaut : ${t.type === 'inspecter' ? t.defauts[e.variante].note : 'lecture hors spec'}` : 'Non faite';
+        return `<tr class="${cl}"><td>${esc(fr(t.texte))}</td><td>${esc(t.spec || '')}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
+      }).join('')}</tbody></table>`).join('');
+  }
+
+  montreFiche() {
+    const p = this.p; if (!p) return;
+    $('#ent-fiche-contenu').innerHTML = `<h2>Fiche en cours</h2><p class="aide">Les lignes cochées jusqu'ici. La correction vient à la fin.</p>${this.tableau(bilan(p).lignes, false)}`;
+    $('#ent-fiche').hidden = false; this.ctl.actif = false;
+  }
+
+  montreBilan() {
+    const p = this.p; if (!p) return;
+    const b = bilan(p), date = new Date().toLocaleDateString('fr-CA');
+    $('#ent-bilan-contenu').innerHTML = `
+      <div class="ent-entete"><div><b>Programme d'entretien mensuel</b><span>Foreuse ITH · Machines Roger International</span></div>
+        <dl><dt>Unité</dt><dd>Cubex MRI 5200</dd><dt>Date</dt><dd>${date}</dd></dl></div>
+      <div class="score"><b>${b.justes} / ${b.total}</b> lignes justes<br><span>${b.faites} faites sur ${b.total} · ${b.defauts} défaut${b.defauts > 1 ? 's' : ''} caché${b.defauts > 1 ? 's' : ''}, ${b.defauts - b.manques.length} trouvé${b.defauts - b.manques.length > 1 ? 's' : ''} · ${b.faussesAlertes.length} fausse${b.faussesAlertes.length > 1 ? 's' : ''} alerte${b.faussesAlertes.length > 1 ? 's' : ''}</span></div>
+      ${b.manques.length ? `<p class="ent-alerte">Défauts manqués : ${b.manques.map(l => esc(fr(l.t.texte))).join(' ; ')}.</p>` : ''}
+      ${this.tableau(b.lignes, true)}`;
+    for (const s of ['#ent-carte', '#ent-fiche', '#ent-hud']) $(s).hidden = true;
+    this.videMarques(); $('#ent-bilan').hidden = false; this.ctl.actif = false;
+  }
+}
