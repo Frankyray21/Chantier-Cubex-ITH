@@ -3,6 +3,14 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Moteurs de la tête de rotation dégagés (v75)
+
+François (2026-12-15), capture de la tête à l'appui : « retire ce qui couvre le moteur ». La coque rouge en tôle
+cintrée (`Cubex_Tete_Rouge_v2`, détail ajouté dans Unreal) entourait la tête de rotation et cachait ses moteurs.
+Elle n'est pas dans le manuel de la Cubex : retirée de la scène et gardée dans `archive/` (voir `archive/LISEZMOI.md`).
+La tête du modèle pieces-3d (carter, deux moteurs de rotation, joint tournant) est maintenant visible telle quelle.
+Le jeu télécharge 19 Ko de moins.
+
 ## Reprise après une mise en veille (v74)
 
 Suite du plan « expérience, réalisme, appareils », côté téléphone et tablette. Quand le navigateur retire la carte

@@ -48,3 +48,15 @@ François : « pas besoin entreposé grillage ».
   `modeles/panneau_grillage.glb`), posé au front derrière le panier de la Cubex (X 55, Y 180, lacet 90°).
 - Il n'est plus posé : `SUPPORT_GRILLAGE = false` dans `poseRangee()` (`js/scene.js`). Le code et le GLB restent.
 - Pour le remettre : `SUPPORT_GRILLAGE = true`.
+
+## Coque rouge de la tête de rotation (retirée en version 75, 2026-12-15)
+
+François, capture de la tête à l'appui : « retire ce qui couvre le moteur ». La coque rouge en tôle cintrée,
+ajoutée dans Unreal par-dessus la tête de rotation du modèle pieces-3d, cachait les moteurs de rotation (manuel
+P15125-MRI, F18 réf. 4). Elle n'est pas dans le manuel : retirée de la scène.
+
+- Modèle conservé : `archive/Cubex_Tete_Rouge_v2.glb` (était `modeles/Cubex_Tete_Rouge_v2.glb`, nœud posé en
+  X 6,84, Y 1,915, Z -0,40, suivait le chariot). Il n'est plus téléchargé par le jeu ni gardé hors ligne.
+- Liste dans le code : `noms` et `suiveurs` de `detailsCubex()` (`js/scene.js`). Pour la remettre : recopier le
+  fichier dans `modeles/`, rajouter son nom aux deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`.
+- Restent : la tête de rotation du modèle pieces-3d (carter, moteurs, joint tournant), la lampe DEL et les boyaux du mât.

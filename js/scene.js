@@ -511,17 +511,18 @@ export class Chantier {
   }
 
   // Détails ajoutés dans Unreal (dossier Cubex_Details) : maillages générés en coordonnées monde,
-  // posés à l'origine. La tête, la lampe et les boyaux du haut suivent la tête au repos (la Cubex
+  // posés à l'origine. La lampe et les boyaux du haut suivent la tête au repos (la Cubex
   // animée d'Unreal part 27,7 cm plus bas ; ici la tête est à sa position du modèle pieces-3d).
   async detailsCubex() {
-    const noms = ['Cubex_Panier_v3', 'Cubex_Capot', 'Cubex_Tete_Rouge_v2', 'Cubex_Distributeur', 'Cubex_Boulonnerie',
+    // (v75) 'Cubex_Tete_Rouge_v2' retirée : sa coque rouge cachait les moteurs de rotation de la tête (archive/LISEZMOI.md)
+    const noms = ['Cubex_Panier_v3', 'Cubex_Capot', 'Cubex_Distributeur', 'Cubex_Boulonnerie',
       'Cubex_Lampe_DEL', 'Cubex_Boyaux_Mat_Haut5', 'Cubex_Boyaux_Mat_Bas2'];
     const reglage = { Boulon: [0.9, 0.4], Chrome: [1, 0.15], Inox: [0.9, 0.35], Embout: [0.9, 0.35], Chaine: [0.9, 0.45],
       Rouge: [0.3, 0.55], Tole: [0.4, 0.5], Deploye: [0.6, 0.6], Grille: [0.6, 0.6], Noir: [0.2, 0.7], Caoutchouc: [0, 0.85],
       Spirale: [0.1, 0.7], SpiraleNoire: [0, 0.8], Plastique: [0, 0.6], Bleu: [0, 0.55], Jaune: [0.2, 0.55], Boitier: [0.5, 0.5] };
     const lumineux = { Lentille: 3, VoyantVert: 2, Ambre: 1.5, Ecran: 0.8 };
     const groupe = new THREE.Group(); groupe.name = 'Cubex_Details'; this.scene.add(groupe);
-    const suiveurs = new Set(['Cubex_Tete_Rouge_v2', 'Cubex_Lampe_DEL', 'Cubex_Boyaux_Mat_Haut5']);
+    const suiveurs = new Set(['Cubex_Lampe_DEL', 'Cubex_Boyaux_Mat_Haut5']);
     this.suitChariot = new THREE.Group(); this.suitChariot.name = 'Cubex_Suit_Chariot'; this.scene.add(this.suitChariot);
     await Promise.all(noms.map(async n => {
       const o = (await this.charge(n + '.glb')).scene; o.name = n;
