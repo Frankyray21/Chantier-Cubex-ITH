@@ -20,6 +20,7 @@ import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 import { degageCollet, TROU, LOVE } from './arrosage.js';
+import { resoutReperes } from './entretien.js';
 // (v66) Teintes et finis de la Cubex d'après les photos de terrain (voir cubexDetaillee). Clés = noms de la palette p3d.
 const PALETTE_CUBEX = {
   red: { c: 0x8e0d14, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.16 },        // rouge Machines Roger, vernis neuf
@@ -762,6 +763,8 @@ export class Chantier {
     prepareEquipements(this);   // équipements déplaçables (amenagement.js) : avant la fusion et memorise()
     this.majReliefSol();        // dénivelé du sol, plat sous tout ce qui est posé (v36)
     this.asseoirTravailleurs();
+    // (v76) repères des pièces de la fiche d'entretien mensuel : avant la fusion, tant que les pièces ont leurs maillages
+    this.reperesEntretien = resoutReperes(this, this.pointsEntretien);
     this.fusionneDecor();
     this.fusionneCorps();
     if (this.mobile) { this.decoupeFixes(); this.prepareDistance(); }

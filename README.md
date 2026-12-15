@@ -3,6 +3,44 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Entretien mensuel (v76)
+
+Demande de François (2026-12-15) : rendre interactif le programme d'entretien mensuel de la foreuse ITH (fiche Excel
+Machines Roger de 5 pages). Il a confirmé que la fiche vaut pour la Cubex 5200, qu'on peut la montrer dans le jeu public
+et qu'on en corrige l'orthographe. Nouveau choix du menu : « Entretien mensuel ».
+
+- **Fiche en données** (`donnees/entretien_mensuel.json`) : 76 lignes réparties en 5 zones (Tram 9, Hydraulique 18,
+  Eau et Rockdrill 11, Pneumatique 20, Mât 18), orthographe corrigée. Deux lignes conditionnelles de l'original sont
+  fondues dans la ligne qu'elles suivent (nettoyage du réservoir après un flush ; filtre à huile avec l'huile du
+  compresseur). « Enlever shims », écrit dans la colonne des specs du gearbox, va avec le Slideover.
+- **Chaque ligne sur sa pièce** : 42 points reliés aux pièces du manuel P15125-MRI (pages F04 à F18 : planétaire F05
+  n° 7, filtres haute pression F13 n° 17, valve Load / Unload F09 n° 18, soupape de sûreté F08 n° 11…). Leurs repères
+  sont pris pendant la construction de la scène, avant la fusion du décor (`resoutReperes`, `js/entretien.js`), et
+  suivent le mât quand il bouge. À l'écran, un repère numéroté par pièce, vu au travers de la machine.
+- **Déroulement** : essais foreuse en marche (réglages et essais de fonctions), puis cadenassage des cinq énergies dans
+  l'ordre (600 V, air et purge du Receiver, hydraulique et gravité, eau, essai de démarrage en dernier), puis inspection
+  foreuse cadenassée. Le poste de vue de chaque étape est choisi le long des parois ou aux bouts de la foreuse, là où le
+  plus de repères sont dans le champ sans obstacle.
+- **Trois sortes de lignes** (`js/entretien-logique.js`) :
+  - *inspecter* : un constat écrit (normal, ou un défaut tiré au hasard, environ un tiers des lignes, au moins 2) ;
+    « Vérifié » ou « À faire ». Les essais (freins Ausco, Pull Down, Holdback, ASCO, arrêts automatiques…) se lancent
+    d'un bouton avant le constat.
+  - *régler* : un cadran avec la zone verte de la spec (500 et 2 800 PSI des pompes, 2 200 PSI de la Slip Plate,
+    80 PSI d'air, 2 à 5 GPM…) et une vis − / + ; valider hors spec est une faute.
+  - *changer* : choisir la pièce ou le réglage parmi trois (401037, 417051, 3180142, 80W90, TPS 500 / ON 12…) ; la spec
+    n'est pas montrée avant la réponse.
+- **Lexique** : 34 mots du terrain (lousse, Holdback, Slideover, châteaux et plongeurs…) touchables sur chaque ligne.
+- **Fin** : la fiche remplie, en-tête Machines Roger, corrigée ligne par ligne (défauts manqués, fausses alertes,
+  lectures hors spec), avec la note attendue.
+- Menu : une 8e activité. Il tient toujours sans défiler sur les 29 tailles d'écran où il tenait (descriptions retirées
+  sur téléphone tenu à la verticale sous 680 points de haut, cinq colonnes à l'horizontale).
+- `essais/entretien.test.mjs` (9 essais) : fiche complète et cohérente, plus aucune faute de l'original, lectures de
+  défaut toujours hors spec, tirage rejouable, verdicts, vis de réglage, ordre du cadenassage, bilan.
+
+**Limites.** Les constats sont écrits : la machine 3D ne montre pas encore le défaut (fuite, chenille lâche). Les essais
+ne passent pas par la console simulée (« Piloter la Cubex »). Les seuils des défauts sans spec dans la fiche (usure
+des sprockets en %, tension de chenille) sont décrits par leurs signes, sans chiffre inventé.
+
 ## Moteurs de la tête de rotation dégagés (v75)
 
 François (2026-12-15), capture de la tête à l'appui : « retire ce qui couvre le moteur ». La coque rouge en tôle
