@@ -1,4 +1,4 @@
-// empreinte-scene.cjs <port> <profil> <sortie.txt> [images=200] [requête] : empreinte de toute la scène du jeu.
+// empreinte-scene.cjs <port> <profil> <sortie.txt> [images=200] [requête] [visites=1] : empreinte de toute la scène du jeu.
 // Sert à prouver qu'un changement de code ne change rien à la scène (v72 : calculs du lancement récrits). Ouvre le jeu
 // servi sur http://127.0.0.1:<port>/ dans Chromium (Playwright) et écrit, une fois le jeu prêt et avant toute image du
 // jeu, une ligne par objet, triée : chemin, type, pose, géométrie (chaque attribut : type, taille, empreinte des octets),
@@ -8,26 +8,37 @@
 // Deux versions du jeu ont la même scène si leurs fichiers sont identiques (diff). Seule la ligne de bilan (elle
 // commence par {"objets") peut différer : l'ordre de sa liste de textures suit l'ordre d'arrivée des modèles.
 // profil : ordi | tab | cell. requête : paramètres de la page (ex. effets=0).
+// visites (v77) : nombre de visites de suite dans le même navigateur (même service worker, même réserve des calculs du
+// lancement). La première est une première visite (page pas encore servie par le service worker : rien n'est gardé), la
+// deuxième calcule et garde, les suivantes relisent. Chaque visite après la première écrit <sortie>-visite<k>.txt (et
+// <sortie>-visite<k>-apres<images>.txt) et dit ce qu'a fait la réserve : les fichiers de toutes les visites doivent
+// être identiques. Avec plusieurs visites le jeu est ouvert par http://localhost (le service worker ne s'inscrit pas
+// sur 127.0.0.1) ; avec une seule, par http://127.0.0.1, sans service worker, comme avant.
 //   outils/mesure/avec-serveurs.sh 8790:. -- node outils/mesure/empreinte-scene.cjs 8790 tab /tmp/apres.txt
 const { chromium, devices } = require('playwright'); const fs = require('fs');
 (async () => {
-  const [port = '8790', profil = 'ordi', sortie = 'empreinte.txt', attente = '200', requete = ''] = process.argv.slice(2);
+  const [port = '8790', profil = 'ordi', sortie = 'empreinte.txt', attente = '200', requete = '', visites = '1'] = process.argv.slice(2);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const dev = profil === 'tab' ? devices['Galaxy Tab S4 landscape'] : profil === 'cell' ? devices['Galaxy S9+ landscape'] : {};
   const c = await b.newContext({ ...dev, deviceScaleFactor: 1, viewport: { width: 320, height: 200 } });
-  const p = await c.newPage(); p.setDefaultTimeout(900000);
-  const err = []; p.on('pageerror', e => err.push('page: ' + e.message.slice(0, 200)));
-  p.on('console', m => { const t = m.text(); if (m.type() === 'error' || /GL_INVALID|WebGL: INVALID/.test(t)) err.push('console: ' + t.slice(0, 200)); });
-  await p.addInitScript(() => {
+  const hote = +visites > 1 ? 'localhost' : '127.0.0.1';
+  await c.addInitScript(() => {
     let cubex; Object.defineProperty(window, '__cubex', { configurable: true, get: () => cubex, set(v) {
       cubex = v; let pret = false;
       Object.defineProperty(v, 'pret', { configurable: true, get: () => pret, set(x) { pret = x; if (x) { try { v.ch.renderer.setAnimationLoop(null); if (v.cadence) { v.cadence.image = () => null; } } catch (e) { console.error(e); } } } });
     } });
   });
+  for (let visite = 1; visite <= +visites; visite++) {
+  const p = await c.newPage(); p.setDefaultTimeout(900000);
+  const fichier = visite === 1 ? sortie : sortie.replace(/\.txt$/, `-visite${visite}.txt`);
+  const err = []; p.on('pageerror', e => err.push('page: ' + e.message.slice(0, 200)));
+  p.on('console', m => { const t = m.text(); if (m.type() === 'error' || /GL_INVALID|WebGL: INVALID/.test(t)) err.push('console: ' + t.slice(0, 200)); });
   const t0 = Date.now();
-  await p.goto(`http://127.0.0.1:${port}/index.html${requete ? '?' + requete : ''}`);
+  await p.goto(`http://${hote}:${port}/index.html${requete ? '?' + requete : ''}`);
   await p.waitForFunction(() => window.__cubex?.pret, null, { timeout: 900000 });
   const tPret = Date.now() - t0;
+  // réserve des calculs du lancement : sa séance est close (confirmée ou effacée) avant la visite suivante
+  const calculs = await p.evaluate(async () => { const c = window.__cubex.calculs; if (!c?.fin) return null; const e = await c.fin; return `${c.ligne} (${e.raison})`; });
   const empreinte = () => p.evaluate(() => {
     const C = window.__cubex, ch = C.ch, THREE = C.THREE;
     ch.renderer.setAnimationLoop(null);
@@ -91,8 +102,8 @@ const { chromium, devices } = require('playwright'); const fs = require('fs');
   });
   const ecrit = (r, f) => { r.lignes.sort(); if (r.stats.textures) delete r.stats.textures.ms; fs.writeFileSync(f, r.lignes.join('\n') + '\n== ÉTATS ==\n' + r.extra.filter(x => !/^ch\.reliefTampon:/.test(x)).join('\n') + '\n== BILAN ==\n' + JSON.stringify(r.stats) + '\n'); };
   // 1) à l'instant « prêt » : aucune image du jeu n'a tourné
-  let r = await empreinte(); ecrit(r, sortie);
-  console.log(`${sortie} : ${r.lignes.length} objets, ${r.stats.geometries} géométries, ${r.stats.materiaux} matériaux, ${r.extra.length} états ; prêt en ${(tPret / 1000).toFixed(1)} s`);
+  let r = await empreinte(); ecrit(r, fichier);
+  console.log(`${fichier} : ${r.lignes.length} objets, ${r.stats.geometries} géométries, ${r.stats.materiaux} matériaux, ${r.extra.length} états ; prêt en ${(tPret / 1000).toFixed(1)} s`);
   // 2) après N images à pas fixe (horloge de la page figée, +50 ms par image) : boyaux, eau, travailleurs, caméra
   const N = +attente;
   if (N > 0) {
@@ -101,9 +112,12 @@ const { chromium, devices } = require('playwright'); const fs = require('fs');
       const C = window.__cubex; let virt = performance.now(); performance.now = () => virt;
       for (let i = 0; i < n; i++) { virt += 50; C.boucle(); if (i % 8 === 7) await new Promise(r => setTimeout(r, 0)); }
     }, N);
-    r = await empreinte(); ecrit(r, sortie.replace(/\.txt$/, `-apres${N}.txt`));
+    r = await empreinte(); ecrit(r, fichier.replace(/\.txt$/, `-apres${N}.txt`));
     console.log(`  après ${N} images à pas fixe (${((Date.now() - t1) / 1000).toFixed(0)} s) : ${r.lignes.length} objets, ${r.extra.length} états`);
   }
+  if (calculs) console.log(`  réserve : ${calculs}`);
   console.log(err.length ? 'ERREURS : ' + err.join(' | ') : 'aucune erreur de page ni de console');
+  await p.close();
+  }
   await b.close();
 })().catch(e => { console.error('ÉCHEC', e); process.exit(1); });

@@ -5,7 +5,7 @@
 // - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont retirés du cache, et retéléchargés
 //   tout de suite si le jeu avait été téléchargé au complet. Hors réseau, l'ancienne version reste en service.
 // La version Unreal (unreal/) a son propre service worker : on n'y touche pas.
-const EMPREINTE = '76-3513d149f13e3f6a';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
+const EMPREINTE = '77-8fcba958adf939b8';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
 const CACHE = 'cubex-site';
 const MANIFESTE = 'hors-ligne.json';
 const ETAT = '__etat-hors-ligne';          // { complet, version, empreinte } : écrit par la page après un téléchargement complet
@@ -73,7 +73,10 @@ self.addEventListener('fetch', e => {
     const r = await cache.match(cle(f));
     if (r) return r;
     try {
-      const n = await fetch(f === 'index.html' && req.mode === 'navigate' ? cle(f) : req);
+      // (v77) demandé au réseau en revalidant, jamais pris tel quel dans le cache HTTP du navigateur : dans les dix
+      // minutes suivant une publication, celui-ci pouvait rendre l'ancien fichier, qui restait alors pour de bon dans
+      // « cubex-site », mêlé à la nouvelle version. (Une navigation ne se redemande pas avec des options : telle quelle.)
+      const n = await (req.mode === 'navigate' ? (f === 'index.html' ? fetch(cle(f), { cache: 'no-cache' }) : fetch(req)) : fetch(req, { cache: 'no-cache' }));
       if (n.ok && n.status === 200 && (await fichiersDuJeu()).has(f)) cache.put(cle(f), n.clone()).catch(() => { });
       return n;
     } catch (err) {

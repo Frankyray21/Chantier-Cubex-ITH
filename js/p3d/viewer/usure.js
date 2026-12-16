@@ -294,6 +294,10 @@ export function usureCubex(racine, opts = {}) {
     // boîte monde → repère ref : le bas de la boîte suffit (ref non tourné en pratique)
   }
   const ton = opts.ton ?? 1;
+  // (jeu v77) opts.cuit : fonction appelée à la place de cuireUsure, avec les mêmes arguments (la matrice est reprise
+  // d'un maillage à l'autre : en garder une copie). Le jeu s'en sert pour remettre les cuissons à plus tard et relire
+  // leur résultat gardé d'une visite à l'autre (js/calculs-gardes.js) ; elle doit marquer la géométrie (userData.usure).
+  const cuit = opts.cuit || cuireUsure;
   let nb = 0;
   const m4 = new THREE.Matrix4();
   racine.traverse((o) => {
@@ -309,7 +313,7 @@ export function usureCubex(racine, opts = {}) {
       if (g.index && !types.includes(2)) { g = g.toNonIndexed(); o.geometry = g; }
       m4.multiplyMatrices(inv, o.matrixWorld);
       // Maillons de chenille (instanciés ou F06) : boue sur tout le tour, même au brin du haut.
-      cuireUsure(g, m4, solY, o.userData.hautUsure ?? (o.isInstancedMesh || fe === 'F06' ? 0.08 : null));
+      cuit(g, m4, solY, o.userData.hautUsure ?? (o.isInstancedMesh || fe === 'F06' ? 0.08 : null));
     }
     const graisse = (opts.graisse ?? prof?.graisse ?? (fe ? GRAISSE[fe] : 0.12)) || 0.12;
     const frot = prof?.frotte ?? (fe && FROTTE[fe] ? 1 : 0);

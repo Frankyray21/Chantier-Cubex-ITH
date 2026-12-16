@@ -261,6 +261,34 @@ export class SystemeBoyaux {
     for (let i = 0; i < n; i++) { this.pas(PAS); if (i % 20 === 0) for (const b of this.boyaux) b.xp.set(b.x); }
     for (const b of this.boyaux) b.xp.set(b.x);
   }
+  // (v77) La mise en place est gardée d'une visite à l'autre (js/calculs-gardes.js, js/reserve.js).
+  /**
+   * Tout ce dont dépend le résultat de stabilise(s) : la durée, les réglages, l'état de chaque boyau et la place dans le
+   * monde des objets qui portent ses raccords. Une donnée lue par pas() qui manquerait ici ferait relire une pose
+   * calculée pour autre chose : TOUTE donnée ajoutée à la simulation doit y figurer.
+   */
+  entrees(s = 2) {
+    const monde = o => { if (!o) return null; o.updateWorldMatrix(true, false); return Array.from(o.matrixWorld.elements); };
+    const fixe = m => (m ? Array.from(m.elements) : null);
+    const E = [PAS, G, s, this.iterations, this.boites.map(bx => [bx.min.x, bx.min.y, bx.min.z, bx.max.x, bx.max.y, bx.max.z])];
+    for (const b of this.boyaux) E.push([b.n, b.h, b.r, b.raideur, b.memoire, b.pli, b.amorti, b.frottement, b.x, b.xp, b.d2, b.d4, b.fixe, b.repos, b.w,
+      b.lap.map(l => [l.k, l.L]), b.ancres.map(a => [a.i, a.local.x, a.local.y, a.local.z, monde(a.obj)]), monde(b.A), fixe(b.MAinv0), monde(b.B), fixe(b.MBinv0)]);
+    for (const f of this.faisceaux) E.push([f.i0, f.i1, f.serre, f.boyaux.map(b => this.boyaux.indexOf(b)), f.idx]);
+    return E;
+  }
+  /** La pose des boyaux après stabilise : la place de chaque particule (recopiée). */
+  pose() { return this.boyaux.map(b => b.x.slice()); }
+  /**
+   * Remet les boyaux dans une pose rendue par pose(), comme si stabilise venait de la calculer : sans vitesse, raccords
+   * et cibles de la mémoire de forme recalculés d'après les objets porteurs. false (et rien de changé) si la pose n'est
+   * pas celle de ces boyaux.
+   */
+  reprend(p) {
+    if (!Array.isArray(p) || p.length !== this.boyaux.length) return false;
+    for (let i = 0; i < p.length; i++) if (!(p[i] instanceof Float32Array) || p[i].length !== this.boyaux[i].x.length) return false;
+    this.boyaux.forEach((b, i) => { b.x.set(p[i]); b.xp.set(p[i]); b.ancre(); b.cibles(); });
+    return true;
+  }
 }
 
 // Boyaux du mât de la Cubex (tracés de donnees/boyaux_mat.json) : 8 hydrauliques en 2 faisceaux sous spirale + air 2 po.

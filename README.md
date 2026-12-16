@@ -3,6 +3,93 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Démarrage plus court aux visites suivantes (v77)
+
+Suite du plan « expérience, réalisme, appareils », choix de François : « Démarrage encore plus court ». Trois calculs
+du lancement donnent toujours le même résultat pour une même version du jeu : l'usure de la Cubex (arêtes et hauteur de
+ses 2,5 millions de sommets), la galerie (roc, treillis, boulons) et la mise en place des boyaux du mât. Après une
+visite saine, leurs résultats sont gardés dans l'appareil (IndexedDB, base `cubex-calculs`, 26 Mo dont 20 pour
+l'usure) et relus aux visites suivantes au lieu d'être refaits. La scène est la même, au bit près.
+
+| Phase « Chargement du chantier » | v76 | v77, visites suivantes |
+| --- | --- | --- |
+| Tablette simulée, 4 fois plus lente | 23,4 s | 18,0 s (− 23 %) |
+| Téléphone simulé, 4 fois plus lent | 22,8 s | 18,2 s (− 20 %) |
+| Ordinateur (ce banc, sans carte graphique) | 7,6 s | 6,4 s (− 15 %) |
+
+Mesuré par `outils/mesure/demarrage.cjs`, un navigateur à la fois, à la troisième visite des deux versions (servies
+par le service worker toutes les deux). Le reste du lancement (préparation de l'affichage : shaders, textures, ombres)
+ne change pas. Reprise avec le code final, dans une autre série : tablette 25,0 s (v76) contre 19,7 s (v77). La
+deuxième visite, celle qui calcule et garde, dure à peu près comme en v76 (23,4 contre 23,4 s dans une série, 26,4
+contre 25,0 s dans l'autre) : le hachage des entrées et l'écriture des 26 Mo coûtent au plus une seconde et demie sur
+tablette lente simulée.
+
+- **Quand ça sert.** Première visite (la page n'est pas encore servie par le service worker) : tout est calculé, rien
+  n'est gardé, comme avant. Deuxième visite : calculé, puis gardé si la séance passe la vérification. Visites
+  suivantes : relu. Après une nouvelle publication, la visite pendant laquelle la mise à jour arrive arrête de relire
+  dès qu'elle la voit et ne garde rien ; la suivante calcule et garde sous le nouveau code ; les autres relisent.
+  Seulement dans un navigateur où tourne le service worker (le site en https) ou dans l'appli Android. Un
+  rechargement forcé, ou `?sw=0`, calcule tout sans rien garder. `?reserve=0` coupe la réserve (comparaisons).
+- **La clé d'un résultat** (`js/reserve.js`) : `nom|code|arithmétique|entrées`. Le code est l'empreinte des noms et
+  des SHA-256 de tous les fichiers de `js/` et de `vendor/` de `hors-ligne.json` : tout changement de code change
+  toutes les clés. L'arithmétique est l'empreinte des résultats des fonctions de `Math` du navigateur : un navigateur
+  dont le sinus rend un autre dernier bit a d'autres clés. Les entrées sont hachées nombre par nombre (64 bits, deux
+  chaînes indépendantes, tous les NaN comptés pareil) : sommets, normales et matrice de chacune des 957 cuissons de
+  l'usure ; pas, forage et boîtes des objets accrochés pour la galerie ; tout l'état des boyaux, leurs réglages et la
+  place de leurs porteurs pour la mise en place. La clé ne dépend pas de l'ordre d'arrivée des modèles.
+- **Règles de confiance** (`js/reserve-garde.js`). Le danger : une page prise dans une mise à jour, qui tourne avec un
+  mélange de vieux et de nouveaux fichiers, dont le calcul serait rangé sous l'empreinte du nouveau code puis relu à
+  toutes les visites. 1) Seule écrit une page servie par le service worker depuis son tout début, sans mise à jour en
+  vue : un petit script en tête de `index.html` le relève avant le premier module (`window.__depart`). 2) Ce qu'elle a
+  écrit ne sert qu'une fois la séance confirmée, à la fin du chargement : même service worker, aucune mise à jour vue,
+  même liste, chaque fichier de code du cache conforme à la liste (SHA-256), aucun script chargé hors de la liste.
+  Sinon tout ce qu'elle a écrit est effacé. La liste des chargements est relevée au début de cette vérification : ce
+  que la page charge ensuite n'a servi à aucun calcul gardé. 3) Une lecture n'a lieu que si la page est toujours dans
+  cet état : c'est revu avant chaque lecture.
+- **Service worker** (`sw.js`) : un fichier demandé au réseau est revalidé (`cache: 'no-cache'`). Jusqu'à la v76,
+  dans les dix minutes qui suivaient une publication, le cache HTTP du navigateur pouvait rendre l'ancien fichier, qui
+  restait alors pour de bon dans « cubex-site », mêlé à la nouvelle version. Un tel reste est maintenant repéré à la
+  vérification et remplacé par le fichier de la liste (redemandé avec `?hl=`, empreinte vérifiée) : la séance suivante
+  est confirmée, et le jeu ne tourne plus avec ce reste.
+- **Place et ménage** : 192 Mo au plus ; un résultat sans usage depuis 30 jours est retiré ; ceux d'une version
+  précédente partent à la première séance confirmée de la nouvelle ; une séance jamais confirmée est effacée, tout de
+  suite ou une heure plus tard si la page a été fermée avant la fin. Une lecture qui tarde plus de 2,5 s est
+  abandonnée : on calcule. L'ouverture de la base a 4 s, comptées quand la page est libre.
+- **Pas gardé** : la construction de la Cubex et la fusion du décor (elles font des objets three.js qu'il faudrait
+  reconstruire de toute façon), le pointage, les normales, le relief, la préparation de l'arrosage et de la saleté,
+  l'usure des pièces de détail.
+- **Mesure** : la case « Mesure » du menu affiche une ligne de plus, par exemple « calculs du lancement : 4 relus ».
+  `window.__cubex.calculs` (`fin`, `etat`, `ligne`) sert aux bancs.
+- **La preuve** : `outils/mesure/empreinte-scene.cjs <port> <profil> <sortie> 200 '' 3` fait trois visites de suite
+  dans le même navigateur (par http://localhost, service worker compris). Les empreintes de la v76 et celles de la v77
+  à la première visite (calcul), à la deuxième (calcul et écriture) et à la troisième (lecture) sont identiques sur
+  ordinateur (2 415 objets, 903 géométries), tablette et téléphone (2 479 objets, 959 géométries), au lancement et
+  après 200 images. `outils/mesure/demarrage.cjs <port> <profil> <ralenti> '' '' 3` mesure la troisième visite.
+- **Essayé dans un vrai navigateur**, visite après visite : calculé, gardé, relu ; résultat abîmé dans la base
+  (écarté, recalculé, remplacé) ; vieux fichier de code dans le cache (rien gardé, fichier remplacé, visite suivante
+  confirmée) ; nouvelle publication arrivée en plein chargement (lectures arrêtées, rien gardé ; la visite suivante
+  garde sous le nouveau code et retire les anciens résultats) ; passage de la v76 à la v77 ; hors réseau ;
+  `?reserve=0`. Piège du banc : `python3 -m http.server` répond « pas changé » (304) à un fichier dont la date ne
+  change pas d'une seconde ; une publication simulée doit dater ses fichiers changés (GitHub Pages compare le contenu).
+- **Deux défauts trouvés sur appareil lent simulé, corrigés avant la publication.** 1) La liste des chargements était
+  relevée à la fin de la vérification : sur tablette 4 fois plus lente, le fil de calcul des ombres (lancé après la
+  préparation de l'affichage) avait déjà chargé ses fichiers, pas encore rangés par le service worker, et la séance
+  n'était jamais confirmée (« fichier de code absent : js/allege-calcul.js »). La liste est maintenant relevée au début
+  de la vérification, quand tous les calculs gardés sont faits ; un fichier chargé à la toute fin, pas encore rangé,
+  est relu une fois 2 s plus tard. 2) L'ouverture de la base avait 4 s comptées à l'horloge : une longue tâche du
+  lancement (plus de 5 s sur tablette lente) retenait en file la réponse de la base, et le délai expirait avant elle.
+  Les 4 s ne comptent plus que le temps où la page était libre (un tic en retard compte pour 0,2 s au plus ; une base
+  qui ne répond jamais est quand même lâchée, même si la page reste occupée). Après correction, sur tablette et
+  téléphone 4 fois plus lents : deuxième visite « 4 gardés (code conforme à la liste) », troisième « 4 relus ».
+- **Essais** : `essais/reserve.test.mjs` (34), `essais/reserve-garde.test.mjs` (25), `essais/calculs-gardes.test.mjs`
+  (14), `essais/sw.test.mjs` (7) et la ligne « Mesure » dans `essais/mesure.test.mjs` ; 326 essais en tout. Fautes
+  glissées exprès dans le code, pour vérifier que les essais les voient : 161, toutes repérées sauf trois sans effet
+  (une condition déjà assurée par une autre, des numéros de version de géométrie tous à zéro aujourd'hui, un temps
+  négatif impossible avec l'horloge monotone du navigateur).
+- **Limites.** Vérifié en émulation seulement, jamais sur les Samsung de François. Le gain vient à la troisième visite
+  d'un navigateur neuf, et à la deuxième visite après chaque mise à jour du jeu. Si une mise à jour arrive pendant
+  qu'un calcul est déjà relu, la page finit avec ce résultat de l'ancienne version (une visite, rien de gardé).
+
 ## Entretien mensuel (v76)
 
 Demande de François (2026-12-15) : rendre interactif le programme d'entretien mensuel de la foreuse ITH (fiche Excel

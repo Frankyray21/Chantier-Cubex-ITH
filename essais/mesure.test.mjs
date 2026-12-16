@@ -40,6 +40,10 @@ test('texte : quatre lignes courtes, virgule décimale, plafond dit seulement qu
   for (const l of [...texteMesure(e).split('\n'), ...lent, ...texteMesure({ ...e, ips: 9.9, pire: 1234, plafond: 30, appels: 1234, triangles: 12.34e6, effets: true, qualite: 'legere' }).split('\n')])
     assert.ok(l.length <= 42, `ligne trop longue pour un téléphone : ${l}`);
   assert.doesNotThrow(() => texteMesure({ ...e, ips: 0 }));
+  // (v77) ligne des calculs du lancement : la dernière, seulement quand elle est donnée, coupée à la largeur
+  assert.equal(texteMesure({ ...e, calculs: '' }), texteMesure(e));
+  assert.deepEqual(texteMesure({ ...e, calculs: 'calculs du lancement : 4 relus' }).split('\n').slice(3), ['1280 × 800 px · Mali-G72 MP3', 'calculs du lancement : 4 relus']);
+  assert.deepEqual(texteMesure({ ...e, defaits: 2, calculs: 'c'.repeat(60) }).split('\n').slice(4), ['regroupements défaits : 2', 'c'.repeat(42)]);
 });
 
 test('place : sous la barre du haut, à côté d\'une consigne s\'il y a la place, sinon dessous', () => {

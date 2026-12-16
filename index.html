@@ -5,6 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Chantier Cubex ITH</title>
+<script>
+// (v77) État du service worker au tout début de la page, avant le premier module. À la fin du chargement,
+// js/reserve-garde.js s'en sert pour savoir si tout le code de cette séance venait bien d'une seule version du jeu :
+// c = service worker qui sert la page ; change = il a changé depuis ; maj = une mise à jour a été vue ;
+// plein = la liste des chargements du navigateur a débordé (on ne peut plus dire ce que la page a chargé).
+(function () {
+  var d = window.__depart = { c: null, change: false, maj: false, plein: false, reg: null };
+  try {
+    performance.setResourceTimingBufferSize(4000);
+    performance.addEventListener('resourcetimingbufferfull', function () { d.plein = true; });
+    var sw = navigator.serviceWorker;
+    if (sw) {
+      d.c = sw.controller || null;
+      sw.addEventListener('controllerchange', function () { d.change = true; });
+      sw.getRegistration().then(function (r) {
+        d.reg = r || null;
+        if (!r) return;
+        if (r.installing || r.waiting) d.maj = true;
+        r.addEventListener('updatefound', function () { d.maj = true; });
+      }, function () { d.maj = true; });
+    }
+  } catch (e) { d.plein = true; }
+})();
+</script>
 <style>
   :root { --fond: #121416; --panneau: #1c1f22; --bord: #3a3f45; --texte: #f2f2f0; --doux: #c4c7cb; --jaune: #f2c230; --rouge: #e0503a; --vert: #49b36b; --orange: #e98a2c;
     --halo: 0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
@@ -458,13 +482,13 @@
 <div id="scene"></div>
 <div id="reticule"></div>
 <div id="mesure" hidden aria-hidden="true"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 76 · 2026-12-15</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 77 · 2026-12-15</div>
 
 <div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v76</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v77</small></h1>
     <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><div class="barre"><i></i></div></div>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
