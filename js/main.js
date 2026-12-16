@@ -21,6 +21,7 @@ import { installeAllege } from './allege.js';
 import { installeDemarrage } from './demarrage.js';
 import { installePerteContexte } from './contexte.js';
 import { Entretien } from './entretien.js';
+import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
 
 const $ = s => document.querySelector(s);
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
@@ -80,11 +81,15 @@ let effets = null;   // (v63) effets d'image (ordinateur) : occlusion ambiante, 
 let effetsActifs = true;   // (v65) coupés par le régulateur de cadence quand ils coûtent la fluidité (cadence.js)
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); effets?.majTaille(); });
 
-const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats') }); ch.camera = camera;
+// (v77) Réserve des calculs du lancement, gardés dans l'appareil d'une visite à l'autre (usure de la Cubex, galerie,
+// boyaux du mât) : ouverte pendant que les modèles arrivent ; ?reserve=0 pour comparer sans (tout est recalculé).
+const calculs = params.get('reserve') === '0' ? Promise.resolve(null) : ouvreCalculs({ apk });
+const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats'), reserve: calculs.then(o => o?.reserve || null) }); ch.camera = camera;
 ch.onProgres = (n, t, nom) => dem.progres(`Chargement du chantier… ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
+window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais et ligne « Mesure » : ce que la réserve a relu ou gardé
 
 // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
 // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
@@ -193,6 +198,9 @@ function prepareRenduDirect() {
   const [dangers, etapes, ficheEntretien] = await Promise.all(['donnees/dangers_ith004.json', 'donnees/etapes_mise_en_place.json', 'donnees/entretien_mensuel.json'].map(u => fetch(u).then(r => r.json())));
   ch.pointsEntretien = ficheEntretien.points;   // (v76) repères des pièces de la fiche d'entretien, pris avant la fusion du décor
   await ch.construit();
+  // (v77) les calculs gardés sont tous faits : la séance est vérifiée puis confirmée (ou effacée) pendant que le reste
+  // du lancement continue ; rien n'attend après elle
+  window.__cubex.calculs.fin = calculs.then(clotCalculs).then(e => { window.__cubex.calculs.etat = e; window.__cubex.calculs.ligne = ligneCalculs(e); return e; });
   ch.scene.add(camera); camera.add(ch.lampeCasque, ch.lampeCasque.target); ch.lampeCasque.position.set(0.1, 0.1, 0); ch.lampeCasque.target.position.set(0, -0.3, -4);
   const jeu = new Jeu(ch, ctl, { dangers, etapes }); window.__cubex.jeu = jeu;
   for (const f of ['demarreReperer', 'accueil']) { const o = jeu[f].bind(jeu); jeu[f] = (...a) => { const r = o(...a); majOmbres(); return r; }; }
@@ -486,7 +494,7 @@ function prepareRenduDirect() {
     note();
     // (v68) mesure à l'écran, à la demande (mesure.js) : ce que donne le jeu sur l'appareil qu'on a en main
     const mesure = installeMesure({ renderer, plafond: ipsMax,
-      etat: () => ({ qualite: window.__cubex.qualite, effets: !!effets && effetsActifs, defaits: ch.statCorps?.defaits || 0 }) });
+      etat: () => ({ qualite: window.__cubex.qualite, effets: !!effets && effetsActifs, defaits: ch.statCorps?.defaits || 0, calculs: window.__cubex.calculs.ligne }) });
     window.__cubex.mesure = mesure;
     renderer.setAnimationLoop(() => {
       const t = performance.now();

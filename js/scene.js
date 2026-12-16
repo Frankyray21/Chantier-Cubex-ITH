@@ -13,7 +13,7 @@ import { repareNormales } from './normales.js';
 import { enFloat32 } from './rapide.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
-import { construitGalerie } from './galerie.js';
+import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
 import { prepareEquipements } from './amenagement.js';
@@ -178,6 +178,9 @@ export class Chantier {
   // opts.mobile : qualité téléphone (2 projecteurs avec ombre au lieu de 3, distance de rendu, travailleur allégé)
   constructor(renderer, opts = {}) {
     this.renderer = renderer; this.mobile = !!opts.mobile;
+    // (v77) réserve des calculs du lancement gardés d'une visite à l'autre (réserve, promesse de réserve ou null :
+    // js/reserve.js, js/calculs-gardes.js) : usure de la Cubex, galerie, mise en place des boyaux du mât
+    this.reserve = opts.reserve || null;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x050506);
     this.scene.fog = new THREE.Fog(0x050506, 26, 48);   // obscurité au loin (noir, pas un voile)
@@ -276,7 +279,6 @@ export class Chantier {
     const { MAST } = await import('./p3d/models/cubex-mri-5200/mast.js');
     const { sortieTige } = await import('./manoeuvre.js');
     const { premierDevissage, remonteTrain, devisseJoint, outils, DX_PARC, TOURS, CASSE, X_JOINT } = await import('./cycle.js');
-    const { usureCubex } = await import('./p3d/viewer/usure.js');
     const R = await import('./p3d/anim/cubex-transport.js');
     const { Pilotage } = await import('./pilotage.js');
     // Occlusion ambiante cuite dans Unreal (ao_cubex.js) : chargée pendant la construction ; ?ao=0 pour comparer sans.
@@ -286,7 +288,9 @@ export class Chantier {
     // Usure normale d'une foreuse en service sous terre (même shader que pieces-3d) : peinture délavée,
     // éclats aux arêtes, rayures, rouille légère, graisse près des pièces mobiles, boue grise séchée en bas,
     // chenilles polies, poussière. ton 0,6 : dépôts assombris pour l'éclairage de mine.
-    usureCubex(m.root, { ton: 0.6, neuve: true });   // (v63) machine neuve et un peu sale (règle de François) : ni éclats ni rouille
+    // (v63) machine neuve et un peu sale (règle de François) : ni éclats ni rouille
+    // (v77) les cuissons (arêtes et hauteur des 2,5 millions de sommets) sont relues de la réserve quand elles y sont
+    await usureGardee(this.reserve, m.root, { ton: 0.6, neuve: true });
     this.aoCuite = appliqueAO(m.root, await aoP);
     cablesBoitesJonction(m.root);   // (v66) après la cuisson de l'occlusion : ne change pas les maillages cuits
     if (this.aoCuite && new URLSearchParams(location.search).get('ao') === 'voir') (await import('./p3d/viewer/usure-shader.js')).AO_UNIFORMS.uAOReg.value.z = 2;
@@ -730,7 +734,7 @@ export class Chantier {
     // (v34) le marteau 4 po couché au sol est retiré (archive/LISEZMOI.md)
     await Promise.all(taches);
     await this.poseRangee();
-    this.galerieGeneree();
+    await this.galerieGeneree();
     await this.boyauxSimules();
     // gaines : version détaillée près du visiteur (plis du conduit), allégée ailleurs
     const gaines = this.scene.children.filter(o => o.userData.fichier === 'gaine.glb'), gHD = (await this.charge('gaine_hd.glb')).scene;
@@ -1039,7 +1043,7 @@ export class Chantier {
   // ---------- roc, treillis et boulons de la galerie (js/galerie.js) ----------
   // Les objets accrochés aux parois (harnais, boîte de cadenassage, arrêt d'urgence, câble 600 V…) servent d'ancres :
   // la paroi y reste plate et le treillis plaqué, pour qu'ils restent appuyés dessus.
-  galerieGeneree() {
+  async galerieGeneree() {
     this.scene.updateMatrixWorld(true);
     const ancres = [];
     this.scene.traverse(o => {
@@ -1048,7 +1052,8 @@ export class Chantier {
       if (b.isEmpty() || b.max.z - b.min.z > 1 || b.max.y < 0.3) return;
       if (b.min.z < -2.3 || b.max.z > 2.3) ancres.push(b);
     });
-    const g = construitGalerie({ pas: this.mobile ? 0.09 : 0.07, ancres, forage: TROU });
+    // (v77) le calcul de la galerie est relu de la réserve quand il y est (mêmes entrées, même code) ; sinon fait et gardé
+    const g = await galerieGardee(this.reserve, { pas: this.mobile ? 0.09 : 0.07, ancres, forage: TROU });
     this.galerie = g; this.scene.add(g.groupe); g.groupe.userData.sansRelief = true;
     this.occultants.push(g.roc);
     this.assombrit(g.roc.material, 1);
@@ -1767,10 +1772,11 @@ export class Chantier {
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
     // le boyau d'air 2 po finit au pied du mât : ce bout suit le mât (repli pour le transport)
     const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { A: this.cubex, B: this.cubex, air: this.suitMat } });
-    sys.stabilise(2.5);
+    // (v77) les deux mises en place sont relues de la réserve quand elles y sont (même état de départ, même code)
+    await poseGardee(this.reserve, sys, 2.5);
     sc.position.copy(p0); sc.updateMatrixWorld(true);       // tête à sa place du début de l'animation
     if (haut) this.relieEmboutsTete(haut, mats.Embout);
-    sys.stabilise(2);
+    await poseGardee(this.reserve, sys, 2);
     const grp = new THREE.Group(); grp.name = 'Cubex_Boyaux_Simules'; this.scene.add(grp);
     const opt = this.mobile ? { sub: 1, radial: 8 } : { sub: 2, radial: 12 };
     const rendus = sys.boyaux.map(b => new RenduBoyau(b, caou, opt));

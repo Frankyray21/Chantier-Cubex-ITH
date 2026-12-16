@@ -303,7 +303,56 @@ export function serrageBoulons(boulons, nx, dx, pas, j0) {
 // ---------- construction ----------
 // ancres : boîtes (THREE.Box3, monde) des objets accrochés à une paroi ; la paroi y est plate (treillis plaqué à W).
 // forage : { x } du trou en cours (les parois y sont arrosées entre les tiges).
-export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}) {
+// (v77) En deux temps. calculeGalerie fait tout le calcul et rend des tableaux typés, sans objet three : c'est ce que la
+// réserve des calculs garde d'une visite à l'autre (js/calculs-gardes.js, js/reserve.js). monteGalerie en fait les
+// maillages. Les opérations et leur ordre sont ceux d'avant : la galerie est la même, octet pour octet
+// (essais/galerie-reserve.test.mjs). Tout ce dont le calcul dépend est dit par entreesGalerie.
+export function construitGalerie(opts) { return monteGalerie(calculeGalerie(opts)); }
+
+/**
+ * Les entrées de calculeGalerie, pour la clé de la réserve : le pas, le forage et les boîtes des objets accrochés. La
+ * paroi ne dépend pas de l'ordre des boîtes (elle prend la plus proche) : elles sont rangées, pour que la clé n'en
+ * dépende pas non plus (l'ordre des objets de la scène suit celui de l'arrivée des fichiers).
+ */
+export function entreesGalerie({ pas = 0.07, ancres = [], forage = null } = {}) {
+  const b = ancres.map(a => [a.min.x, a.min.y, a.min.z, a.max.x, a.max.y, a.max.z]);
+  b.sort((p, q) => { for (let k = 0; k < 6; k++) if (p[k] !== q[k]) return p[k] < q[k] ? -1 : 1; return 0; });
+  return [pas, forage ? forage.x : null, b.length, new Float64Array(b.flat())];
+}
+
+// géométrie → tableaux (noms, tableaux, tailles et versions des attributs, dans l'ordre), et retour
+const donneesGeo = g => ({ a: Object.keys(g.attributes).map(n => { const a = g.attributes[n]; return [n, a.array, a.itemSize, a.normalized, a.version]; }), i: [g.index.array, g.index.version] });
+function geoDe(d) {
+  const g = new THREE.BufferGeometry();
+  for (const [nom, tableau, taille, normalise, version] of d.a) { const a = new THREE.BufferAttribute(tableau, taille, normalise); a.version = version; g.setAttribute(nom, a); }
+  const i = d.i[0] instanceof Uint32Array ? new THREE.Uint32BufferAttribute(d.i[0], 1) : new THREE.Uint16BufferAttribute(d.i[0], 1);
+  i.version = d.i[1]; g.setIndex(i);
+  return g;
+}
+const FORME_ROC = [['position', Float32Array, 3, false], ['uv', Float32Array, 2, false], ['normal', Float32Array, 3, false], ['color', Float32Array, 3, false], ['aHum', Uint8Array, 1, true]];
+const FORME_TREILLIS = [['position', Float32Array, 3, false], ['uv', Float32Array, 2, false], ['color', Float32Array, 3, false], ['normal', Float32Array, 3, false]];
+/** Un résultat de calculeGalerie relu de la réserve a-t-il bien la forme attendue ? (sinon on recalcule) */
+export function galerieValide(d) {
+  const geo = (g, forme) => {
+    if (!g || !Array.isArray(g.a) || g.a.length !== forme.length || !Array.isArray(g.i) || g.i.length !== 2) return false;
+    const n = g.a[0]?.[1]?.length / 3;
+    if (!(n > 0) || !Number.isInteger(n)) return false;
+    for (let k = 0; k < forme.length; k++) {
+      const x = g.a[k], f = forme[k];
+      if (!Array.isArray(x) || x.length !== 5 || x[0] !== f[0] || !(x[1] instanceof f[1]) || x[1].constructor !== f[1] || x[2] !== f[2] || x[3] !== f[3] || x[1].length !== n * f[2] || !Number.isInteger(x[4])) return false;
+    }
+    const idx = g.i[0];
+    if (!(idx instanceof Uint16Array || idx instanceof Uint32Array) || !idx.length || idx.length % 3 || !Number.isInteger(g.i[1])) return false;
+    for (let q = 0; q < idx.length; q++) if (idx[q] >= n) return false;
+    return true;
+  };
+  return !!d && d.v === 1 && Number.isInteger(d.nb) && d.nb >= 0 && geo(d.roc, FORME_ROC) && geo(d.treillis, FORME_TREILLIS)
+    && d.matrices instanceof Float32Array && d.matrices.length === d.nb * 16
+    && (d.nb ? d.couleurs instanceof Float32Array && d.couleurs.length === d.nb * 3 : d.couleurs === null);
+}
+
+/** Le calcul de la galerie : { v, nb, roc, treillis, matrices, couleurs } (voir monteGalerie). */
+export function calculeGalerie({ pas = 0.07, ancres = [], forage = null } = {}) {
   const { W, x0, x1 } = PROFIL;
   const humidite = (x, y, z) => humiditeParoi(x, y, z, forage);
   const P = profil(pas), ns = P.length, nx = Math.round((x1 - x0) / pas) + 1, dx = (x1 - x0) / (nx - 1);
@@ -476,16 +525,8 @@ export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}
   }
   const treillisGeo = mergeGeometries(feuilles);
 
-  // --- plaques carrées 15 cm bombées + écrou, rondelle et bout de tige ---
-  const plaque = new THREE.BoxGeometry(0.15, 0.006, 0.15, 6, 1, 6);
-  { const p = plaque.attributes.position; for (let q = 0; q < p.count; q++) { const x = p.getX(q) / 0.075, z = p.getZ(q) / 0.075, r2 = Math.min(1, (x * x + z * z) / 1.6); p.setY(q, p.getY(q) + 0.013 * (1 - r2) ** 1.5); } plaque.computeVertexNormals(); }
-  const rondelle = new THREE.CylinderGeometry(0.024, 0.024, 0.004, 14).translate(0, 0.018, 0);
-  const ecrou = new THREE.CylinderGeometry(0.019, 0.019, 0.022, 6).translate(0, 0.031, 0);
-  const tige = new THREE.CylinderGeometry(0.0095, 0.0095, 0.05, 10).translate(0, 0.045, 0);
-  const quincaillerie = mergeGeometries([rondelle, ecrou, tige]);
-  const matPlaque = new THREE.MeshStandardMaterial({ color: 0x7d8083, metalness: 0.55, roughness: 0.6, name: 'Plaque_Boulon_Galv' });
-  const matEcrou = new THREE.MeshStandardMaterial({ color: 0x4a4a48, metalness: 0.7, roughness: 0.5, name: 'Ecrou_Boulon' });
-  const iPl = new THREE.InstancedMesh(plaque, matPlaque, boulons.length), iEc = new THREE.InstancedMesh(quincaillerie, matEcrou, boulons.length);
+  // --- boulons : place de chaque plaque (l'écrou, la rondelle et le bout de tige sont posés pareil) et sa teinte ---
+  const matrices = new Float32Array(boulons.length * 16), couleurs = boulons.length ? new Float32Array(boulons.length * 3).fill(1) : null;
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), pp = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), cc = new THREE.Color();
   boulons.forEach((b, n) => {
     const p = P[b.j], t = T[b.i * mj + b.j - j0];
@@ -495,10 +536,32 @@ export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}
     nrm.x += (h3(n, 1, 9) - 0.5) * 0.15; nrm.y += (h3(n, 2, 9) - 0.5) * 0.15; nrm.normalize();
     q.setFromUnitVectors(up, nrm); q2.setFromAxisAngle(up, h3(n, 3, 9) * Math.PI / 2); q.multiply(q2);
     pp.set(X(b.i), p.y + p.ny * (t - 0.003), p.z + p.nz * (t - 0.003));
-    mtx.compose(pp, q, one); iPl.setMatrixAt(n, mtx); iEc.setMatrixAt(n, mtx);
+    mtx.compose(pp, q, one); mtx.toArray(matrices, n * 16);
     const ru = h3(n, 4, 9); cc.setRGB(1, 1, 1); if (ru > 0.6) cc.setRGB(0.85, 0.62, 0.45); else if (ru < 0.25) cc.setRGB(0.7, 0.7, 0.7);
-    iPl.setColorAt(n, cc);
+    cc.toArray(couleurs, n * 3);
   });
+  libereMemoires();   // (v72) la mémoire des hachages n'a servi qu'à la construction
+  return { v: 1, nb: boulons.length, roc: donneesGeo(rocGeo), treillis: donneesGeo(treillisGeo), matrices, couleurs };
+}
+
+/**
+ * Les maillages de la galerie d'après le résultat de calculeGalerie (calculé à l'instant ou relu de la réserve) :
+ * { groupe, roc, treillis, plaques, ecrous, nbBoulons }. Les tableaux du résultat deviennent ceux des maillages.
+ */
+export function monteGalerie(d) {
+  const rocGeo = geoDe(d.roc), treillisGeo = geoDe(d.treillis);
+  // --- plaques carrées 15 cm bombées + écrou, rondelle et bout de tige ---
+  const plaque = new THREE.BoxGeometry(0.15, 0.006, 0.15, 6, 1, 6);
+  { const p = plaque.attributes.position; for (let q = 0; q < p.count; q++) { const x = p.getX(q) / 0.075, z = p.getZ(q) / 0.075, r2 = Math.min(1, (x * x + z * z) / 1.6); p.setY(q, p.getY(q) + 0.013 * (1 - r2) ** 1.5); } plaque.computeVertexNormals(); }
+  const rondelle = new THREE.CylinderGeometry(0.024, 0.024, 0.004, 14).translate(0, 0.018, 0);
+  const ecrou = new THREE.CylinderGeometry(0.019, 0.019, 0.022, 6).translate(0, 0.031, 0);
+  const tige = new THREE.CylinderGeometry(0.0095, 0.0095, 0.05, 10).translate(0, 0.045, 0);
+  const quincaillerie = mergeGeometries([rondelle, ecrou, tige]);
+  const matPlaque = new THREE.MeshStandardMaterial({ color: 0x7d8083, metalness: 0.55, roughness: 0.6, name: 'Plaque_Boulon_Galv' });
+  const matEcrou = new THREE.MeshStandardMaterial({ color: 0x4a4a48, metalness: 0.7, roughness: 0.5, name: 'Ecrou_Boulon' });
+  const iPl = new THREE.InstancedMesh(plaque, matPlaque, d.nb), iEc = new THREE.InstancedMesh(quincaillerie, matEcrou, d.nb);
+  iPl.instanceMatrix.array.set(d.matrices); iEc.instanceMatrix.array.set(d.matrices);
+  if (d.couleurs) iPl.instanceColor = new THREE.InstancedBufferAttribute(d.couleurs, 3);
   iPl.name = 'Galerie_Plaques'; iEc.name = 'Galerie_Ecrous';
 
   const matRoc = materiauRoc();
@@ -512,6 +575,5 @@ export function construitGalerie({ pas = 0.07, ancres = [], forage = null } = {}
   if (iPl.instanceColor) iPl.instanceColor.needsUpdate = true;
   const groupe = new THREE.Group(); groupe.name = 'Galerie_Generee';
   groupe.add(mRoc, mTr, iPl, iEc);
-  libereMemoires();   // (v72) la mémoire des hachages n'a servi qu'à la construction
-  return { groupe, roc: mRoc, treillis: mTr, plaques: iPl, ecrous: iEc, nbBoulons: boulons.length };
+  return { groupe, roc: mRoc, treillis: mTr, plaques: iPl, ecrous: iEc, nbBoulons: d.nb };
 }

@@ -38,7 +38,7 @@ export function nomCourt(nom) {
 
 /**
  * Les lignes affichées, de 42 caractères au plus.
- * e : { ips, pire, plafond, ratio, ecran, appels, triangles, qualite, effets, defaits, l, h, puce }.
+ * e : { ips, pire, plafond, ratio, ecran, appels, triangles, qualite, effets, defaits, calculs, l, h, puce }.
  */
 export function texteMesure(e) {
   const fr = (v, d = 0) => v.toFixed(d).replace('.', ',');
@@ -53,6 +53,7 @@ export function texteMesure(e) {
   else if (taille.length + 3 + e.puce.length <= LARGEUR) L.push(`${taille} · ${e.puce}`);
   else L.push(taille, e.puce);
   if (e.defaits) L.push(`regroupements défaits : ${e.defaits}`);
+  if (e.calculs) L.push(String(e.calculs).slice(0, LARGEUR));   // (v77) calculs du lancement relus ou gardés (reserve-garde.js)
   return L.join('\n');
 }
 
@@ -124,7 +125,7 @@ export function installeMesure({ renderer, etat, plafond }) {
       const s = etat(), c = renderer.domElement;
       el.textContent = texteMesure({ ips: n * 1000 / (t - t0), pire, plafond: plafond < 60 ? plafond : 0,
         ratio: renderer.getPixelRatio(), ecran: window.devicePixelRatio || 0, appels: appels / n, triangles: triangles / n,
-        qualite: s.qualite, effets: s.effets, defaits: s.defaits, l: c.width, h: c.height, puce });
+        qualite: s.qualite, effets: s.effets, defaits: s.defaits, calculs: s.calculs, l: c.width, h: c.height, puce });
       pose();
       t0 = t; n = 0; pire = 0; appels = 0; triangles = 0;
     },

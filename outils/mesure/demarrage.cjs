@@ -1,4 +1,4 @@
-// demarrage.cjs <port> <profil> [ralenti] [racine] [sortie.json] : où passe le temps du lancement du jeu.
+// demarrage.cjs <port> <profil> [ralenti] [racine] [sortie.json] [visites] [requête] : où passe le temps du lancement du jeu.
 // Ouvre le jeu servi sur http://127.0.0.1:<port>/ dans Chromium (Playwright), attend qu'il soit prêt, puis écrit :
 //  - la durée de chaque phase de l'écran de chargement ; les tâches longues du fil principal ;
 //  - ce qui a été téléchargé avant de pouvoir jouer (tailles lues dans <racine>, le dossier servi) ;
@@ -6,16 +6,31 @@
 // profil : ordi | tab | cell (tablette et téléphone Samsung émulés). ralenti : facteur de ralentissement du processeur
 // (4 ≈ une tablette). Avec <sortie.json>, garde aussi le profil complet (<sortie>.cpuprofile, lisible par profil.cjs
 // et par les outils de développement de Chrome).
+// visites (v77) : mesure la n-ième visite de suite dans le même navigateur ; les précédentes ne sont pas mesurées (une
+// ligne chacune). La 1re visite n'est pas encore servie par le service worker, la 2e calcule et garde les calculs du
+// lancement, les suivantes les relisent (js/reserve.js). Avec plusieurs visites le jeu est ouvert par http://localhost
+// (le service worker ne s'inscrit pas sur 127.0.0.1). requête : paramètres de la page (ex. reserve=0 : sans la réserve).
 // Un seul navigateur à la fois pour une mesure de temps : à plusieurs, les durées ne veulent plus rien dire.
 // Le rendu passe par SwiftShader (pas de carte graphique) : les phases « shaders » et « géométries et ombres » y sont
 // bien plus longues que sur un vrai appareil ; la phase « Chargement du chantier », elle, est du calcul.
 //   outils/mesure/avec-serveurs.sh 8790:. -- node outils/mesure/demarrage.cjs 8790 tab 4
 const { chromium, devices } = require('playwright'); const fs = require('fs'); const path = require('path');
 (async () => {
-  const [port = '8790', profil = 'ordi', taux = '1', racine = path.resolve(__dirname, '../..'), sortie = ''] = process.argv.slice(2);
+  const [port = '8790', profil = 'ordi', taux = '1', racine0 = '', sortie = '', visites = '1', requete = ''] = process.argv.slice(2);
+  const racine = racine0 || path.resolve(__dirname, '../..');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const dev = profil === 'tab' ? devices['Galaxy Tab S4 landscape'] : profil === 'cell' ? devices['Galaxy S9+ landscape'] : { viewport: { width: 1280, height: 720 } };
   const c = await b.newContext({ ...dev, deviceScaleFactor: 1 });
+  const adresse = `http://${+visites > 1 ? 'localhost' : '127.0.0.1'}:${port}/index.html${requete ? '?' + requete : ''}`;
+  const reserve = q => q.evaluate(async () => { const k = window.__cubex.calculs; if (!k?.fin) return ''; const e = await k.fin; return `${k.ligne} (${e.raison})`; });
+  for (let v = 1; v < +visites; v++) {   // visites d'avant : pas mesurées
+    const q = await c.newPage(); q.setDefaultTimeout(900000);
+    const t = Date.now();
+    await q.goto(adresse, { waitUntil: 'commit' });
+    await q.waitForFunction(() => window.__cubex?.pret, null, { timeout: 900000, polling: 100 });
+    console.log(`visite ${v}, pas mesurée : prêt en ${((Date.now() - t) / 1000).toFixed(1)} s ; ${await reserve(q)}`);
+    await q.close();
+  }
   const p = await c.newPage(); p.setDefaultTimeout(900000);
   const err = [];
   p.on('pageerror', e => err.push('page: ' + e.message.slice(0, 200)));
@@ -32,13 +47,14 @@ const { chromium, devices } = require('playwright'); const fs = require('fs'); c
   });
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start');
   const t0 = Date.now();
-  await p.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'commit' });
+  await p.goto(adresse, { waitUntil: 'commit' });
   await p.waitForFunction(() => window.__cubex?.pret, null, { timeout: 900000, polling: 100 });
   const total = Date.now() - t0;
   const { profile } = await cdp.send('Profiler.stop');
   const r = await p.evaluate(() => ({ jalons: window.__jalons, longues: window.__longues, prep: window.__cubex.preparation, qualite: window.__cubex.qualite, normales: window.__cubex.ch.statNormales,
     relief: window.__cubex.ch.reliefMs, fin: Math.round(performance.now()) }));
-  console.log(`profil ${profil}, ralenti ×${taux}, qualité ${r.qualite} : prêt en ${(total / 1000).toFixed(1)} s (horloge de la page ${(r.fin / 1000).toFixed(1)} s) ; préparation de l'affichage ${JSON.stringify(r.prep)}`);
+  const res = await reserve(p);
+  console.log(`profil ${profil}, ralenti ×${taux}, qualité ${r.qualite}${+visites > 1 ? `, visite ${visites}` : ''}${res ? `, ${res}` : ''} : prêt en ${(total / 1000).toFixed(1)} s (horloge de la page ${(r.fin / 1000).toFixed(1)} s) ; préparation de l'affichage ${JSON.stringify(r.prep)}`);
   // jalons : texte de l'écran de chargement, regroupé par phase
   const phases = []; for (const [t, n] of r.jalons) { const cle = n.replace(/\d+ \/ \d+/, 'n / N').slice(0, 60); const d = phases[phases.length - 1]; if (d && d.cle === cle) d.fin = t; else phases.push({ cle, debut: t, fin: t }); }
   for (let i = 0; i < phases.length; i++) { const f = i + 1 < phases.length ? phases[i + 1].debut : r.fin; console.log(`  ${String(phases[i].debut).padStart(7)} ms  +${String(f - phases[i].debut).padStart(6)} ms  ${phases[i].cle}`); }
