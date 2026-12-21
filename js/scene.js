@@ -400,7 +400,12 @@ export class Chantier {
       const fait = i => i < m || (i === m && t >= man[i].DUREE && man[i].poser !== null);
       const pose = (dt) => {
         // v43 : la console a été prise (piloter.js) : la machine suit ses commandes, plus les manœuvres jouées
-        if (this.pilote?.prend) { this.pilote.pas(dt); suit(); return; }
+        if (this.pilote?.prend) {
+          this.pilote.pas(dt);
+          // D09, D10 (Repérer) après un pilotage : la tête tourne aussi, sinon rien n'est « en mouvement »
+          if (this.tigeRotation?.visible && anim.corps.saver) { tourneD += dt * 9; anim.corps.saver.rotation.x += tourneD; }
+          suit(); return;
+        }
         let derniere = false;
         if (enCours) {
           t = Math.min(t + dt, man[m].DUREE);
@@ -486,6 +491,8 @@ export class Chantier {
           rep.debut = rep.t; rep.enCours = true; return true;
         },
       };
+      // mât debout (il reste couché, ou incliné, comme on l'a laissé à la console) : les erreurs au mât de Repérer en dépendent
+      this.matDebout = () => !this.pilote?.prend || this.pilote.s.bascule < 0.05;
       this.animCubex = {
         anim,
         get DUREE() { return man[m].DUREE; },
@@ -503,6 +510,7 @@ export class Chantier {
         termine: () => {
           if (enCours) { t = man[m].DUREE; pose(0); }
           if (rep.enCours) { rep.t = rep.cible; pose(0); }
+          this.pilote?.termineAide();
         },
         lance: () => {
           if (enCours || rep.enCours || this.repliCubex.transport || this.pilote?.prend) return false;   // départ en transport : trou vide, rien à dévisser

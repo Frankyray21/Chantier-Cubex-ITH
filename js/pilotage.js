@@ -182,7 +182,11 @@ export class Pilotage {
     const veut = Math.abs(c.joyG) > 0.08 || Math.abs(c.joyD) > 0.08 || [...B].some(b => !/^(air|eau|pompeEau|pompe):/.test(b));
     if (aidePres && veut && hyd) this.alarme('aide', 'Aide-foreur au mât : commande refusée. Aucun mouvement pendant qu\'il manipule la tige.', true);
     else if (!aidePres) this.efface('aide');
-    const bloque = !hyd || aidePres;
+    // même règle que les boutons de manœuvre (main.js, empechement) : rien ne bouge au mât si quelqu'un est à moins de 1,5 m
+    const pres = hyd && veut && !aidePres && mode !== 'chenilles' ? this.tropPres() : null;
+    if (pres) this.alarme('pres', `${pres} est à moins de 1,5 m du mât : commande refusée. Déplacez-le (Menu, « Aménager la place de travail »).`, true);
+    else if (!veut) this.efface('pres');
+    const bloque = !hyd || aidePres || !!pres;
 
     // bascules ON / OFF (air, eau, pompe à eau) : seulement en mode forage
     if (mode === 'forage') {
@@ -221,6 +225,14 @@ export class Pilotage {
     // séquence de l'aide-foreur (la tige quitte le mât et va au rack)
     if (this.aideM) this.avanceAide(dt);
     this.applique();
+  }
+
+  // travailleur à moins de 1,5 m de l'axe du trou, mât debout (PRO-OP-ITH-004, point 15) ; null si personne
+  tropPres() {
+    if (this.s.bascule > 0.05) return null;
+    const ch = this.ch, A = ch.animCubex?.axe(); if (!A) return null;
+    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible && Math.hypot(o.position.x - A.x, o.position.z - A.z) < 1.5) return nom;
+    return null;
   }
 
   // ---------- groupe hydraulique et arrêt d'urgence (clavier 8, bouton vert / rouge ; E-STOP) ----------
@@ -448,6 +460,8 @@ export class Pilotage {
   aidePeut() {
     const s = this.s, n = this.tiges.length, top = n - 1;
     if (this.aideM) return 'L\'aide-foreur est déjà à la tige.';
+    const la = o => { for (let x = o; x; x = x.parent) if (x.visible === false) return false; return !!o; };
+    if (!la(this.ch.aide) || !la(this.ch.rackTiges)) return 'Il faut l\'aide-foreur et le rack à tiges : remettez-les avec « Aménager la place de travail ».';
     if (!n || s.transport) return 'Aucune tige dans le mât.';
     const G = this.grappes(), gT = this.saver.e > 0 ? G.at(-1) : null;
     if (!gT || gT.length !== 1) return 'La tige du haut doit pendre seule au saver sub : dévissez d\'abord le joint tige sur tige (slips fermés, rotation inverse).';
@@ -478,12 +492,17 @@ export class Pilotage {
       // l'aide garde sa nouvelle place ; la tige reste au rack ; le saver sub est libre
       const ch = this.ch;
       ch.aide.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
+      // la tige rangée aussi : sans cela, le retour au menu (restaure) la remettait à sa place du mât, dans le repère du rack
+      A.tige.g.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
       this.tiges.pop(); this.joints.pop();
       this.saver = { e: 0, casse: false };
       this.aideM = null;
       this.onEvenement?.('rangee');
     }
   }
+  // fin immédiate (retour au menu, mode Repérer), comme pour les manœuvres jouées par les boutons : la tige est au rack et
+  // l'aide à sa place ; sinon il continuait sa marche dans l'autre mode et effaçait l'erreur mise en scène
+  termineAide() { if (this.aideM) { this.avanceAide(this.aideM.M.DUREE); this.applique(); } }
   etapeAide() { if (!this.aideM) return null; const M = this.aideM.M; let k = 0; M.ETAPES.forEach((e, i) => { if (this.aideM.t >= e.t) k = i; }); return M.ETAPES[k]; }
 
   // ---------- pose des pièces ----------
