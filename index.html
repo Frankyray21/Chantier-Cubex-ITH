@@ -343,7 +343,8 @@
   /* --zoom : les hauteurs et largeurs comptées en part d'écran (dvh, vw) sont divisées par lui, sinon l'agrandissement les
      porte à 115 % de l'écran et le bas des fiches (« Continuer ») sort de l'écran sans pouvoir défiler */
   body { --zoom: 1; } body.grand-texte { --zoom: 1.15; }
-  body.grand-texte .piloter .depart, body.grand-texte .am-boutons { flex-wrap: wrap !important; }   /* téléphone de 320 points */
+  body.grand-texte .piloter .depart, body.grand-texte .am-boutons, body.grand-texte .am-pied { flex-wrap: wrap !important; }   /* téléphone de 320 points */
+  @media (max-width: 345px) { .piloter .depart { flex-wrap: wrap !important; } }
   body.grand-texte .panneau, body.grand-texte #hud, body.grand-texte #hud-visite, body.grand-texte #commande-cubex, body.grand-texte #commande-arrosage,
   body.grand-texte #toast, body.grand-texte #bandeau .corps, body.grand-texte #pilote-hud, body.grand-texte #se-bulle > * { zoom: 1.15; }   /* bandeau et bulle : le contenu seulement, leur place à l'écran est calculée en points d'écran */
   /* téléphone : accueil sans défilement (tuiles sur deux colonnes, descriptions masquées) */
