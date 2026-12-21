@@ -101,6 +101,8 @@ export function cadenasse(fiche, p, id) {
   if (i < 0) return { ok: false, raison: 'inconnue' };
   if (p.energies[id]) return { ok: false, raison: 'deja' };
   if (id === 'essai' && liste.some(x => x.id !== 'essai' && !p.energies[x.id])) return { ok: false, raison: 'essai-trop-tot' };
+  const avant = liste.slice(0, i).find(x => !p.energies[x.id]);
+  if (avant) return { ok: false, raison: 'ordre', avant };
   p.energies[id] = true;
   const fini = liste.every(x => p.energies[x.id]);
   if (fini) p.phase = 'arret';

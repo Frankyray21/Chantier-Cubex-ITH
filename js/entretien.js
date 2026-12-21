@@ -65,6 +65,7 @@ export class Entretien {
   }
 
   demarre(zone) {
+    this.repondu = false;
     this.p = tirePartie(this.fiche, zone);
     this.reperes = this.ch.reperesEntretien || {};
     $('#ent-choix').hidden = true; $('#ent-hud').hidden = false;
@@ -211,7 +212,11 @@ export class Entretien {
     $('#ent-carte-contenu').innerHTML = html; $('#ent-carte').className = classe; $('#ent-carte').hidden = false; this.ctl.actif = false;
     this.racine.hidden = true;
   }
-  fermeCarte() { $('#ent-carte').hidden = true; this.ctl.actif = true; }
+  fermeCarte() {
+    $('#ent-carte').hidden = true; this.ctl.actif = true;
+    // fermée par ✕ après une réponse : le compte et les repères suivent quand même (le repère d'une pièce finie restait)
+    if (this.p && this.repondu) { this.repondu = false; this.majPhase(false); this.finPhase(); }
+  }
 
   lexique(t) {
     if (!t.lexique?.length) return '';
@@ -236,6 +241,7 @@ export class Entretien {
     $('#ent-annule').onclick = () => this.fermeCarte();
     $('#ent-cadenasse').onclick = () => {
       const r = cadenasse(this.fiche, this.p, id);
+      if (!r.ok && r.raison === 'ordre') { this.toast(`Dans l'ordre des numéros : d'abord « ${r.avant.nom} ».`, 4200); return; }
       if (!r.ok && r.raison === 'essai-trop-tot') { this.toast('L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.', 4200); return; }
       this.fermeCarte();
       if (r.fini) { this.majPhase(true); this.toast('Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200); }
@@ -264,11 +270,12 @@ export class Entretien {
     this.ouvreCarte(tete + corps + '<div id="ent-retour"></div>');
     this.brancheLexique();
     const verdict = (v, texte) => {
+      this.repondu = true;
       const suivante = restantes(p, p.phase).find(x => x.point === t.point);
       $('#ent-retour').innerHTML = `<section class="ent-verdict ${v.juste ? 'juste' : 'faux'}"><h3>${v.juste ? 'Juste' : 'À revoir'}</h3><p>${texte}</p></section>
         <div class="pied"><button id="ent-suivant">${suivante ? 'Ligne suivante ici' : 'Continuer'}</button></div>`;
       for (const b of document.querySelectorAll('#ent-carte .ent-juge button, #ent-carte .ent-vis button, #ent-valide, #ent-carte .ent-choix button')) b.disabled = true;
-      $('#ent-suivant').onclick = () => { this.fermeCarte(); this.majPhase(false); if (suivante) this.carteTache(suivante); else this.finPhase(); };
+      $('#ent-suivant').onclick = () => { this.fermeCarte(); if (suivante) this.carteTache(suivante); };
       $('#ent-suivant').focus();
     };
     if (t.type === 'inspecter') {
@@ -282,7 +289,7 @@ export class Entretien {
       for (const b of document.querySelectorAll('#ent-carte .ent-vis button')) b.onclick = () => { tourneVis(t, e, +b.dataset.s); $('#ent-carte .ent-cadran').innerHTML = this.cadran(t, e); };
       $('#ent-valide').onclick = () => {
         const v = repond(t, e, null), u = t.reglage.unite;
-        verdict(v, v.juste ? (e.valeur !== e.lu ? `Lu ${fmt(e.lu)} ${u} : hors spec. Réglé à ${fmt(e.valeur)} ${u}, dans la spec (${esc(t.spec)}).` : `Lecture dans la spec (${esc(t.spec)}).`)
+        verdict(v, v.juste ? (e.valeur !== e.lu ? `Lu ${fmt(e.lu)} ${u} : ${enSpec(t.reglage, e.lu) ? 'déjà dans la spec' : 'hors spec'}. Réglé à ${fmt(e.valeur)} ${u}, dans la spec (${esc(t.spec)}).` : `Lecture dans la spec (${esc(t.spec)}).`)
           : `${fmt(e.valeur)} ${u} est hors spec (${esc(t.spec)}) : il fallait tourner la vis jusqu'à la zone verte avant de valider.`);
       };
     } else {

@@ -95,6 +95,9 @@ test('déroulement : essais en marche, puis énergies dans l\'ordre (essai de d�
   assert.ok(restantes(p, 'marche').every(t => t.marche)); assert.ok(restantes(p, 'arret').every(t => !t.marche));
   assert.equal(finitEssais(p), 'cadenassage');
   assert.equal(cadenasse(fiche, p, 'essai').raison, 'essai-trop-tot');
+  // l'eau avant l'électricité : refusé, et rien n'est noté
+  const r = cadenasse(fiche, p, fiche.energies[3].id);
+  assert.equal(r.raison, 'ordre'); assert.equal(r.avant.id, fiche.energies[0].id); assert.deepEqual(p.energies, {});
   for (const e of fiche.energies.slice(0, -1)) assert.ok(cadenasse(fiche, p, e.id).ok);
   assert.equal(cadenasse(fiche, p, 'air').raison, 'deja');
   assert.equal(p.phase, 'cadenassage');
@@ -112,4 +115,10 @@ test('bilan : défauts manqués et fausses alertes comptés', () => {
   const b = bilan(p);
   assert.ok(b.manques.some(l => l.t.id === d.id)); assert.ok(b.faussesAlertes.some(l => l.t.id === n.id));
   assert.equal(b.faites, 2); assert.equal(b.justes, 0); assert.equal(b.total, tachesDe(fiche, 'mat').length);
+});
+
+test('cadenassage : mêmes gestes que la fiche CUBEX de l\'erreur D20', () => {
+  const g = id => fiche.energies.find(e => e.id === id).geste;
+  for (const m of [/arrêt à la console/i, /arrêt d'urgence/, /disjoncteur/, /pince de verrouillage/, /cadenas personnel/]) assert.match(g('electricite'), m);
+  assert.match(g('essai'), /console.*panneau de la Cubex/);
 });
