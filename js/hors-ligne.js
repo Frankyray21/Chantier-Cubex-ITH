@@ -30,12 +30,12 @@ export function installeHorsLigne({ apk = false } = {}) {
 
   async function resume() {
     const m = await lisManifeste();
-    if (!m) { ecrit('Liste des fichiers introuvable : connectez-vous une fois au réseau.', 'mal'); return; }
+    if (!m) { ecrit('Liste des fichiers introuvable : connectez-vous une fois au réseau.', 'mal'); badge.textContent = 'Hors ligne : pas prêt'; badge.className = 'non'; return; }
     if (apk) {
       ecrit(`Appli Android : les ${m.nombre} fichiers du jeu (${Mo(m.octets)}) sont dans l'appli. Rien à télécharger : le jeu marche sans réseau. « Valider » relit chaque fichier.`);
       bTele.hidden = true; badge.textContent = '✓ Hors ligne : appli'; badge.className = 'ok'; return;
     }
-    if (!swPossible) { ecrit('Ce navigateur ne permet pas le jeu hors ligne (service worker indisponible).', 'mal'); bTele.disabled = bValide.disabled = true; return; }
+    if (!swPossible) { ecrit('Ce navigateur ne permet pas le jeu hors ligne (service worker indisponible).', 'mal'); bTele.disabled = bValide.disabled = true; badge.textContent = 'Hors ligne : impossible ici'; badge.className = 'non'; return; }
     const cache = await caches.open(CACHE), cles = new Set((await cache.keys()).map(r => r.url.split('?')[0]));
     const presents = m.fichiers.filter(x => cles.has(cle(x.f)));
     const oct = presents.reduce((s, x) => s + x.o, 0), e = await lisEtat();
@@ -58,7 +58,10 @@ export function installeHorsLigne({ apk = false } = {}) {
       if (!navigator.onLine) throw new Error('pas de réseau');
       try { await navigator.storage?.persist?.(); } catch (_) { }
       const cache = await caches.open(CACHE), cles = new Set((await cache.keys()).map(r => r.url.split('?')[0]));
-      const a = tout ? m.fichiers : m.fichiers.filter(x => !cles.has(cle(x.f)));
+      // un fichier gardé d'une version précédente (la liste vient de changer) est à reprendre lui aussi
+      const vieux = await cache.match(cle(MANIFESTE)).then(r => (r ? r.json() : null)).catch(() => null);
+      const garde = new Map((vieux?.fichiers || []).map(x => [x.f, x.h])), perime = x => garde.has(x.f) && garde.get(x.f) !== x.h;
+      const a = tout ? m.fichiers : m.fichiers.filter(x => !cles.has(cle(x.f)) || perime(x));
       const total = a.reduce((s, x) => s + x.o, 0) || 1; let fait = 0; const rates = [];
       ecrit(`Téléchargement de ${a.length} fichiers (${Mo(total)})…`);
       await parallele(a, 4, async x => {
@@ -117,11 +120,13 @@ export function installeHorsLigne({ apk = false } = {}) {
     d.appendChild(ul); detail.appendChild(d);
   }
 
-  $('#btn-hors-ligne').onclick = () => { fen.hidden = false; progres(0); detail.replaceChildren(); resume(); };
+  // stockage refusé par le navigateur (navigation privée, réglages) : on le dit, au lieu de laisser « … »
+  const enPanne = e => { ecrit(`Le stockage du navigateur ne répond pas (${e?.message || e}) : le jeu ne peut pas être préparé hors ligne ici.`, 'mal'); badge.textContent = 'Hors ligne : impossible ici'; badge.className = 'non'; };
+  $('#btn-hors-ligne').onclick = () => { fen.hidden = false; if (occupe) return; progres(0); detail.replaceChildren(); resume().catch(enPanne); };   // (téléchargement en cours : on le retrouve où il en est)
   $('#hl-fermer').onclick = () => { fen.hidden = true; };
   bTele.onclick = () => telecharger(bTele.textContent.startsWith('Tout'));
   bValide.onclick = () => valider();
-  addEventListener('online', () => { if (!fen.hidden && !occupe) resume(); });
-  resume().catch(() => { });
+  addEventListener('online', () => { if (!fen.hidden && !occupe) resume().catch(enPanne); });
+  resume().catch(enPanne);
   return { resume, telecharger, valider };
 }
