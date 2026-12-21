@@ -62,6 +62,9 @@ public class Principale extends Activity {
     FrameLayout cadre;
     SharedPreferences pref;
     int version;
+    volatile boolean charge;   // le jeu a fini de charger
+    boolean devant;            // l'appli est à l'écran
+    boolean aRelancer;         // moteur repris en arrière-plan : à relancer au retour
 
     int niveau() {
         String n = pref.getString("niveau", "max");
@@ -76,7 +79,7 @@ public class Principale extends Activity {
     /** appelé par le jeu (js/main.js) quand il a fini de charger, avec la qualité réellement utilisée */
     public class Pont {
         @JavascriptInterface
-        public void charge(String qualite) { retiens(qualite == null ? "max" : qualite, false); }
+        public void charge(String qualite) { charge = true; retiens(qualite == null ? "max" : qualite, false); }
     }
 
     @Override
@@ -147,14 +150,17 @@ public class Principale extends Activity {
             // On remplace la vue et on relance le jeu un cran plus bas.
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
-                int i = Math.min(niveau() + 1, NIVEAUX.length - 1);
-                retiens(NIVEAUX[i], false);
                 cadre.removeView(v);
                 v.destroy();
-                if (v == vue) {
-                    Toast.makeText(Principale.this, "Mémoire graphique pleine : relance en qualité " + NOMS[i], Toast.LENGTH_LONG).show();
-                    cadre.postDelayed(() -> creeVue(null), 400);
-                }
+                if (v != vue) return true;
+                vue = null;
+                // appli à l'arrière-plan : Android a repris la mémoire pour une autre appli, le jeu tenait très bien. Il
+                // reprend à la même qualité, au retour (même règle que js/contexte.js dans la page).
+                if (!devant) { aRelancer = true; return true; }
+                int i = Math.min(niveau() + 1, NIVEAUX.length - 1);
+                retiens(NIVEAUX[i], false);
+                Toast.makeText(Principale.this, "Mémoire graphique pleine : relance en qualité " + NOMS[i], Toast.LENGTH_LONG).show();
+                cadre.postDelayed(() -> { if (vue == null && !isDestroyed()) creeVue(null); }, 400);
                 return true;
             }
 
@@ -170,6 +176,7 @@ public class Principale extends Activity {
         cadre.addView(vue, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (etat != null && vue.restoreState(etat) != null) return;
         String n = NIVEAUX[niveau()];
+        charge = false;
         retiens(n, true);
         vue.loadUrl("https://" + HOTE + "/index.html?qualite=" + n);
     }
@@ -201,10 +208,23 @@ public class Principale extends Activity {
     }
 
     @Override
-    protected void onPause() { super.onPause(); if (vue != null) vue.onPause(); }
+    protected void onPause() {
+        super.onPause();
+        devant = false;
+        // appli quittée (bouton retour, autre appli) pendant le chargement : ce n'est pas un manque de mémoire. Sans ceci,
+        // le lancement suivant descendait d'un cran de qualité pour rien, et y restait jusqu'à la version suivante.
+        if (!charge) retiens(NIVEAUX[niveau()], false);
+        if (vue != null) vue.onPause();
+    }
 
     @Override
-    protected void onResume() { super.onResume(); if (vue != null) vue.onResume(); }
+    protected void onResume() {
+        super.onResume();
+        devant = true;
+        if (aRelancer) { aRelancer = false; creeVue(null); return; }
+        if (!charge && vue != null) retiens(NIVEAUX[niveau()], true);   // le chargement continue : de nouveau surveillé
+        if (vue != null) vue.onResume();
+    }
 
     @Override
     public void onBackPressed() {
