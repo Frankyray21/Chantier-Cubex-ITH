@@ -50,7 +50,12 @@ const mobile = qualite ? qualite === 'mobile' || legere
 const tablette = mobile || apk;
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
+catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours
+  dem.erreur('Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets et rechargez la page, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
+  throw e;
+}
 const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 : tablette ? 1.5 : 1.75);
 // (v61) images par seconde visées : 30 sur téléphone et en économie (batterie, chaleur), 60 ailleurs
 const ipsMax = (cell || legere) ? 30 : 60;

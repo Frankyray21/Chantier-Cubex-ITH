@@ -44,7 +44,7 @@
   /* chargement et accueil */
   #chargement, #accueil { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; z-index: 20; }
   #chargement { background: #050506; }
-  #barre { width: min(420px, 80vw); height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+  #barre { width: min(420px, 80vw); height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; margin: 10px auto 0; }
   #barre i { display: block; height: 100%; width: 0; background: var(--jaune); transition: width .25s; }
   #accueil .panneau { width: min(560px, 100%); padding: 24px; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
   #accueil h1 { margin: 0 0 4px; font-size: 26px; }
@@ -484,7 +484,7 @@
 <div id="mesure" hidden aria-hidden="true"></div>
 <div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 77 · 2026-12-15</div>
 
-<div id="chargement"><div style="text-align:center"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
+<div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
@@ -642,6 +642,15 @@
 <div id="ent-fiche" hidden><div class="panneau" role="dialog" aria-label="Fiche d'entretien en cours"><div id="ent-fiche-contenu"></div><div class="pied"><button id="ent-fiche-fermer">Fermer</button></div></div></div>
 <div id="ent-bilan" hidden><div class="panneau" role="dialog" aria-label="Fiche d'entretien corrigée"><div id="ent-bilan-contenu"></div><div class="pied"><button class="sec btn-accueil">Menu</button><button class="sec" id="ent-bilan-zones">Autre zone</button><button id="ent-bilan-rejouer">Recommencer</button></div></div></div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/examples/jsm/utils/BufferGeometryUtils.js":"./vendor/BufferGeometryUtils.js"}}</script>
-<script type="module" src="js/main.js"></script>
+<script>
+// Un fichier de code qui n'arrive pas (réseau coupé avant que le jeu soit dans l'appareil) ou un navigateur trop ancien :
+// js/main.js ne tourne pas du tout, et l'écran restait sur « Chargement du chantier… » sans rien dire.
+function codeAbsent() {
+  document.getElementById('charge-txt').textContent = navigator.onLine === false
+    ? 'Pas de réseau, et le jeu n’est pas au complet dans cet appareil. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider ».'
+    : 'Un fichier du jeu n’a pas pu être chargé. Vérifiez le réseau et rechargez la page. Si le message revient, mettez le navigateur à jour.';
+}
+</script>
+<script type="module" src="js/main.js" onerror="codeAbsent()"></script>
 </body>
 </html>
