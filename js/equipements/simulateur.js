@@ -199,6 +199,8 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (!present(M)) { toast(`${M.nom} est rangé : ajoutez-le avec « Aménager la place de travail ».`, 3400); return; }
     if (!parDemo && demo) arreteDemo('Vous reprenez les commandes.');
     const etape = scen && !scen.fini && scen.M === M ? scen.def.etapes[scen.i] : null;
+    // nom du geste avant de le faire : après, « Poser mon cadenas » est devenu « Retirer mon cadenas »
+    const geste = fr(val(boutons.get(id)?.c.libelle, s) || id);
     const r = M.agir(s, id, env) || {};
     if (r.refus) { toast(r.refus, 3600); }
     else if (r.msg) toast(r.msg, 2600);
@@ -207,7 +209,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       const i = scen.def.interdit?.find(x => x.cmd === id); if (i && !r.refus) faute({ g: i.g, texte: i.texte });
       // un geste qui change la machine hors de l'ordre de la procédure : remarque (sans danger direct)
       if (!r.refus && etape && etape.cmd && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute)
-        faute({ g: 0, texte: `Hors de l'ordre : « ${fr(val(boutons.get(id)?.c.libelle, s) || id)} » avant « ${etape.titre} ».` });
+        faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » avant « ${etape.titre} ».` });
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
     if (r.faute && scen && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
     majUI(true); avanceScen();
@@ -235,8 +237,12 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (e?.equipement && !e.fait(etats[M.id], env)) {
       const N = parId[e.equipement], sN = etats[N.id];
       const S = N.scenarios.find(x => x.id.endsWith('-demarrer'));
-      const sous = S.etapes.find(x => !x.fait(sN, env));
-      if (sous) { M = N; e = sous; if (courant !== N) choisit(N, false); if (!demo.sous) { demo.sous = true; sN.verifs = {}; toast(`Démonstration : on démarre d'abord le ${N.nom}.`, 3000); } }
+      // déjà en marche : on ne refait pas les vérifications (la courroie ne s'approche pas moteur en marche, la
+      // démonstration y restait bloquée) ; il reste la purge à refermer, la pression à attendre et la sortie à ouvrir
+      const enMarche = sN.moteur !== 'arret', iDem = S.etapes.findIndex(x => x.cmd === 'demarrer');
+      const purge = enMarche && sN.purge > 0.5 ? S.etapes.find(x => x.titre === 'Refermer la purge') : null;
+      const sous = purge || S.etapes.find((x, i) => (!enMarche || i >= iDem) && !x.fait(sN, env));
+      if (sous) { M = N; e = sous; if (courant !== N) choisit(N, false); if (!demo.sous) { demo.sous = true; if (!enMarche) sN.verifs = {}; toast(`Démonstration : on ${enMarche ? 'prépare' : 'démarre'} d'abord le ${N.nom}.`, 3000); } }
     } else if (demo.sous) { demo.sous = false; choisit(scen.M, false); }
     if (!e) return;
     if (courant !== M) choisit(M, false);
