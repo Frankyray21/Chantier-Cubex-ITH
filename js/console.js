@@ -371,10 +371,13 @@ export class ConsoleIP67 {
       if (e.target.closest?.('input,textarea')) return;
       const c = e.code;
       if (on && T.has(c)) return; on ? T.add(c) : T.delete(c);
+      // rangée du bas si Maj était tenue À L'APPUI : Maj pressée ou lâchée entre-temps ne change pas la touche qu'on relâche
+      // (4 tenu, Maj, puis 4 relâché laissait l'avance rapide enfoncée)
+      const bas = this.majTenue(c) ? 1 : 0;
       const dig = /^Digit(\d)$/.exec(c);
       if (dig) {
         const n = +dig[1];
-        if (n >= 1 && n <= 6) { this.appuie12(n - 1, e.shiftKey || this.majTenue(c) ? 1 : 0, on, c); this.bt12[this.majTenue(c) ? 1 : 0][n - 1].classList.toggle('presse', on); }
+        if (n >= 1 && n <= 6) { this.appuie12(n - 1, bas, on, c); this.bt12[bas][n - 1].classList.toggle('presse', on); }
         else if (on) this.huitAppuie({ 7: 0, 8: 1, 9: 2, 0: 3 }[n], e.shiftKey ? 1 : 0);
         e.preventDefault(); return;
       }
@@ -388,9 +391,10 @@ export class ConsoleIP67 {
       this.clav = { joyG: (T.has('KeyW') ? 1 : 0) - (T.has('KeyS') ? 1 : 0), joyD: (T.has('ArrowUp') ? 1 : 0) - (T.has('ArrowDown') ? 1 : 0) };
     };
     this.majEnfoncees = new Map();
-    addEventListener('keydown', e => { if (/^Digit[1-6]$/.test(e.code)) this.majEnfoncees.set(e.code, e.shiftKey); touche(e, true); });
+    addEventListener('keydown', e => { if (/^Digit[1-6]$/.test(e.code) && !T.has(e.code)) this.majEnfoncees.set(e.code, e.shiftKey); touche(e, true); });
     addEventListener('keyup', e => { touche(e, false); this.majEnfoncees.delete(e.code); });
-    const quitte = () => { T.clear(); this.clav = null; this.majEnfoncees.clear(); this.relache(); };
+    const quitte = () => { T.clear(); this.clav = null; this.majEnfoncees.clear(); this.lacheJoysticks(); this.relache(); };
+    this.oublieTouches = quitte;   // console masquée : une touche relâchée ensuite n'est plus vue (racine.hidden)
     addEventListener('blur', quitte);
     document.addEventListener('visibilitychange', () => { if (document.hidden) quitte(); });
   }
@@ -412,6 +416,10 @@ export class ConsoleIP67 {
   relache() {
     this.sources?.clear(); this.p.cmd.boutons.clear();
     for (const r of this.bt12 || []) for (const b of r) b.classList.remove('presse');
+  }
+  // joysticks au neutre, d'où qu'ils soient tenus (souris, doigt, clavier)
+  lacheJoysticks() {
+    for (const k of ['joyG', 'joyD']) { this.p.cmd[k] = 0; if (this.souris) this.souris[k] = 0; if (this.knobs?.[k]) this.knobs[k].style.transform = ''; }
   }
   urgence() {
     const e = !this.p.s.estop;
@@ -445,7 +453,7 @@ export class ConsoleIP67 {
     this.racine.hidden = oui; this.hudEl.hidden = oui; this.conseilEl.hidden = oui;
     document.body.classList.toggle('pilote', !oui); this.disposition();
     if (!oui && matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth) this.toast('Tournez le téléphone à l\'horizontale : la console sera plus grande.', 3600);
-    if (oui) { this.p.cmd.joyG = this.p.cmd.joyD = 0; this.relache(); }
+    if (oui) { this.lacheJoysticks(); this.relache(); this.oublieTouches?.(); }
   }
 
   // ---------- chaque image ----------
