@@ -50,6 +50,11 @@ export function installeDemarrage() {
     fond.classList.add('fond'); accueil.hidden = false; etat.hidden = false;
     for (const e of geles) e.disabled = true;
     choix.addEventListener('click', retient, true);
+    // « Piloter la Cubex » contient deux boutons : c'est un bloc et non un vrai bouton, Entrée et Espace n'y faisaient rien
+    choix.addEventListener('keydown', e => {
+      const b = e.target; if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || !b.classList?.contains('piloter')) return;
+      e.preventDefault(); b.click();
+    });
     ecrit();
   }
   return {

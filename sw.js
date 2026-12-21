@@ -2,10 +2,10 @@
 // La liste des fichiers et leurs empreintes viennent de hors-ligne.json (outils/manifeste-hors-ligne.mjs).
 // - Tout fichier du jeu chargé en ligne est gardé dans le cache.
 // - Le bouton « Hors ligne » de l'accueil (js/hors-ligne.js) télécharge tout le reste et valide chaque fichier.
-// - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont retirés du cache, et retéléchargés
-//   tout de suite si le jeu avait été téléchargé au complet. Hors réseau, l'ancienne version reste en service.
+// - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont remplacés dans le cache, tous d'un coup
+//   une fois téléchargés et vérifiés. Hors réseau ou réseau coupé en route, l'ancienne version reste en service, entière.
 // La version Unreal (unreal/) a son propre service worker : on n'y touche pas.
-const EMPREINTE = '77-8fcba958adf939b8';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
+const EMPREINTE = '78-5d8bfef504c9e38a';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
 const CACHE = 'cubex-site';
 const MANIFESTE = 'hors-ligne.json';
 const ETAT = '__etat-hors-ligne';          // { complet, version, empreinte } : écrit par la page après un téléchargement complet
@@ -14,33 +14,53 @@ const cle = chemin => base + chemin;
 
 async function lisJson(cache, chemin) { const r = await cache.match(cle(chemin)); return r ? r.json().catch(() => null) : null; }
 
+const RESERVE = 'cubex-site-maj';         // fichiers d'une mise à jour en cours de téléchargement, pas encore en service
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const empreinteDe = async buf => hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 24);   // comme js/hors-ligne.js
+
+// Mise à jour en deux temps. 1) Tout ce qu'il faut est téléchargé à part (RESERVE) et vérifié ; « cubex-site » n'est pas
+// touché : si le réseau lâche en route (on descend sous terre), l'ancienne version reste entière et marche encore.
+// 2) Une fois tout là, sans plus rien demander au réseau, les fichiers changés sont remplacés et la liste en dernier.
+// (Avant, les fichiers changés étaient retirés d'abord : une coupure pendant le téléchargement laissait le jeu troué.)
 self.addEventListener('install', e => e.waitUntil((async () => {
   const neuf = await fetch(cle(MANIFESTE), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const cache = await caches.open(CACHE);
   const vieux = await lisJson(cache, MANIFESTE), etat = await lisJson(cache, ETAT);
   const avant = new Map((vieux?.fichiers || []).map(x => [x.f, x.h]));
   const apres = new Map(neuf.fichiers.map(x => [x.f, x.h]));
-  // fichiers retirés ou changés : sortis du cache (la nouvelle version les rechargera)
-  const changes = [];
-  for (const r of await cache.keys()) {
-    const f = r.url.startsWith(base) ? r.url.slice(base.length).split('?')[0] : null;
-    if (!f || f === MANIFESTE || f === ETAT) continue;
-    if (!apres.has(f) || avant.get(f) !== apres.get(f)) await cache.delete(r);
-  }
-  for (const [f, h] of apres) if (avant.get(f) !== h) changes.push(f);
-  // jeu téléchargé au complet : les fichiers changés sont retéléchargés maintenant (le jeu reste complet hors ligne)
-  if (etat?.complet) {
+  const cheminDe = r => { const f = r.url.startsWith(base) ? r.url.slice(base.length).split('?')[0] : null; return !f || f === MANIFESTE || f === ETAT ? null : f; };
+  const changes = [...apres].filter(([f, h]) => avant.get(f) !== h).map(([f]) => f);
+  const present = new Set((await cache.keys()).map(cheminDe));
+  // jeu téléchargé au complet : tous les fichiers changés. Sinon, ceux que l'appareil avait déjà et ceux qui viennent
+  // d'être ajoutés au jeu : ce qui marchait sans réseau grâce aux visites passées marche encore après la mise à jour.
+  const aPrendre = changes.filter(f => etat?.complet || present.has(f) || (!avant.has(f) && present.has('index.html')));
+  await caches.delete(RESERVE);
+  try {
+    const reserve = await caches.open(RESERVE);
     let i = 0;
     const suivant = async () => {
-      while (i < changes.length) {
-        const f = changes[i++];
-        const r = await fetch(cle(f), { cache: 'no-store' });
+      while (i < aPrendre.length) {
+        const f = aPrendre[i++], h = apres.get(f);
+        const r = await fetch(cle(f) + '?hl=' + h, { cache: 'no-store' });
         if (!r.ok) throw new Error(f + ' : ' + r.status);
-        await cache.put(cle(f), r);
+        const buf = await r.arrayBuffer();
+        if (await empreinteDe(buf) !== h) throw new Error(f + ' : contenu différent de la liste');
+        await reserve.put(cle(f), new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } }));
       }
     };
     await Promise.all([suivant(), suivant(), suivant(), suivant()]);
-    await cache.put(cle(ETAT), new Response(JSON.stringify({ ...etat, version: neuf.version, empreinte: neuf.empreinte, maj: changes.length })));
+    // fichiers retirés ou changés : sortis du cache, sauf ceux qu'on remplace juste après
+    const pris = new Set(aPrendre);
+    for (const r of await cache.keys()) {
+      const f = cheminDe(r);
+      if (f && !pris.has(f) && (!apres.has(f) || avant.get(f) !== apres.get(f))) await cache.delete(r);
+    }
+    for (const f of aPrendre) await cache.put(cle(f), await reserve.match(cle(f)));
+  } finally { await caches.delete(RESERVE); }
+  if (etat?.complet) {
+    // la version précédente était validée et chaque fichier remplacé vient d'être vérifié : celle-ci l'est aussi
+    const valide = etat.valide && etat.valide === vieux?.empreinte ? neuf.empreinte : etat.valide;
+    await cache.put(cle(ETAT), new Response(JSON.stringify({ ...etat, valide, version: neuf.version, empreinte: neuf.empreinte, maj: changes.length })));
   } else if (etat) await cache.put(cle(ETAT), new Response(JSON.stringify({ ...etat, complet: false })));
   await cache.put(cle(MANIFESTE), new Response(JSON.stringify(neuf), { headers: { 'Content-Type': 'application/json' } }));
   await self.skipWaiting();

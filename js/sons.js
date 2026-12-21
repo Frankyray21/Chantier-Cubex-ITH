@@ -108,17 +108,19 @@ export function installeSons({ ch, camera, ctl, eq, arro }) {
   const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return !!o; };
 
   // le son part au premier geste (clic, toucher, touche)
-  const geste = () => { demarre(); if (ac?.state === 'suspended') ac.resume(); };
+  // son coupé : rien n'est créé, et ce qui l'était est suspendu (douze sources placées en 3D calculées pour rien : batterie)
+  const reprend = () => { clearTimeout(pause); if (ac && ac.state !== 'running') ac.resume().catch(() => { }); };
+  const geste = () => { if (!actif) return; demarre(); reprend(); };
   for (const t of ['pointerdown', 'keydown', 'touchend']) addEventListener(t, geste, { capture: true, passive: true });
   // onglet caché : le son se tait (la simulation, elle, continue)
-  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
+  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (actif) reprend(); });
 
-  let pPrec = null;
+  let pPrec = null, pause = 0;
   return {
     get actif() { return actif; },
     get etat() { return ac ? ac.state : 'pas démarré'; },
     niveaux: () => Object.fromEntries(Object.entries(sources).filter(([, v]) => 'niveau' in v).map(([k, v]) => [k, +v.niveau.toFixed(2)])),
-    regle(on) { actif = on; garde('cubex-son', on ? 'oui' : 'non'); if (maitre) maitre.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.1); if (on) geste(); },
+    regle(on) { actif = on; garde('cubex-son', on ? 'oui' : 'non'); if (maitre) maitre.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.1); if (on) geste(); else if (ac) { clearTimeout(pause); pause = setTimeout(() => ac.suspend(), 600); } },
     maj(dt) {
       if (!ac || ac.state !== 'running') return;
       // auditeur = caméra

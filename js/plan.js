@@ -91,11 +91,11 @@ export function installePlan({ ch, ctl, jeu }) {
       const [px, pz] = centre(o); c.set(px, 0, pz); i++;
       const aller = () => { fermer(); vaVers(o, P.d, P.vue); };
       const cible = el('circle', { cx: X(c.x), cy: Y(c.z), r: 17, class: 'pl-cible' }); cible.onclick = aller; cibles.appendChild(cible);
-      const g = el('g', { class: 'pl-poste', tabindex: 0, role: 'button' });
+      const g = el('g', { class: 'pl-poste', tabindex: 0, role: 'button', 'aria-label': P.nom });
       g.appendChild(el('circle', { cx: X(c.x), cy: Y(c.z), r: 9 }));
       g.appendChild(el('text', { x: X(c.x), y: Y(c.z) + 4 }, String(i)));
       g.appendChild(el('title', {}, P.nom));
-      g.onclick = aller; g.onkeydown = e => { if (e.key === 'Enter') aller(); };
+      g.onclick = aller; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aller(); } };
       pastilles.appendChild(g);
       const b = document.createElement('button'); b.className = 'sec'; b.innerHTML = `<i>${i}</i>`; b.append(P.nom); b.onclick = aller; liste.appendChild(b);
     }

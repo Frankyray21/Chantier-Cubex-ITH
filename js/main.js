@@ -50,7 +50,12 @@ const mobile = qualite ? qualite === 'mobile' || legere
 const tablette = mobile || apk;
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
+catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours
+  dem.erreur('Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets et rechargez la page, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
+  throw e;
+}
 const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 : tablette ? 1.5 : 1.75);
 // (v61) images par seconde visées : 30 sur téléphone et en économie (batterie, chaleur), 60 ailleurs
 const ipsMax = (cell || legere) ? 30 : 60;
@@ -229,6 +234,9 @@ function prepareRenduDirect() {
   // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
   if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
   await prepareAffichage();
+  // les fichiers des modèles (68 Mo) et leur analyse ne servent qu'au chargement : gardés, ils doublaient en mémoire vive
+  // ce que la scène contient déjà. Un équipement ajouté plus tard relit le sien (dans l'appareil, s'il est hors ligne).
+  ch.cache.clear(); ch.analyses.clear();
   allege?.demarre();   // (v70) pas avant : la préparation dessine une fois tous les objets, cachés compris
   prepareRenduDirect();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
@@ -238,7 +246,9 @@ function prepareRenduDirect() {
 
   // ---------- bandeau d'invite (style « Bandeau ») près de l'objet visé ----------
   let survol = null;
-  const bandeau = $('#bandeau');
+  const bandeau = $('#bandeau'), corpsB = bandeau.querySelector('.corps');
+  const zoomB = () => (document.body.classList.contains('grand-texte') ? 1.15 : 1);
+  let tailleB = [0, 0];   // taille du bandeau à l'écran, lue quand son texte change
   const montre = (id, point) => {
     if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements')) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
@@ -247,7 +257,7 @@ function prepareRenduDirect() {
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
       : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
       : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
+    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
   const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
@@ -471,7 +481,13 @@ function prepareRenduDirect() {
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;
-      else bandeau.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px)`;
+      else {
+        const x = (p.x + 1) / 2 * innerWidth, y = (1 - p.y) / 2 * innerHeight, z = zoomB();
+        bandeau.style.transform = `translate(${x}px, ${y}px)`;
+        // le texte reste à l'écran : il recule vers la gauche près du bord droit, et passe sous le point près du haut
+        const dx = Math.max(8 - x, Math.min(14, innerWidth - 8 - tailleB[0] - x)), dy = y - 54 < 8 ? 18 : -54;
+        corpsB.style.left = dx / z + 'px'; corpsB.style.top = dy / z + 'px';
+      }
     }
   };
   // (v59) définition d'écran ajustée à la vitesse de l'appareil ; les textures et la scène ne changent pas, seul le

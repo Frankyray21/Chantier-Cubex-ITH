@@ -52,7 +52,7 @@
     "panneau_600v": { "nom": "Panneau électrique principal", "chemin": ["3", "18"] }
   },
   "energies": [
-    { "id": "electricite", "nom": "Électricité 600 V", "point": "panneau_600v", "geste": "Arrêt à la console, arrêt d'urgence, puis disjoncteur fermé et cadenassé avec la pince de verrouillage et son cadenas personnel. Poser son étiquette.", "pourquoi": "Le moteur de 115 HP entraîne les pompes et le surcompresseur : un démarrage pendant l'entretien écrase ou happe." },
+    { "id": "electricite", "nom": "Électricité 600 V", "point": "panneau_600v", "geste": "Arrêt à la console, arrêt d'urgence, puis disjoncteur coupé (aucun courant) et cadenassé avec la pince de verrouillage et son cadenas personnel. Poser son étiquette.", "pourquoi": "Le moteur de 115 HP entraîne les pompes et le surcompresseur : un démarrage pendant l'entretien écrase ou happe." },
     { "id": "air", "nom": "Air comprimé", "point": "receiver", "geste": "Fermer et cadenasser la vanne d'arrivée d'air, puis purger le réservoir d'air jusqu'à 0 PSI au manomètre.", "pourquoi": "Le Receiver garde sa pression après l'arrêt : un raccord ouvert sous pression fouette ou projette." },
     { "id": "hydraulique", "nom": "Hydraulique et gravité", "point": "console", "geste": "Mât appuyé, tables ouvertes, puis bouger chaque levier, moteur arrêté, pour relâcher la pression restante.", "pourquoi": "Un vérin sous pression ou un mât levé peut bouger seul quand on ouvre un boyau." },
     { "id": "eau", "nom": "Eau sous pression", "point": "vannes_eau", "geste": "Fermer la vanne d'eau en amont du régulateur et purger la ligne.", "pourquoi": "L'eau du réseau de la mine arrive sous pression : la crépine ou la pompe ouverte arrose et peut projeter des débris." },

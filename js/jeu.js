@@ -120,6 +120,7 @@ export class Jeu {
     this.ordre.forEach((e, i) => {
       const li = document.createElement('li'); li.className = 'carte'; li.dataset.id = e.id;
       if (verifie) li.classList.add(this.bienPlacee(i) ? 'juste' : 'faux');
+      li.tabIndex = 0;
       li.innerHTML = `<span class="rang">${i + 1}</span><span class="txt">${esc(e.texte_court)}${e.conditionnelle ? `<em>Conditionnelle : ${esc(e.conditionnelle)}</em>` : ''}${verifie ? `<small>${esc(e.point)}</small>` : ''}</span><span class="poignee" aria-hidden="true"></span>`;
       L.appendChild(li);
     });
@@ -132,27 +133,46 @@ export class Jeu {
   }
 
   activeGlisser(L) {
-    let tenue = null, fantome = null, dy = 0;
+    let tenue = null, fantome = null, dy = 0, y = 0, defile = 0, bouge = false;
+    const liste = L.parentElement;
+    // place la carte tenue sous le doigt ; près d'un bord, la liste défile tant qu'on y reste
+    const suit = () => {
+      fantome.style.top = (y - dy) + 'px';
+      let avant = null; for (const x of L.children) { if (x === tenue) continue; const r = x.getBoundingClientRect(); if (y < r.top + r.height / 2) { avant = x; break; } }
+      if (avant ? tenue.nextElementSibling !== avant : L.lastElementChild !== tenue) L.insertBefore(tenue, avant);
+    };
+    const bords = () => {
+      const b = liste.getBoundingClientRect(), d = y < b.top + 50 ? -9 : y > b.bottom - 50 ? 9 : 0;
+      if (d && bouge && tenue) { liste.scrollTop += d; suit(); }
+    };
+    const relit = () => {
+      this.ordre = [...L.children].map(li => this.etapes.find(e => e.id === li.dataset.id));
+      [...L.children].forEach((li, i) => { li.querySelector('.rang').textContent = i + 1; li.classList.remove('juste', 'faux'); });
+    };
     L.onpointerdown = ev => {
-      if (tenue) return;   // un second doigt laissait la première carte en double à l'écran
-      const c = ev.target.closest('.carte'); if (!c) return;
-      ev.preventDefault(); tenue = c; const r = c.getBoundingClientRect(); dy = ev.clientY - r.top;
+      const c = ev.target.closest('.carte'); if (!c || tenue || ev.button > 0) return;   // un second doigt laissait la première carte en double à l'écran
+      if (ev.pointerType === 'touch' && !ev.target.closest('.poignee')) return;   // au doigt, hors de la poignée : la liste défile
+      ev.preventDefault(); tenue = c; y = ev.clientY; bouge = false; const r = c.getBoundingClientRect(); dy = ev.clientY - r.top;
       fantome = c.cloneNode(true); fantome.classList.add('fantome'); fantome.style.width = r.width + 'px'; fantome.style.left = r.left + 'px'; fantome.style.top = r.top + 'px';
       document.body.appendChild(fantome); c.classList.add('tenue'); L.setPointerCapture(ev.pointerId);
+      clearInterval(defile); defile = setInterval(bords, 30);
     };
     L.onpointermove = ev => {
       if (!tenue) return;
-      fantome.style.top = (ev.clientY - dy) + 'px';
-      const cartes = [...L.children].filter(x => x !== tenue);
-      let avant = null; for (const x of cartes) { const r = x.getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { avant = x; break; } }
-      if (avant) L.insertBefore(tenue, avant); else L.appendChild(tenue);
-      const b = L.parentElement.getBoundingClientRect();   // défile près des bords
-      if (ev.clientY < b.top + 50) L.parentElement.scrollTop -= 12; else if (ev.clientY > b.bottom - 50) L.parentElement.scrollTop += 12;
+      y = ev.clientY; bouge = true; suit();
     };
     const fin = () => {
+      clearInterval(defile);
       if (!tenue) return; tenue.classList.remove('tenue'); fantome.remove(); tenue = null;
-      this.ordre = [...L.children].map(li => this.etapes.find(e => e.id === li.dataset.id));
-      [...L.children].forEach((li, i) => { li.querySelector('.rang').textContent = i + 1; li.classList.remove('juste', 'faux'); });
+      relit();
+    };
+    // clavier : ↑ et ↓ déplacent la carte choisie avec Tab
+    L.onkeydown = ev => {
+      const c = ev.target.closest('.carte'), haut = ev.key === 'ArrowUp'; if (!c || tenue || (!haut && ev.key !== 'ArrowDown')) return;
+      ev.preventDefault();
+      const v = haut ? c.previousElementSibling : c.nextElementSibling; if (!v) return;
+      if (haut) L.insertBefore(c, v); else L.insertBefore(v, c);
+      relit(); c.focus(); c.scrollIntoView({ block: 'nearest' });
     };
     L.onpointerup = fin; L.onpointercancel = fin;
   }

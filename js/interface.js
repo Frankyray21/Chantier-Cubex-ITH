@@ -16,7 +16,9 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   corps.classList.toggle('tactile', tactile);
   corps.classList.toggle('cell', cell);
   const accueilVisible = () => !$('#accueil').hidden;
-  const visible = el => el && !el.hidden && el.offsetParent !== null;
+  // (offsetParent est toujours nul pour un élément « position: fixed », et tous les panneaux le sont : on regarde s'il a
+  // une place à l'écran)
+  const visible = el => !!el && !el.hidden && el.getClientRects().length > 0;
 
   // ---------- état « en jeu » : l'accueil est fermé (sert au lien Unreal et aux premiers pas) ----------
   const majEnJeu = () => corps.classList.toggle('en-jeu', !accueilVisible() && $('#chargement').hidden);
@@ -27,7 +29,8 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
 
   // ---------- ordinateur : souris verrouillée ----------
   const modesLibres = new Set(['visite', 'reperer']);
-  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#hors-ligne', '#aide-touches', '#premiers-pas', '#plan']
+  // (pas les premiers pas : leur première carte dit justement de cliquer dans la scène pour verrouiller la souris)
+  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#hors-ligne', '#aide-touches', '#plan']
     .some(s => visible($(s)));
   ctl.peutVerrouiller = () => !tactile && ctl.actif && modesLibres.has(jeu.mode) && !panneauOuvert() && !corps.classList.contains('arrosage');
   let dejaDit = false;
@@ -38,9 +41,38 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   // un panneau s'ouvre, le mode change ou l'accueil revient : la souris est rendue
   setInterval(() => { if (ctl.verrouille && (!ctl.actif || !modesLibres.has(jeu.mode) || panneauOuvert() || accueilVisible())) ctl.libere(); }, 200);
 
+  // ---------- fenêtres au clavier : le focus y entre à l'ouverture, Tab n'en sort pas, Échap ferme, et le focus revient
+  // au bouton de départ. [fenêtre, bouton qu'Échap actionne] ; la dernière de la liste est au-dessus des autres.
+  const fenetres = [['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-fiche', '#ent-fiche-fermer'],
+    ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]
+    .map(([s, b]) => ({ f: $(s), ferme: b })).filter(x => x.f);
+  const dessus = () => { for (let i = fenetres.length - 1; i >= 0; i--) if (visible(fenetres[i].f)) return fenetres[i]; return null; };
+  for (const x of fenetres) {
+    const p = x.f.querySelector('.panneau'); if (!p) continue;
+    p.tabIndex = -1; p.setAttribute('aria-modal', 'true');
+    let avant = null, ouverte = visible(x.f);
+    new MutationObserver(() => {
+      const o = visible(x.f); if (o === ouverte) return; ouverte = o;
+      if (o) { avant = document.activeElement; if (!x.f.contains(avant)) { p.scrollTop = 0; p.focus({ preventScroll: true }); } }
+      else { const a = document.activeElement; if (avant && avant !== document.body && visible(avant) && (!a || a === document.body || x.f.contains(a))) avant.focus({ preventScroll: true }); avant = null; }
+    }).observe(x.f, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  addEventListener('keydown', e => {
+    if (e.key !== 'Tab' && e.key !== 'Escape') return;
+    const x = dessus(); if (!x) return;
+    if (e.key === 'Escape') {   // une seule fenêtre à la fois : les autres écouteurs d'Échap n'en ferment pas une deuxième
+      if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(x.ferme).click(); }
+      return;
+    }
+    const l = [...x.f.querySelectorAll('button, select, input, summary, a[href], [tabindex]')].filter(b => !b.disabled && b.tabIndex >= 0 && visible(b));
+    if (!l.length) { e.preventDefault(); return; }
+    const i = l.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : i < 0 || i === l.length - 1) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
+  }, true);
+
   // ---------- aide des touches (H, ou bouton « ? ») ----------
   const aide = $('#aide-touches');
-  const ouvreAide = () => { ctl.libere(); aide.hidden = false; $('#aide-fermer').focus(); };
+  const ouvreAide = () => { ctl.libere(); aide.hidden = false; };
   const fermeAide = () => { aide.hidden = true; };
   $('#aide-fermer').onclick = fermeAide;
   aide.addEventListener('click', e => { if (e.target === aide) fermeAide(); });
@@ -48,7 +80,6 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   addEventListener('keydown', e => {
     if (e.target.closest?.('input,textarea,select')) return;
     if (e.code === 'KeyH' && !e.repeat && accueilVisible() === false) { aide.hidden ? ouvreAide() : fermeAide(); }
-    else if (e.code === 'Escape' && !aide.hidden) fermeAide();
     else if (e.code === 'KeyF' && !e.repeat && !accueilVisible() && !tactile) basculePleinEcran();
   });
   $('#aide-ordi').hidden = tactile; $('#aide-tactile').hidden = !tactile;
