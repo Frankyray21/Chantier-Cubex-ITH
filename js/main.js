@@ -234,6 +234,9 @@ function prepareRenduDirect() {
   // (v63) effets d'image : ordinateur en qualité haute ou maximale ; ?effets=0 pour les couper (comparaison)
   if (!tablette && !legere && params.get('effets') !== '0') try { effets = creeEffets(renderer, ch.scene, camera, { max }); window.__cubex.effets = effets; } catch (e) { console.warn('effets non créés :', e); effets = null; }
   await prepareAffichage();
+  // les fichiers des modèles (68 Mo) et leur analyse ne servent qu'au chargement : gardés, ils doublaient en mémoire vive
+  // ce que la scène contient déjà. Un équipement ajouté plus tard relit le sien (dans l'appareil, s'il est hors ligne).
+  ch.cache.clear(); ch.analyses.clear();
   allege?.demarre();   // (v70) pas avant : la préparation dessine une fois tous les objets, cachés compris
   prepareRenduDirect();
   if (mobile || apk) try { window.__cubex.liberees = libereImages(renderer, ch.scene); } catch (e) { console.warn('images gardées :', e); }
