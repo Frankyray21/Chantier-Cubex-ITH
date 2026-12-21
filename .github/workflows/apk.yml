@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Node 22 fixé : les empreintes de la galerie (essais/calculs-gardes.test.mjs) tiennent aux sinus du moteur V8,
+      # différents au dernier bit dans Node 24
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
