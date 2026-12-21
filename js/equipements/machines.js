@@ -53,6 +53,13 @@ function demarrer(s, M) {
   return r;
 }
 
+// Étapes communes aux deux scénarios « Démarrer » : une machine laissée en défaut ou arrêt d'urgence enfoncé ne démarre
+// pas. Elles sont déjà faites (donc passées) quand la machine est en ordre.
+const REMISE = [
+  { titre: 'Tirer l\'arrêt d\'urgence', cmd: 'urgence', fait: s => !s.urgence, pourquoi: 'Il est resté enfoncé : s\'assurer que la raison de l\'arrêt est réglée avant de le tirer.' },
+  { titre: 'Réarmer le défaut', cmd: 'rearmer', fait: s => !s.defaut, pourquoi: 'Seulement une fois la cause trouvée et corrigée.' },
+];
+
 // ---------------------------------------------------------------- compresseur R-55
 export const R55 = {
   id: 'r55', type: 'r55', nom: 'Compresseur R-55', court: 'Le compresseur',
@@ -105,7 +112,8 @@ export const R55 = {
     if (id === 'sortie') { s.sortieCible = s.sortie > 0.5 ? 0 : 1; return { msg: s.sortieCible ? 'Ouverture lente de la vanne de sortie…' : 'Fermeture de la vanne de sortie…', anime: true }; }
     if (id === 'purge') {
       s.purge = s.purge > 0.5 ? 0 : 1;
-      if (s.purge) { s.verifs.purge = true; return { msg: s.p > 5 ? 'Purge ouverte : l\'air et l\'eau de condensation sortent du réservoir (bruit fort, protecteurs auditifs).' : 'Purge ouverte : réservoir sans pression.' }; }
+      s.verifs.purge = true;   // une purge restée ouverte a déjà vidé l'eau : la refermer suffit
+      if (s.purge) { return { msg: s.p > 5 ? 'Purge ouverte : l\'air et l\'eau de condensation sortent du réservoir (bruit fort, protecteurs auditifs).' : 'Purge ouverte : réservoir sans pression.' }; }
       return { msg: 'Purge fermée.' };
     }
     if (id === 'signaler') { s.signale = true; return { msg: s.defaut || s.panne ? 'Superviseur avisé : défaut noté, machine cadenassée en attendant le mécanicien.' : 'Superviseur avisé.' }; }
@@ -128,8 +136,9 @@ export const R55 = {
     s.p = borne(s.p + (prod - demande - fuite) * dt, 0, 200);
     s.debit = demande;
     if (s.p > 150) { s.p = 150; s.soupape = 1; } else s.soupape = Math.max(0, (s.soupape || 0) - dt);
-    // température de refoulement : monte en charge, baisse à vide et à l'arrêt ; panne = refroidissement perdu
-    const cible = !tourne ? 18 : s.charge ? (s.panne === 'chaud' ? 125 : 82) : (s.panne === 'chaud' ? 95 : 62);
+    // température de refoulement : monte en charge, baisse à vide et à l'arrêt ; panne = refroidissement perdu (elle monte
+    // aussi à vide : sinon, vanne de sortie fermée, le compresseur restait à vide et la panne n'arrivait jamais)
+    const cible = !tourne ? 18 : s.charge ? (s.panne === 'chaud' ? 125 : 82) : (s.panne === 'chaud' ? 125 : 62);
     s.T = vers(s.T, cible, tourne ? 22 : 60, dt);
     if (tourne && s.T > 105) { s.moteur = 'arret'; s.defaut = 'haute température'; env.alarme?.(R55, 'Arrêt automatique : haute température de refoulement (105 °C).'); }
     if (tourne) s.heures += dt / 3600 * 4;
@@ -148,6 +157,7 @@ export const R55 = {
         { titre: 'Fermer la vanne de sortie', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On démarre à vide : la ligne ne se remplit pas sans avertissement.' },
         { titre: 'Retirer votre cadenas', cmd: 'cadenas', fait: s => !s.cadenas, pourquoi: 'Seul celui qui a posé le cadenas le retire, après s\'être assuré que personne ne travaille sur la machine.' },
         { titre: 'Fermer le sectionneur (ON)', cmd: 'sect', fait: s => s.sect },
+        ...REMISE,
         { titre: 'Démarrer', cmd: 'demarrer', fait: s => s.moteur !== 'arret' },
         { titre: 'Attendre au moins 100 psi au réservoir', attente: true, fait: s => s.p >= 100 && s.moteur === 'marche', pourquoi: 'Le compresseur se met en charge seul et coupe à 125 psi.' },
         { titre: 'Ouvrir lentement la vanne de sortie', cmd: 'sortie', fait: s => s.sortie > 0.98, pourquoi: 'Prévenir l\'équipe, puis ouvrir lentement : la ligne se remplit sans à-coup.' },
@@ -169,7 +179,7 @@ export const R55 = {
       departTxt: 'Démarrez d\'abord le compresseur (scénario « Démarrer et mettre en pression »).',
       prepare: s => { s.panne = 'chaud'; },
       etapes: [
-        { titre: 'Surveiller la température (elle monte)', attente: true, fait: s => s.T > 100 || !!s.defaut, pourquoi: 'Au-dessus de 100 °C, l\'huile se dégrade ; le compresseur s\'arrête seul à 105 °C.' },
+        { titre: 'Surveiller la température (elle monte)', attente: true, fait: s => s.T > 100 || !!s.defaut || s.moteur === 'arret', pourquoi: 'Au-dessus de 100 °C, l\'huile se dégrade ; le compresseur s\'arrête seul à 105 °C.' },
         { titre: 'Arrêter (si ce n\'est pas déjà fait)', cmd: 'arret', fait: s => s.moteur === 'arret' },
         { titre: 'Fermer la vanne de sortie', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined },
         { titre: 'Ouvrir le sectionneur (OFF)', cmd: 'sect', fait: s => !s.sect },
@@ -270,11 +280,13 @@ export const BOOSTER = {
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile },
         { titre: 'Vérifier les boyaux HP et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'À 350 psi, un boyau qui se détache tue : câble anti-fouet à chaque raccord.' },
         { titre: 'Fermer la sortie HP', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined },
+        { titre: 'Refermer la purge HP', cmd: 'purge', fait: s => s.purge < 0.5, pourquoi: 'Purge ouverte (dernier cadenassage), la pression de service n\'est jamais atteinte.' },
         { titre: 'R-55 en marche, sa vanne de sortie ouverte (au moins 90 psi)', attente: true, equipement: 'r55', fait: (s, env) => (env.pressionLigneR55 ?? 0) >= 90, pourquoi: 'Le surcompresseur ne produit pas d\'air seul : il reçoit celui du R-55.' },
         { titre: 'Ouvrir la vanne d\'entrée BP', cmd: 'entree', fait: s => s.entree > 0.5 },
         { titre: 'Lire la pression d\'entrée : au moins 80 psi', attente: true, fait: s => s.pe >= 80, pourquoi: 'Le cadran Entrée (BP) confirme que l\'air du R-55 arrive.' },
         { titre: 'Retirer votre cadenas', cmd: 'cadenas', fait: s => !s.cadenas },
         { titre: 'Fermer le sectionneur 1000 V (ON)', cmd: 'sect', fait: s => s.sect },
+        ...REMISE,
         { titre: 'Démarrer', cmd: 'demarrer', fait: s => s.moteur !== 'arret' },
         { titre: 'Attendre au moins 300 psi en sortie', attente: true, fait: s => s.p >= 300 && s.moteur === 'marche' },
         { titre: 'Ouvrir lentement la sortie HP vers la foreuse', cmd: 'sortie', fait: s => s.sortie > 0.98, pourquoi: 'Le foreur est avisé : l\'air haute pression arrive à la console de la Cubex.' },

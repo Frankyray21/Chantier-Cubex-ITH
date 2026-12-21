@@ -1,5 +1,5 @@
 // jeu.js : modes « Repérer les erreurs » et « Ordonner les étapes ».
-import { SCENARIOS } from './dangers.js';
+import { SCENARIOS, jouable } from './dangers.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,11 +15,12 @@ export class Jeu {
   // ---------------- Repérer ----------------
   // tire n erreurs : au moins 2 de gravité 3 et 1 de gravité 2, jamais deux erreurs sur le même acteur
   tire(n = 5) {
+    // erreurs possibles : leurs acteurs doivent être dans la scène (équipement retiré à l'aménagement, mât couché…)
+    const possibles = this.dangers.filter(d => jouable(this.ch, d.id));
+    let mieux = [];
     for (let essai = 0; essai < 200; essai++) {
       const pris = [], occupes = new Set();
-      // erreurs possibles : leurs acteurs doivent être dans la scène (un équipement retiré à l'aménagement est caché)
-      const range = id => { for (let o = this.ch.acteurs[id]?.objet; o; o = o.parent) if (o.userData.equipement && !o.visible) return true; return false; };
-      for (const d of melange(this.dangers.filter(d => SCENARIOS[d.id] && !SCENARIOS[d.id].modifie.some(range)))) {
+      for (const d of melange(possibles.slice())) {
         const sc = SCENARIOS[d.id];
         if (sc.modifie.some(a => occupes.has(a))) continue;
         pris.push(d); sc.modifie.forEach(a => occupes.add(a));
@@ -27,8 +28,9 @@ export class Jeu {
       }
       const g3 = pris.filter(d => d.gravite === 3).length, g2 = pris.filter(d => d.gravite === 2).length;
       if (pris.length === n && g3 >= 2 && g2 >= 1) return pris;
+      if (pris.length > mieux.length) mieux = pris;
     }
-    return melange(this.dangers.slice()).slice(0, n);
+    return mieux;   // chantier dégarni : moins d'erreurs, ou moins graves, mais toutes trouvables
   }
 
   demarreReperer(ids) {
@@ -40,7 +42,9 @@ export class Jeu {
     this.mode = 'reperer'; this.majHud();
     $('#hud').hidden = false; $('#accueil').hidden = true;
     this.ctl.place(24.4, 0.4, Math.PI / 2);
-    this.toast('Cinq erreurs se cachent dans ce chantier. Touchez les objets fautifs.', 4200);
+    const n = choisis.length;
+    this.toast(n === 1 ? 'Une erreur se cache dans ce chantier. Touchez l\'objet fautif.'
+      : `${['Aucune', 'Une', 'Deux', 'Trois', 'Quatre', 'Cinq'][n] || n} erreurs se cachent dans ce chantier. Touchez les objets fautifs.`, 4200);
   }
 
   remetPostures() {
@@ -82,7 +86,7 @@ export class Jeu {
 
   fermeFiche() {
     $('#fiche').hidden = true; this.ctl.actif = true;
-    if (this.mode === 'reperer' && this.partie && this.partie.erreurs.every(e => e.trouvee)) setTimeout(() => this.bilan(), 400);
+    if (this.mode === 'reperer' && this.partie && this.partie.erreurs.every(e => e.trouvee)) { const p = this.partie; setTimeout(() => { if (this.partie === p && this.mode === 'reperer') this.bilan(); }, 400); }
   }
 
   bilan() {
@@ -130,6 +134,7 @@ export class Jeu {
   activeGlisser(L) {
     let tenue = null, fantome = null, dy = 0;
     L.onpointerdown = ev => {
+      if (tenue) return;   // un second doigt laissait la première carte en double à l'écran
       const c = ev.target.closest('.carte'); if (!c) return;
       ev.preventDefault(); tenue = c; const r = c.getBoundingClientRect(); dy = ev.clientY - r.top;
       fantome = c.cloneNode(true); fantome.classList.add('fantome'); fantome.style.width = r.width + 'px'; fantome.style.left = r.left + 'px'; fantome.style.top = r.top + 'px';

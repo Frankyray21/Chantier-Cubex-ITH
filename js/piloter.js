@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { ConsoleIP67 } from './console.js';
 import { sansClavier } from './console-echelle.js';
 import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
+import { boite } from './amenagement.js';
 
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
 const f2 = x => Math.abs(x).toFixed(2).replace('.', ',');
@@ -14,7 +15,13 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
   const eCubex = am.liste?.find(e => e.id === 'cubex');
   p.racine = eCubex?.racine;
   let tOmbre = 0;
-  p.onDeplace = fin => { if (!eCubex) return; am.majBoyaux(eCubex); if (fin) am.fin(eCubex); };
+  p.onDeplace = fin => {
+    if (!eCubex) return;
+    // la foreuse reste dans la galerie (mêmes bornes que l'aménagement) : elle traversait la paroi
+    const c = am.borne(boite(eCubex.racine));
+    if (c.lengthSq() > 1e-8) { eCubex.racine.position.add(c); p.alarme('paroi', 'Paroi de la galerie : la foreuse ne va pas plus loin de ce côté.'); } else p.efface('paroi');
+    am.majBoyaux(eCubex); if (fin) am.fin(eCubex);
+  };
   p.onAlarme = (texte, grave) => { if (grave || vue !== 'libre') toast((grave ? '⚠ ' : '') + texte, grave ? 4200 : 3000); };
   const messages = {
     jointCasse: `Joint tige sur tige cassé : la tête le dévisse (${TOURS} tours).`,

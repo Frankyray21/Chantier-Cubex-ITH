@@ -80,3 +80,30 @@ test('surcompresseur : s\'arrête seul sans air à l\'entrée', () => {
   for (let k = 0; k < 600 && !E.surcompresseur.defaut; k++) pas(E, env, 0.1, {});
   assert.equal(E.surcompresseur.defaut, 'basse pression d\'entrée');
 });
+
+test('recommencer : le surcompresseur redémarre après un cadenassage (purge HP refermée)', () => {
+  const E = neuf(), env = {};
+  joue(E, BOOSTER, BOOSTER.scenarios[0], env); joue(E, BOOSTER, BOOSTER.scenarios[1], env);
+  assert.deepEqual(joue(E, BOOSTER, BOOSTER.scenarios[0], env), []);
+  assert.ok(E.surcompresseur.p >= 300);
+});
+
+test('recommencer : on redémarre après un arrêt d\'urgence et après un défaut', () => {
+  const E = neuf(), env = {}, s = E.r55;
+  joue(E, R55, R55.scenarios[0], env); R55.agir(s, 'arret', env); R55.agir(s, 'urgence', env);
+  joue(E, R55, R55.scenarios[0], env); assert.equal(s.moteur, 'marche');
+  const F = neuf(), e2 = {}; joue(F, BOOSTER, BOOSTER.scenarios[0], e2);
+  R55.agir(F.r55, 'arret', e2); R55.agir(F.r55, 'purge', e2);
+  for (let k = 0; k < 600; k++) pas(F, e2, 0.1, {});
+  assert.ok(F.surcompresseur.defaut);
+  joue(F, BOOSTER, BOOSTER.scenarios[0], e2); assert.equal(F.surcompresseur.moteur, 'marche');
+});
+
+test('R-55 : la panne de température arrive aussi vanne de sortie fermée, et se finit si on arrête avant 100 °C', () => {
+  const E = neuf(), env = {}, P = R55.scenarios[2];
+  joue(E, R55, R55.scenarios[0], env); R55.agir(E.r55, 'sortie', env);
+  joue(E, R55, P, env); assert.ok(E.r55.cadenas && E.r55.signale);
+  const F = neuf(), e2 = {}; joue(F, R55, R55.scenarios[0], e2);
+  P.prepare(F.r55); R55.agir(F.r55, 'arret', e2);
+  assert.ok(F.r55.T < 100); assert.ok(P.etapes[0].fait(F.r55, e2));
+});
