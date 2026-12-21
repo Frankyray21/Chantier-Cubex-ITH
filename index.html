@@ -46,7 +46,7 @@
   #chargement { background: #050506; }
   #barre { width: min(420px, 80vw); height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; margin: 10px auto 0; }
   #barre i { display: block; height: 100%; width: 0; background: var(--jaune); transition: width .25s; }
-  #accueil .panneau { width: min(560px, 100%); padding: 24px; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
+  #accueil .panneau { width: min(560px, 100%); padding: 24px; max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; overscroll-behavior: contain; }
   #accueil h1 { margin: 0 0 4px; font-size: 26px; }
   /* (v71) le menu est affiché pendant le chargement (js/demarrage.js) : état et barre dans le menu, fond noir derrière
      lui tant que la scène n'est pas prête ; l'activité touchée attend, puis démarre toute seule */
@@ -106,16 +106,17 @@
   #bandeau::before { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px #000; animation: pouls 1.2s infinite; }
   #bandeau.entre .corps { animation: entre .28s ease-out; }
   @keyframes entre { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #bandeau::before, #bandeau.entre .corps, #toast.anim { animation: none !important; } }
   @keyframes pouls { 50% { transform: scale(1.45); } }
   /* message bref */
-  #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw, 560px); text-align: center; }
+  #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
   #toast.anim { animation: monte .3s ease-out; }
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
   @media (max-width: 600px) { body:has(#commande-cubex:not([hidden])) #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }
   /* fiche d'erreur et bilan */
   #fiche, #bilan, #ordonner { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
-  #fiche .panneau, #bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 0 0 16px; }
+  #fiche .panneau, #bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 0 16px; }
   .fiche-tete { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 18px; border-radius: 14px 14px 0 0; font-weight: 650; }
   .fiche-tete.g3 { background: #7d1f14; } .fiche-tete.g2 { background: #7a4610; } .fiche-tete.g1 { background: #4c4f17; }
   .fiche-tete .grav { font-weight: 500; }
@@ -140,15 +141,18 @@
   .g.g3 { background: #7d1f14; } .g.g2 { background: #7a4610; } .g.g1 { background: #4c4f17; }
   .aide { color: var(--doux); font-size: 13px; }
   /* ordonner */
-  #ordonner .panneau { width: min(720px, 100%); height: calc(100dvh - 32px); display: flex; flex-direction: column; padding: 16px; }
+  #ordonner .panneau { width: min(720px, 100%); height: calc(100dvh / var(--zoom) - 32px); display: flex; flex-direction: column; padding: 16px; }
   #ordonner h2 { margin: 0 0 2px; font-size: 21px; }
   #ordonner .sous { color: var(--doux); margin: 0 0 10px; font-size: 13.5px; }
   .defile { flex: 1; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
-  #cartes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; touch-action: none; user-select: none; }
+  #cartes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; user-select: none; -webkit-user-select: none; }
   .carte { display: flex; align-items: center; gap: 10px; background: #262a2e; border: 1px solid var(--bord); border-radius: 10px; padding: 9px 10px; cursor: grab; }
   .carte .rang { min-width: 28px; height: 28px; border-radius: 50%; background: #3a3f45; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
   .carte .txt { flex: 1; } .carte em { display: block; font-size: 12px; color: var(--orange); font-style: normal; } .carte small { display: block; color: var(--doux); font-size: 12px; }
-  .carte .poignee { width: 18px; height: 14px; background: repeating-linear-gradient(#8a9097 0 2px, transparent 2px 6px); opacity: .8; }
+  /* au doigt, la carte se prend par sa poignée ; ailleurs, le doigt fait défiler la liste (elle ne défilait pas du tout) */
+  .carte .poignee { flex: none; align-self: stretch; width: 44px; min-height: 40px; margin: -9px -10px -9px 0; touch-action: none; background: repeating-linear-gradient(#a9afb6 0 2px, transparent 2px 6px) center / 20px 14px no-repeat; }
+  .carte:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+  .panneau[tabindex]:focus { outline: none; }
   .carte.tenue { opacity: .25; }
   .carte.fantome { position: fixed; z-index: 30; pointer-events: none; box-shadow: 0 10px 30px #000c; border-color: var(--jaune); }
   .carte.juste { border-color: var(--vert); background: #1d2b21; } .carte.juste .rang { background: var(--vert); color: #06140a; }
@@ -162,7 +166,7 @@
   #btn-boyau { position: fixed; left: 0; top: 0; z-index: 12; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--jaune); color: #111; border: 3px solid #111; box-shadow: 0 0 0 2px var(--jaune), 0 4px 14px #000a; will-change: transform; }
   #btn-boyau svg { width: 26px; height: 26px; }
   #btn-boyau:hover { background: #ffd54a; }
-  #commande-arrosage { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 11; width: min(230px, 46vw); background: #111315e6; border: 1px solid var(--bord); border-radius: 12px; padding: 8px; }
+  #commande-arrosage { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 11; width: min(230px, 46vw / var(--zoom)); background: #111315e6; border: 1px solid var(--bord); border-radius: 12px; padding: 8px; }
   #commande-arrosage button { width: 100%; padding: 11px 10px; line-height: 1.15; }
   #commande-arrosage #btn-eau.ouverte { background: #2f7fd6; color: #fff; }
   #commande-arrosage #btn-poser { margin-top: 8px; padding: 8px 10px; background: #2c3136; color: var(--texte); border: 1px solid var(--bord); }
@@ -172,18 +176,18 @@
   body.arrosage #commande-cubex { display: none; }   /* boyau en main : la commande de la foreuse laisse la place */
   body.amenager #commande-arrosage, body.amenager #btn-boyau { display: none; }
   /* commande de dévissage de la tige (au-dessus du numéro de version, à l'opposé de la manette) */
-  #commande-cubex { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 11; width: min(230px, 46vw); background: #111315e6; border: 1px solid var(--bord); border-radius: 12px; padding: 8px; }
+  #commande-cubex { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 11; width: min(230px, 46vw / var(--zoom)); background: #111315e6; border: 1px solid var(--bord); border-radius: 12px; padding: 8px; }
   #commande-cubex button { width: 100%; padding: 11px 10px; line-height: 1.15; }
   #commande-cubex #btn-repli { margin-top: 8px; padding: 8px 10px; background: #2c3136; color: var(--texte); border: 1px solid var(--bord); }
   #commande-cubex button:disabled { cursor: default; background: #2c3136; color: var(--texte); border: 1px solid var(--bord); }
   #commande-cubex .etape { margin: 6px 2px 0; font-size: 12.5px; color: var(--doux); min-height: 1em; }
   #commande-cubex .etape b { display: block; color: var(--texte); }
   @media (max-width: 600px) { #commande-cubex .etape { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
-    #commande-cubex .etape.ouverte { display: block; -webkit-line-clamp: unset; max-height: 40dvh; overflow-y: auto; } }
+    #commande-cubex .etape.ouverte { display: block; -webkit-line-clamp: unset; max-height: calc(40dvh / var(--zoom)); overflow-y: auto; } }
   #commande-cubex .progres { height: 4px; margin: 6px 2px 0; border-radius: 2px; background: #2c3136; overflow: hidden; }
   #commande-cubex .progres i { display: block; height: 100%; width: 0; background: var(--jaune); }
   /* aménagement : panneau à droite (ordinateur), en bas (téléphone) */
-  #amenager { position: fixed; z-index: 13; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: 34px; width: min(330px, 92vw); display: flex; flex-direction: column; padding: 12px; gap: 8px; background: #1c1f22f2; }
+  #amenager { position: fixed; z-index: 13; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: 34px; width: min(330px, 92vw / var(--zoom)); display: flex; flex-direction: column; padding: 12px; gap: 8px; background: #1c1f22f2; }
   .am-tete { display: flex; align-items: center; gap: 10px; } .am-tete b { flex: 1; font-size: 16px; } .am-tete button { padding: 8px 14px; }
   #am-sel { background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; padding: 8px; }
   .am-choisi { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; } .am-choisi span { font-size: 12px; color: var(--jaune); text-transform: uppercase; letter-spacing: .06em; }
@@ -209,7 +213,8 @@
   #btn-chariot svg { width: 28px; height: 28px; }
   #btn-chariot:hover { background: #ffd54a; }
   #btn-chariot.actif { background: #111; color: var(--jaune); }
-  #info-chariot { position: fixed; left: 12px; top: calc(62px + env(safe-area-inset-top)); z-index: 11; width: min(360px, calc(100vw - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune); }
+  #info-chariot { position: fixed; left: 12px; top: calc(62px + env(safe-area-inset-top)); z-index: 11; width: min(360px, calc(100vw / var(--zoom) - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune);
+    max-height: calc(100dvh / var(--zoom) - 70px - env(safe-area-inset-top)); overflow: auto; overscroll-behavior: contain; }
   #info-chariot .ch-tete { display: flex; gap: 10px; align-items: flex-start; }
   #info-chariot .ch-tete svg { flex: none; width: 34px; height: 30px; }
   #info-chariot h2 { margin: 0; font-size: 16px; line-height: 1.25; }
@@ -224,7 +229,7 @@
   /* téléphone tenu à la verticale (ou fenêtre étroite et haute) : panneau en bas. (v71) Il passait aussi en bas sur un
      téléphone à l'horizontale de moins de 700 points de large, où il ne restait aucune place pour le catalogue. */
   @media (max-width: 700px) and (min-height: 481px) {
-    #amenager { top: auto; left: 8px; right: 8px; width: auto; bottom: 30px; height: 50dvh; }
+    #amenager { top: auto; left: 8px; right: 8px; width: auto; bottom: 30px; height: calc(50dvh / var(--zoom)); }
     body.amenager #manette { bottom: calc(50dvh + 40px); }
   }
   @media (max-width: 700px), (max-height: 480px) {
@@ -236,7 +241,7 @@
   @media (max-width: 345px) { .am-tete .long { display: none; } }
   /* (v71) téléphone à l'horizontale : panneau à droite sur toute la hauteur ; il défile d'un bloc sous son titre */
   @media (max-height: 480px) and (orientation: landscape) {
-    #amenager { top: max(6px, env(safe-area-inset-top)); bottom: 28px; width: min(330px, 50vw); overflow-y: auto; overscroll-behavior: contain; }
+    #amenager { top: max(6px, env(safe-area-inset-top)); bottom: 28px; width: min(330px, 50vw / var(--zoom)); overflow-y: auto; overscroll-behavior: contain; }
     #amenager > * { flex: none; } #am-catalogue { overflow: visible; }
     .am-tete { position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 10px 10px 6px; background: #1c1f22; border-radius: 14px 14px 0 0; }
     #amenager .aide { font-size: 12px; } .am-tete .long { display: none; }
@@ -265,13 +270,13 @@
   #hl-badge { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: #2c3136; color: var(--doux); }
   #hl-badge.ok { background: #1d3a26; color: #9fe0b2; } #hl-badge.non { background: #3a2a14; color: #ffc98a; }
   #hors-ligne { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: #000a; }
-  #hors-ligne .panneau { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; }
+  #hors-ligne .panneau { width: min(520px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 18px; }
   #hors-ligne h2 { margin: 0 0 6px; font-size: 20px; }
   #hl-etat { margin: 10px 0; } #hl-etat.bien { color: #9fe0b2; } #hl-etat.mal { color: #ffb3a6; }
   #hl-barre { height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; } #hl-barre i { display: block; height: 100%; width: 0; background: var(--jaune); transition: width .2s; }
   #hl-detail { font-size: 13px; color: var(--doux); } #hl-detail ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
   /* (v60) simuler les équipements : panneau à droite (ordinateur, tablette en paysage), en bas (téléphone, tablette en portrait) */
-  #sim-equip { position: fixed; z-index: 13; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: 34px; width: min(390px, 42vw); display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #1c1f22f2; }
+  #sim-equip { position: fixed; z-index: 13; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: 34px; width: min(390px, 42vw / var(--zoom)); display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #1c1f22f2; }
   .se-tete { display: flex; align-items: center; gap: 8px; } .se-tete b { flex: 1; font-size: 16px; line-height: 1.2; } .se-tete button { padding: 8px 12px; }
   .se-machines { display: flex; gap: 6px; flex-wrap: wrap; } .se-machines button { padding: 6px 10px; font-size: 13.5px; } .se-machines button.choisi { background: var(--jaune); color: #111; border-color: var(--jaune); }
   .se-machines button:disabled { opacity: .45; cursor: default; }
@@ -296,7 +301,7 @@
   .se-cmd.cible { outline: 3px solid var(--jaune); outline-offset: 1px; animation: cible 1.1s ease-in-out infinite; } @keyframes cible { 50% { outline-color: transparent; } }
   .se-cmd.appui { transform: scale(.95); filter: brightness(1.4); }
   .se-scen .se-lib { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin-bottom: 4px; }
-  .se-liste { display: grid; gap: 6px; max-height: 34dvh; overflow: auto; }
+  .se-liste { display: grid; gap: 6px; max-height: calc(34dvh / var(--zoom)); overflow: auto; }
   .se-scenario { text-align: left; padding: 8px 10px; } .se-scenario b { display: block; font-size: 14px; } .se-scenario small { display: block; font-weight: 400; font-size: 12.5px; color: var(--doux); }
   .se-depart { display: flex; gap: 6px; margin-top: 6px; } .se-depart button { padding: 6px 12px; font-size: 13.5px; }
   .se-encours, .se-bilan { background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; padding: 8px 10px; }
@@ -312,31 +317,35 @@
   /* (v71) « étroit » ne suffit plus pour passer en bas : sur un téléphone à l'horizontale de moins de 700 points de large,
      cette règle et la suivante se mélangeaient (petite boîte en haut à gauche au lieu du panneau à droite) */
   @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) {
-    #sim-equip { top: auto; left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); width: auto; bottom: calc(28px + env(safe-area-inset-bottom)); height: 56dvh; padding: 10px; gap: 6px; }
+    #sim-equip { top: auto; left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); width: auto; bottom: calc(28px + env(safe-area-inset-bottom)); height: calc(56dvh / var(--zoom)); padding: 10px; gap: 6px; }
     .se-sous { display: none; } .se-cadrans { grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); } .se-cadran svg { max-width: 84px; } .se-cadran b { font-size: 14px; }
-    .se-groupe { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } .se-liste { max-height: 22dvh; }
+    .se-groupe { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } .se-liste { max-height: calc(22dvh / var(--zoom)); }
     body.sim-equip #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
   }
-  @media (max-height: 480px) and (orientation: landscape) { #sim-equip { width: min(380px, 52vw); top: max(6px, env(safe-area-inset-top)); bottom: 28px; padding: 10px; gap: 6px; } .se-sous { display: none; } }
+  @media (max-height: 480px) and (orientation: landscape) { #sim-equip { width: min(380px, 52vw / var(--zoom)); top: max(6px, env(safe-area-inset-top)); bottom: 28px; padding: 10px; gap: 6px; } .se-sous { display: none; } }
   /* (v62) interface selon l'appareil */
   .btn-icone { min-width: 40px; padding: 8px 10px !important; font-size: 17px; line-height: 1; }
   body.verrou #scene { cursor: none; }
   body.verrou #reticule { width: 8px; height: 8px; margin: -4px; }
   #aide-touches { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; padding: 16px; background: #000a; }
-  #aide-touches .panneau { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; }
+  #aide-touches .panneau { width: min(520px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 18px; }
   #aide-touches h2 { margin: 0 0 10px; font-size: 20px; }
   #aide-touches dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; margin: 0; }
   #aide-touches dt { font-weight: 700; color: var(--jaune); } #aide-touches dd { margin: 0; color: var(--doux); }
   kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 2px; border-radius: 5px; background: #2c3136; border: 1px solid var(--bord); border-bottom-width: 2px; color: var(--texte); font: 600 12.5px system-ui, sans-serif; text-align: center; }
-  #premiers-pas { position: fixed; z-index: 14; left: 0; right: 0; margin-inline: auto; top: calc(64px + env(safe-area-inset-top)); width: min(420px, calc(100vw - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune); }
+  #premiers-pas { position: fixed; z-index: 14; left: 0; right: 0; margin-inline: auto; top: calc(64px + env(safe-area-inset-top)); width: min(420px, calc(100vw / var(--zoom) - 24px)); padding: 12px 14px; border-left: 6px solid var(--jaune); }
   .pp-tete { display: flex; gap: 10px; align-items: baseline; } .pp-tete b { font-size: 17px; } #pp-rang { font-size: 12px; color: var(--jaune); }
   #premiers-pas p { margin: 6px 0 10px; color: var(--doux); font-size: 14px; }
   .pp-pied { display: flex; gap: 8px; justify-content: flex-end; } .pp-pied button { padding: 8px 14px; }
   /* lien Unreal : sur tablette et téléphone, seulement sur l'accueil (en jeu, il était sous la manette) */
   body.tactile.en-jeu #lien-unreal { display: none; }
   /* texte grand : panneaux, bandeaux et boutons agrandis de 15 % (la scène ne change pas) */
+  /* --zoom : les hauteurs et largeurs comptées en part d'écran (dvh, vw) sont divisées par lui, sinon l'agrandissement les
+     porte à 115 % de l'écran et le bas des fiches (« Continuer ») sort de l'écran sans pouvoir défiler */
+  body { --zoom: 1; } body.grand-texte { --zoom: 1.15; }
+  body.grand-texte .piloter .depart, body.grand-texte .am-boutons { flex-wrap: wrap !important; }   /* téléphone de 320 points */
   body.grand-texte .panneau, body.grand-texte #hud, body.grand-texte #hud-visite, body.grand-texte #commande-cubex, body.grand-texte #commande-arrosage,
-  body.grand-texte #toast, body.grand-texte #bandeau, body.grand-texte #pilote-hud, body.grand-texte #se-bulle { zoom: 1.15; }
+  body.grand-texte #toast, body.grand-texte #bandeau .corps, body.grand-texte #pilote-hud, body.grand-texte #se-bulle > * { zoom: 1.15; }   /* bandeau et bulle : le contenu seulement, leur place à l'écran est calculée en points d'écran */
   /* téléphone : accueil sans défilement (tuiles sur deux colonnes, descriptions masquées) */
   @media (max-width: 600px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
     #accueil .panneau { padding: 14px; }
@@ -352,7 +361,7 @@
   }
   /* (v71) quatre colonnes au lieu de trois : le menu tient sur deux rangées, ce qui laisse en bas la place du lien Unreal
      et du numéro de version (ils passaient sous le menu ou par-dessus) et celle des réglages dépliés */
-  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .piloter { grid-column: span 2; } #accueil .panneau > p:first-of-type { display: none; } #accueil .panneau { width: min(760px, 100%); max-height: calc(100dvh - 36px); }
+  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .piloter { grid-column: span 2; } #accueil .panneau > p:first-of-type { display: none; } #accueil .panneau { width: min(760px, 100%); max-height: calc(100dvh / var(--zoom) - 36px); }
     #accueil { padding: 6px 16px 30px; } #lien-unreal { bottom: 8px !important; } .choix > button, .choix > .piloter { font-size: 13.5px; }
     .piloter .depart { flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; }
     /* pendant le chargement, l'état se range à droite du titre au lieu de prendre deux ou trois lignes sous lui */
@@ -361,7 +370,7 @@
     /* carte des premiers pas : sous la barre du haut, entre la manette (à gauche) et la commande de la foreuse (à droite).
        Centrée et plus large, elle couvrait le bouton d'action de la foreuse. */
     #premiers-pas { top: calc(54px + env(safe-area-inset-top)); left: calc(150px + env(safe-area-inset-left)); right: auto; margin: 0; padding: 8px 12px;
-      width: min(400px, calc(100vw - 404px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+      width: min(400px, calc(100vw / var(--zoom) - 404px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
     #premiers-pas p { margin: 4px 0 8px; font-size: 13px; line-height: 1.35; } }
   /* ordinateur et tablette en paysage : accueil sur deux colonnes, sans défilement */
   @media (min-width: 860px) and (min-height: 501px) { #accueil .panneau { width: min(880px, 100%); } .choix { grid-template-columns: 1fr 1fr; } .choix > button, .choix > .piloter { min-height: 100%; } }
@@ -372,7 +381,7 @@
      Chrome, petite tablette) : resserré sous 680 points de haut, descriptions retirées sous 620. Il ne défile plus et
      laisse en bas la place du numéro de version. */
   @media (min-width: 860px) and (min-height: 501px) and (max-height: 680px) {
-    #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh - 36px); }
+    #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh / var(--zoom) - 36px); }
     #accueil h1 { font-size: 22px; } #accueil p { margin-bottom: 8px; }
     .choix { gap: 8px; } .choix button, .piloter { padding: 9px 14px; } .hl-ligne { margin-top: 8px; }
   }
@@ -381,7 +390,7 @@
      haut (il dépassait de quelques points sur une tablette de 712 × 1138, davantage dans Chrome avec sa barre), deux
      colonnes sans descriptions sous 960 */
   @media (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 1180px) {
-    #accueil { padding-bottom: 28px; } #accueil .panneau { padding: 16px 20px; max-height: calc(100dvh - 44px); }
+    #accueil { padding-bottom: 28px; } #accueil .panneau { padding: 16px 20px; max-height: calc(100dvh / var(--zoom) - 44px); }
     #accueil .note { display: none; } .choix { gap: 7px; } .choix button, .piloter { padding: 9px 14px; }
   }
   @media (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 960px) {
@@ -395,7 +404,7 @@
   @media (max-width: 600px) { #hud-visite .pastille { display: none; } #hud-visite { justify-content: flex-end; } #hud-visite button { padding: 7px 10px; } }
   /* (v64) plan du chantier */
   #plan { position: fixed; inset: 0; z-index: 31; display: grid; place-items: center; padding: 12px; background: #000a; }
-  #plan .panneau { width: min(820px, 100%); max-height: calc(100dvh - 24px); overflow: auto; padding: 14px 16px; }
+  #plan .panneau { width: min(820px, 100%); max-height: calc(100dvh / var(--zoom) - 24px); overflow: auto; padding: 14px 16px; }
   .pl-tete { display: flex; align-items: center; gap: 10px; } .pl-tete h2 { flex: 1; margin: 0; font-size: 19px; } .pl-tete button { padding: 7px 12px; }
   #plan .aide { margin: 4px 0 8px; }
   #plan-svg { width: 100%; height: auto; display: block; }
@@ -420,7 +429,7 @@
   /* téléphone très étroit (320 points, ou affichage agrandi) : la barre de la visite tient encore sur une rangée */
   @media (max-width: 350px) { #hud, #hud-visite { left: 6px; right: 6px; gap: 5px; } #hud-visite button, #hud button { padding: 7px 7px; font-size: 14px; } .btn-icone { min-width: 40px; } }
   /* (v71) le numéro de version ne se pose plus sur le contenu d'une fenêtre ouverte (fiche, bilan, plan, aide, hors ligne) */
-  body:has(#fiche:not([hidden]), #bilan:not([hidden]), #ordonner:not([hidden]), #plan:not([hidden]), #hors-ligne:not([hidden]), #aide-touches:not([hidden])) #version { display: none; }
+  body:has(#fiche:not([hidden]), #bilan:not([hidden]), #ordonner:not([hidden]), #plan:not([hidden]), #hors-ligne:not([hidden]), #aide-touches:not([hidden])) :is(#version, #lien-unreal) { display: none; }   /* ni le lien Unreal : posé sur la fiche, un toucher à côté faisait quitter la partie */
   /* (v76) entretien mensuel : repères sur les pièces, carte d'une ligne de la fiche, cadran, fiche remplie */
   #ent-marqueurs { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
   .ent-marque { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; margin: -15px 0 0 -15px; will-change: transform; }
@@ -431,7 +440,7 @@
   #ent-hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; z-index: 10; flex-wrap: wrap; }
   #ent-hud button { padding: 8px 14px; } #ent-btn-suite.pret { background: var(--jaune); color: #111; border-color: var(--jaune); }
   #ent-choix, #ent-fiche, #ent-bilan { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
-  #ent-choix .panneau { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px 20px; }
+  #ent-choix .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 18px 20px; }
   #ent-choix h2 { margin: 0 0 6px; } #ent-zones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   #ent-zones button { text-align: left; padding: 12px 14px; } #ent-zones small { display: block; font-weight: 400; opacity: .8; font-size: 13px; }
   #ent-zones button[data-zone="tout"] { grid-column: 1 / -1; }
@@ -455,7 +464,7 @@
   .ent-cadran .aiguille { stroke: #c0281b; stroke-width: 2.6; stroke-linecap: round; } .ent-cadran .axe { fill: #111; }
   .ent-cadran .val { font: 800 13px system-ui, sans-serif; text-anchor: middle; fill: #111; } .ent-cadran .val.hors { fill: #c0281b; } .ent-cadran .unite { font: 600 7px system-ui, sans-serif; text-anchor: middle; fill: #444; }
   .ent-vis { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; } .ent-vis button { font-size: 24px; min-width: 56px; padding: 6px 0; } .ent-vis span { color: var(--doux); font-size: 13px; }
-  #ent-fiche .panneau, #ent-bilan .panneau { width: min(900px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px; }
+  #ent-fiche .panneau, #ent-bilan .panneau { width: min(900px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 14px 18px; }
   #ent-fiche h2, #ent-bilan h2 { margin: 0 0 4px; } #ent-fiche h3, #ent-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
   .ent-table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ent-table th { text-align: left; font-size: 12px; color: var(--doux); font-weight: 600; border-bottom: 1px solid var(--bord); padding: 4px 6px; }
   .ent-table td { border-bottom: 1px solid #2c3136; padding: 6px; vertical-align: top; } .ent-table td.c { text-align: center; font-weight: 800; width: 56px; }
@@ -469,7 +478,7 @@
     #ent-zones { grid-template-columns: 1fr; } #ent-hud .pastille:first-child, #ent-btn-terminer { display: none; } #ent-hud button { padding: 7px 10px; } #ent-hud .espace { display: none; }
     .ent-table th:nth-child(2), .ent-table td:nth-child(2) { display: none; } .ent-table td.c { width: 34px; }
   }
-  body:has(#ent-choix:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) #version { display: none; }
+  body:has(#ent-choix:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
   /* (v76) huit activités au menu : il tient encore sans défiler sur les petits téléphones (descriptions retirées
      à la verticale sous 680 points de haut ; à l'horizontale, cinq colonnes et « Piloter » sur trois) */
   @media (max-width: 600px) and (max-height: 680px) { .choix small { display: none !important; } .choix > button, .choix > .piloter { min-height: 44px; }
@@ -561,7 +570,7 @@
   <div class="pied" style="margin:14px 0 0"><button id="hl-fermer" class="sec">Fermer</button><button id="hl-valider" class="sec">Valider</button><button id="hl-telecharger">Télécharger le jeu</button></div>
 </div></div>
 <div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
-<div id="toast" hidden></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
 <div id="aide-touches" hidden><div class="panneau" role="dialog" aria-labelledby="aide-titre">
   <h2 id="aide-titre">Commandes</h2>
   <dl id="aide-ordi">
@@ -585,7 +594,7 @@
 <div id="plan" hidden><div class="panneau" role="dialog" aria-labelledby="plan-titre">
   <div class="pl-tete"><h2 id="plan-titre">Plan du chantier</h2><button id="plan-fermer" class="sec">Fermer</button></div>
   <p class="aide">Vue de dessus de la galerie. Touchez un poste pour y aller : seul vous vous déplacez, le chantier continue.</p>
-  <svg id="plan-svg" role="img" aria-label="Plan de la galerie et des postes"></svg>
+  <svg id="plan-svg" role="group" aria-label="Plan de la galerie et des postes"></svg>
   <div id="plan-liste"></div>
 </div></div>
 <div id="premiers-pas" class="panneau" hidden role="dialog" aria-labelledby="pp-titre">
@@ -607,16 +616,16 @@
   <button id="btn-repli" class="secondaire">Replier le mât</button>
 </div>
 
-<div id="fiche" hidden><div class="panneau"><div id="fiche-contenu"></div><div class="pied"><button id="btn-fiche-ok">Continuer</button></div></div></div>
+<div id="fiche" hidden><div class="panneau" role="dialog" aria-label="Fiche de l'erreur"><div id="fiche-contenu"></div><div class="pied"><button id="btn-fiche-ok">Continuer</button></div></div></div>
 
-<div id="bilan" hidden><div class="panneau"><div id="bilan-contenu"></div><div class="pied"><button class="sec btn-accueil">Menu</button><button id="btn-rejouer">Nouvelle partie</button></div></div></div>
+<div id="bilan" hidden><div class="panneau" role="dialog" aria-label="Bilan de la partie"><div id="bilan-contenu"></div><div class="pied"><button class="sec btn-accueil">Menu</button><button id="btn-rejouer">Nouvelle partie</button></div></div></div>
 
 <div id="ordonner" hidden>
-  <div class="panneau">
-    <h2>Ordonner les étapes de mise en place</h2>
-    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre. Deux étapes d'un même groupe peuvent s'échanger. Les étapes conditionnelles sont indiquées en orange.</p>
+  <div class="panneau" role="dialog" aria-labelledby="ord-titre">
+    <h2 id="ord-titre">Ordonner les étapes de mise en place</h2>
+    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite ; au clavier, Tab puis ↑ ↓). Deux étapes d'un même groupe peuvent s'échanger. Les étapes conditionnelles sont indiquées en orange.</p>
     <div class="defile"><ol id="cartes"></ol></div>
-    <p id="ord-resultat"></p>
+    <p id="ord-resultat" role="status"></p>
     <div class="pied" style="margin:10px 0 0"><button class="sec btn-accueil">Menu</button><button class="sec" id="btn-melanger">Mélanger</button><button id="btn-verifier">Vérifier</button></div>
   </div>
 </div>

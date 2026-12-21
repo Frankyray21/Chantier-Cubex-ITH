@@ -243,7 +243,9 @@ function prepareRenduDirect() {
 
   // ---------- bandeau d'invite (style « Bandeau ») près de l'objet visé ----------
   let survol = null;
-  const bandeau = $('#bandeau');
+  const bandeau = $('#bandeau'), corpsB = bandeau.querySelector('.corps');
+  const zoomB = () => (document.body.classList.contains('grand-texte') ? 1.15 : 1);
+  let tailleB = [0, 0];   // taille du bandeau à l'écran, lue quand son texte change
   const montre = (id, point) => {
     if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements')) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
@@ -252,7 +254,7 @@ function prepareRenduDirect() {
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
       : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
       : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); }
+    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
     survol = { id, point: point.clone() }; bandeau.hidden = false;
   };
   const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
@@ -476,7 +478,13 @@ function prepareRenduDirect() {
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;
-      else bandeau.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px, ${(1 - p.y) / 2 * innerHeight}px)`;
+      else {
+        const x = (p.x + 1) / 2 * innerWidth, y = (1 - p.y) / 2 * innerHeight, z = zoomB();
+        bandeau.style.transform = `translate(${x}px, ${y}px)`;
+        // le texte reste à l'écran : il recule vers la gauche près du bord droit, et passe sous le point près du haut
+        const dx = Math.max(8 - x, Math.min(14, innerWidth - 8 - tailleB[0] - x)), dy = y - 54 < 8 ? 18 : -54;
+        corpsB.style.left = dx / z + 'px'; corpsB.style.top = dy / z + 'px';
+      }
     }
   };
   // (v59) définition d'écran ajustée à la vitesse de l'appareil ; les textures et la scène ne changent pas, seul le
