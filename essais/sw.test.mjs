@@ -99,3 +99,80 @@ test('demandes laissées au navigateur : téléchargement direct (?hl=), version
   assert.equal(await S.demande('js/main.js', 'cors', 'POST'), null);
   assert.equal(S.reseau.length, 0);
 });
+
+// ---------- mise à jour (événement « install ») ----------
+// Faux navigateur à part : plusieurs caches, vraies réponses (Response de Node), vraies empreintes.
+import { createHash } from 'node:crypto';
+const h24 = t => createHash('sha256').update(t).digest('hex').slice(0, 24);
+const listeDe = (version, contenus) => ({ version, empreinte: 'e' + version, fichiers: Object.entries(contenus).map(([f, t]) => ({ f, o: t.length, h: h24(t) })) });
+
+function fausseMiseAJour({ ancien, nouveau, enCache = Object.keys(ancien), etat = null }) {
+  const ecoutes = {}, tous = new Map();
+  const magasin = nom => { if (!tous.has(nom)) tous.set(nom, new Map()); const m = tous.get(nom), u = r => (typeof r === 'string' ? r : r.url);
+    return { match: async r => m.get(u(r))?.clone(), put: async (r, rep) => { m.set(u(r), rep); }, delete: async r => m.delete(u(r)), keys: async () => [...m.keys()].map(url => ({ url })) }; };
+  const caches = { open: async nom => magasin(nom), delete: async nom => tous.delete(nom) };
+  const site = magasin('cubex-site'), json = o => new Response(JSON.stringify(o));
+  for (const f of enCache) site.put(BASE + f, new Response(ancien[f]));
+  site.put(BASE + 'hors-ligne.json', json(listeDe(77, ancien)));
+  if (etat) site.put(BASE + '__etat-hors-ligne', json(etat));
+  const S = { demandes: [], coupeApres: Infinity, abime: null, actif: false };
+  const fetch = async url => {
+    const f = url.slice(BASE.length).split('?')[0];
+    if (f === 'hors-ligne.json') return json(listeDe(78, nouveau));
+    if (S.demandes.length >= S.coupeApres) throw new TypeError('Failed to fetch');
+    S.demandes.push(f);
+    return f in nouveau ? new Response(f === S.abime ? 'vieux reste' : nouveau[f]) : new Response('', { status: 404 });
+  };
+  const self = { location: BASE + 'sw.js', addEventListener: (n, f) => { ecoutes[n] = f; }, skipWaiting: async () => { S.actif = true; }, clients: { claim: async () => { } } };
+  new Function('self', 'caches', 'fetch', SOURCE)(self, caches, fetch);
+  S.installe = async () => { let p; ecoutes.install({ waitUntil(x) { p = x; } }); return p; };
+  S.contenu = async () => { const o = {}; for (const [u, r] of tous.get('cubex-site')) o[u.slice(BASE.length)] = await r.clone().text(); return o; };
+  S.caches = () => [...tous.keys()];
+  return S;
+}
+const V77 = { 'index.html': 'page 77', 'js/main.js': 'main 77', 'js/vieux.js': 'vieux', 'modeles/a.glb': 'modèle' };
+const V78 = { 'index.html': 'page 78', 'js/main.js': 'main 78', 'js/neuf.js': 'neuf', 'modeles/a.glb': 'modèle' };
+
+test('mise à jour, jeu complet : fichiers changés remplacés, liste à jour, la validation suit', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat: { complet: true, valide: 'e77', version: 77 } });
+  await S.installe();
+  const c = await S.contenu(), etat = JSON.parse(c['__etat-hors-ligne']);
+  for (const f in V78) assert.equal(c[f], V78[f]);
+  assert.equal('js/vieux.js' in c, false);
+  assert.equal(JSON.parse(c['hors-ligne.json']).version, 78);
+  assert.deepEqual([etat.complet, etat.valide, etat.version], [true, 'e78', 78]);
+  assert.deepEqual(S.demandes.sort(), ['index.html', 'js/main.js', 'js/neuf.js']);   // rien de plus que ce qui change
+  assert.deepEqual(S.caches(), ['cubex-site']); assert.equal(S.actif, true);
+});
+
+test('mise à jour coupée en route : l\'ancienne version reste entière et en service', async () => {
+  for (const etat of [{ complet: true, valide: 'e77', version: 77 }, null]) for (const n of [0, 1, 2]) {
+    const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat }); S.coupeApres = n;
+    const avant = await S.contenu();
+    await assert.rejects(S.installe());
+    assert.deepEqual(await S.contenu(), avant); assert.equal(S.actif, false); assert.deepEqual(S.caches(), ['cubex-site']);
+    S.coupeApres = Infinity; await S.installe();                                  // réseau revenu : elle passe
+    assert.equal((await S.contenu())['js/main.js'], 'main 78');
+  }
+});
+
+test('mise à jour : un fichier qui n\'est pas celui de la liste l\'arrête, sans rien changer', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat: { complet: true } }); S.abime = 'js/main.js';
+  const avant = await S.contenu();
+  await assert.rejects(S.installe(), /contenu différent/);
+  assert.deepEqual(await S.contenu(), avant);
+});
+
+test('mise à jour, jeu pas téléchargé au complet : ce que l\'appareil avait est remplacé, pas seulement retiré', async () => {
+  const S = fausseMiseAJour({ ancien: { ...V77, 'modeles/b.glb': 'b77' }, nouveau: { ...V78, 'modeles/b.glb': 'b78' }, enCache: Object.keys(V77) });
+  await S.installe();
+  const c = await S.contenu();
+  assert.equal(c['index.html'], 'page 78'); assert.equal(c['js/main.js'], 'main 78'); assert.equal(c['js/neuf.js'], 'neuf');
+  assert.equal('modeles/b.glb' in c, false);                                      // jamais demandé : pas téléchargé d'office
+});
+
+test('première installation : rien n\'est téléchargé d\'office', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, enCache: [] });
+  await S.installe(); assert.deepEqual(S.demandes, []);
+  assert.deepEqual(Object.keys(await S.contenu()), ['hors-ligne.json']);
+});
