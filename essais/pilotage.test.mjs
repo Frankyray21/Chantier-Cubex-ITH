@@ -208,3 +208,48 @@ test('aide-foreur au mât : Air ON, Eau ON et Pompe à eau ON sont refusés ; fe
   }
   p.aideM = { M, t: 0, tige: p.tiges.at(-1) }; p.s.air = true; p.urgence(true); assert.equal(p.s.air, false);
 });
+
+test('slips : dès que la consigne dit de les fermer, ils ferment (chaque millimètre de 40 sous la table à 40 au-dessus)', () => {
+  // train d'une longueur de tige plus haut, joint du saver sub cassé : la coche de la tige suivante arrive à la table
+  const { p, ch, dits } = monte(), k = p.tiges.length - 2; p.cmd.mode = 'forage'; p.saver.casse = true; p.saver.serre = false; let demandes = 0;
+  for (let mm = -40; mm <= 40; mm++) {
+    p.tenue = -1; p.s.tables = 1; p.s.v = p.s.w = 0;
+    p.s.dx = p.dxDe(X_JOINT + mm / 1000 + L_TIGE, p.saver.e); joue(p, 0.1); dits.length = 0; presque(p.haut(k), X_JOINT + mm / 1000, 1e-6, 'coche');
+    const dit = /: fermez les slips/.test(conseil(p, ch)); if (dit) demandes++;
+    if (Math.abs(mm) !== 35) assert.equal(dit, Math.abs(mm) < 35, `consigne à ${mm} mm`);   // à 35 pile, l'arrondi décide
+    p.cmd.boutons.add('slips:haut'); joue(p, 1.6); p.cmd.boutons.clear(); joue(p, 0.1);
+    assert.equal(p.tenue === k, dit, `${mm} mm : slips ${p.tenue === k ? 'fermés' : 'refusés'} (${dits.map(d => d.t).join(' | ')})`);
+  }
+  assert.ok(demandes >= 69);
+});
+
+test('joint du saver sub : un coup trop bref ne fait pas revisser, la consigne garde la rotation inverse jusqu\'à la casse', () => {
+  const { p, ch } = monte(); tient(p, 'forage', 'slips:haut', 2); assert.match(conseil(p, ch), /^Slips fermés sur la coche\. Rotation inverse/);
+  const coup = s => { p.cmd.joyD = -1; joue(p, s); p.cmd.joyD = 0; joue(p, 1); };
+  coup(0.1); assert.ok(!p.saver.casse && p.saver.e < TOURS - 0.05, `entamé : ${p.saver.e.toFixed(2)} tours`);
+  assert.match(conseil(p, ch), /pas encore cassé\. Gardez la rotation inverse/);
+  for (let i = 0; i < 10 && !p.saver.casse; i++) { assert.match(conseil(p, ch), /rotation inverse/); coup(0.1); }
+  assert.ok(p.saver.casse); assert.match(conseil(p, ch), /^Joint du saver sub cassé/);
+  // en revissant après une tige rangée, la consigne reste « rotation avant » jusqu'au bout
+  p.saver = { e: TOURS - 0.2, casse: false, serre: false }; assert.match(conseil(p, ch), /^Continuez la rotation avant/);
+});
+
+test('train perdu : le jeu dit pourquoi et ramène juste avant l\'erreur ; train posé au fond : la consigne se suit jusqu\'au bout', () => {
+  const N = monte(), { p, ch, dits } = N;
+  const tenu = () => { p.tiges.pop(); p.joints.pop(); p.saver = { e: 0, casse: false }; const n = p.tiges.length; for (let i = 0; i < n; i++) p.tiges[i].x = X_JOINT - (n - i) * L_TIGE; p.tenue = n - 1; p.s.tables = 0; p.s.dx = 0.6; p.cmd.mode = 'forage'; joue(p, 0.1); };
+  tenu(); const x = p.tiges.map(t => t.x), n = p.tiges.length; dits.length = 0;
+  tient(p, 'forage', 'slips:bas', 1.5); assert.equal(p.perdu(), true); dit(dits, /Train échappé.*slips ne doivent s'ouvrir que si le train pend à la tête/);
+  assert.match(conseil(p, ch), /^Train perdu.*« Reprendre avant l'erreur »/);
+  assert.equal(p.reprendAvant(), true); assert.equal(p.perdu(), false); assert.equal(p.tenue, n - 1); assert.deepEqual(p.tiges.map(t => t.x), x); assert.equal(p.s.tables, 0);
+  assert.match(conseil(p, ch), /^Descendez la tête sur la tige prise dans les slips/); assert.equal(p.reprendAvant(), false, 'une seule fois');
+  tient(p, 'forage', 'slips:bas', 1.5); dit(dits, /Train échappé/); assert.equal(p.reprendAvant(), true, 'l\'alarme et la reprise reviennent à la faute suivante');
+  // 20 cm de chute (tige du haut encore à portée de la tête) : ni les slips ni la tête ne peuvent la reprendre, même offre
+  p.s.fond = p.tiges[0].x - 0.2; tient(p, 'forage', 'slips:bas', 1.5); assert.equal(p.perdu(), false); assert.match(conseil(p, ch), /^Train échappé.*« Reprendre avant l'erreur »/); p.reprendAvant();
+  // trou à fond sous le train : slips ouverts, rien ne tombe ; on les referme et la consigne se suit jusqu'au saver sub vissé
+  p.s.fond = p.tiges[0].x; tient(p, 'forage', 'slips:bas', 1.5); assert.match(conseil(p, ch), /^Rien ne retient le train : fermez les slips/); tient(p, 'forage', 'slips:haut', 1.5); assert.equal(p.tenue, n - 1);
+  for (let i = 0; i < 400 && !(p.saver.e >= TOURS - 0.05); i++) {
+    const c = conseil(p, ch); if (/^Descendez la tête/.test(c)) p.cmd.joyG = -1; else if (/otation avant/.test(c)) { p.cmd.joyG = 0; p.cmd.joyD = 1; } else assert.fail('consigne sans issue : ' + c);
+    joue(p, 0.2);
+  }
+  assert.ok(p.saver.e >= TOURS - 0.05, 'vissé');
+});

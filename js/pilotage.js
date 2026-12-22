@@ -148,7 +148,7 @@ export class Pilotage {
       this.tiges = [...dessous, bas, haut];
       for (let i = dessous.length - 1; i >= 0; i--) this.tiges[i].x = this.tiges[i + 1].x - L_TIGE;
       this.joints = this.tiges.slice(1).map(() => ({ e: TOURS }));
-      this.saver = { e: TOURS, casse: false };
+      this.saver = { e: TOURS, casse: false, serre: true };   // serre : serré à fond, pas encore cassé (même un peu entamé)
       s.dx = this.dxDe(haut.x + L_TIGE, TOURS);
       s.ang = A.saver ? A.saver.rotation.x : 0;
       s.fond = this.tiges[0].x;
@@ -165,7 +165,24 @@ export class Pilotage {
   bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
   // train tombé trop bas dans le trou : la tête, même au bas de sa course, n'atteint plus la tige du haut
   perdu() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.dxDe(this.haut(n - 1), 0) < DX_MIN; }
+  // rien ne tient le train et sa coche n'est pas à la table : ni la tête ni les slips ne peuvent le reprendre
+  echappe() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.tenue < 0 && Math.abs(this.haut(n - 1) - X_TABLE) > TOL_COCHE; }
   haut(i) { return this.tiges[i].x + L_TIGE; }
+  // slips qui s'ouvrent sans que le train pende à la tête : il va tomber. L'état d'avant est gardé, pour le reprendre là.
+  gardeAvant() {
+    const G = this.grappes();
+    if (this.saver.e > 0 && G.at(-1).includes(this.tenue)) { this.avant = null; return; }
+    this.avant = { s: { ...this.s, tables: 0, v: 0, w: 0 }, tiges: this.tiges.map(t => ({ t, x: t.x, spin: t.spin })), joints: this.joints.map(j => ({ ...j })), saver: { ...this.saver }, tenue: this.tenue };
+  }
+  /** Train échappé : remet la foreuse et le train où ils étaient juste avant d'ouvrir les slips. Faux si rien n'est gardé. */
+  reprendAvant() {
+    const A = this.avant; if (!A || this.aideM) return false;
+    const { pompe, estop } = this.s;
+    Object.assign(this.s, A.s, { pompe, estop });
+    this.tiges = A.tiges.map(({ t, x, spin }) => Object.assign(t, { x, spin })); this.joints = A.joints; this.saver = A.saver; this.tenue = A.tenue;
+    for (const k of [...this.actives.keys()]) if (k.startsWith('chute')) this.efface(k);
+    this.avant = null; this.applique(); return true;
+  }
 
   // ---------- alarmes ----------
   alarme(cle, texte, grave = false) {
@@ -215,7 +232,7 @@ export class Pilotage {
       const d = dir('centreur'); if (d) s.centreur = Math.min(1, Math.max(0, s.centreur - d * dt / 1.2));
       const ds = dir('slips'); if (ds) this.slips(-ds, dt);
     }
-    if (this.tenue >= 0 && s.tables > 0.05) this.tenue = -1;
+    if (this.tenue >= 0 && s.tables > 0.05) { this.gardeAvant(); this.tenue = -1; }
 
     // ---- avance et rotation ----
     let v = 0, w = 0;
@@ -367,8 +384,10 @@ export class Pilotage {
   slips(sens, dt) {   // sens -1 : fermer, +1 : ouvrir
     const s = this.s;
     if (sens > 0) { s.tables = Math.min(1, s.tables + dt / 1.2); this.efface('coche'); return; }
-    // une tige traverse-t-elle la table ? les slips ne se ferment que sur sa coche
-    const travers = this.tiges.findIndex((t, i) => t.x < X_TABLE - 0.02 && this.haut(i) > X_TABLE - 0.02 && t.g.visible !== false);
+    // une tige traverse-t-elle la table ? les slips ne se ferment que sur sa coche ; la coche à la table d'abord, au-dessus
+    // ou au-dessous (à 2,1 cm sous la table, ils prenaient la tige du dessus et refusaient la coche que la consigne montrait)
+    const coche = this.tiges.findIndex((t, i) => Math.abs(this.haut(i) - X_TABLE) <= TOL_COCHE);
+    const travers = coche >= 0 ? coche : this.tiges.findIndex((t, i) => t.x < X_TABLE - 0.02 && this.haut(i) > X_TABLE - 0.02 && t.g.visible !== false);
     if (travers < 0) { s.tables = Math.max(0, s.tables - dt / 1.2); return; }
     const ecart = this.haut(travers) - X_TABLE;
     // tige qui tourne avec la tête : ses méplats ne se présentent pas aux mâchoires
@@ -430,13 +449,13 @@ export class Pilotage {
         if (tours < 0) {   // rotation inverse : le joint casse puis se dévisse
           const avant = J.e;
           J.e = Math.max(0, J.e + tours);
-          if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; this.onEvenement?.(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
+          if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; J.serre = false; this.onEvenement?.(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
           if (j === 'saver' && TOURS - J.e > 1.5) this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.');
           if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.onEvenement?.(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
           s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
         } else {           // rotation avant : le joint se resserre, puis la tête cale
           J.e = Math.min(TOURS, J.e + tours);
-          if (J.e >= TOURS) { s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
+          if (J.e >= TOURS) { J.serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
           J.casse = J.casse && J.e < TOURS;
         }
         // les tiges au-dessus du joint tournent avec la tête
@@ -447,9 +466,9 @@ export class Pilotage {
         for (const i of gTete) T[i].spin += s.w * dt;
         if (gTete[0] === 0 && Math.abs(T[0].x - s.fond) < 0.002 && Math.abs(s.w) > 0.05) s.pRot = Math.max(s.pRot, 45 + 50 * Math.abs(s.w) / W_MAX);
       } else if (n && Math.abs(this.bout() - (this.haut(top) + TOURS * PAS)) < 0.003 && tours > 0) {
-        // saver sub posé sur la boîte de la tige du haut : il se visse si la tige ne peut pas tourner
+        // boîte du saver sub posée sur la broche de la tige du haut : elle se visse si la tige ne peut pas tourner
         const fixe = this.tenue === top || (this.tenue === top - 1 && s.tables < 0.05 && Math.abs(T[top].x - (this.haut(top - 1) + TOURS * PAS)) < 0.004) || (top === 0 && Math.abs(T[0].x - s.fond) < 0.003);
-        if (fixe) { this.saver.e = Math.min(TOURS, tours); this.saver.casse = false; this.onEvenement?.('saverEngage'); }
+        if (fixe) { this.saver = { e: Math.min(TOURS, tours), casse: false, serre: false }; this.onEvenement?.('saverEngage'); }
       }
       s.ang += s.w * dt;
     }
@@ -489,7 +508,7 @@ export class Pilotage {
         }
         mini = Math.max(mini, lim);
       } else if (n) {
-        mini = Math.max(mini, this.dxDe(this.haut(top), 0));   // saver sub posé sur la boîte de la tige du haut
+        mini = Math.max(mini, this.dxDe(this.haut(top), 0));   // boîte du saver sub posée sur la broche de la tige du haut
       }
       if (dx < mini) { dx = mini; if (s.v < -0.01) s.pAvance = 90; }
       s.dx = Math.min(DX_MAX, Math.max(DX_MIN, dx));
@@ -559,7 +578,7 @@ export class Pilotage {
       // la tige rangée aussi : sans cela, le retour au menu (restaure) la remettait à sa place du mât, dans le repère du rack
       A.tige.g.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
       this.tiges.pop(); this.joints.pop();
-      this.saver = { e: 0, casse: false };
+      this.saver = { e: 0, casse: false }; this.avant = null;
       this.aideM = null;
       this.onEvenement?.('rangee');
     }

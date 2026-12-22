@@ -75,16 +75,20 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     jointCasse: `Joint tige sur tige cassé : la tête le dévisse (${TOURS} tours).`,
     jointLibre: 'Joint libre : la tige du haut pend au saver sub.',
     saverCasse: 'Joint du saver sub cassé. Relâchez la rotation : l\'aide finira à la main.',
-    saverEngage: 'Le saver sub s\'engage dans la boîte de la tige.',
+    saverEngage: 'La boîte du saver sub coiffe la broche de la tige : elle commence à se visser.',
     rangee: 'Tige rangée au rack. La tige du dessous reste prise dans les slips.',
   };
   p.onEvenement = e => { if (messages[e]) toast(messages[e], 2600); };
 
   let vue = 'operateur';
+  const perdu = () => !!p.avant && p.echappe();   // train tombé dans le trou : le bouton jaune ramène juste avant l'erreur
   const con = new ConsoleIP67(p, {
     toast,
     onVue: v => place(v),
-    onAide: () => { const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200); },
+    onAide: () => {
+      if (perdu()) { if (p.reprendAvant()) { majOmbres(); toast('Retour juste avant l\'erreur : le train est repris par les slips.', 3600); } return; }
+      const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200);
+    },
     onMenu,
   });
 
@@ -122,15 +126,19 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
   // ---------- « Que faire ? » ----------
   function conseil() {
     const s = p.s, n = p.tiges.length, top = n - 1;
+    // le pilotage ne lit pas les compresseurs du chantier : le dire, au lieu de laisser croire qu'on fore sans eux
+    const AIR = 'Ici, l\'air haute pression est fourni. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements ».';
     if (p.aideM) { const e = p.etapeAide(); return [`L'aide-foreur travaille à la tige : ne touchez à aucune commande.`, e ? `${e.titre} — ${e.texte}` : '']; }
     if (s.estop) return ['Arrêt d\'urgence enfoncé. Touchez le bouton rouge (ou Espace) pour le tirer, puis redémarrez le groupe.', ''];
     if (!s.pompe) return ['Démarrez le groupe hydraulique : bouton vert du clavier 8 (touche 0), joysticks au neutre.', ''];
     if (s.transport || !n) {
       if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, mât couché, joysticks = chenilles.'];
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
-      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', ''];
+      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', AIR];
     }
-    if (p.perdu()) return ['Le train est tombé dans le trou, hors de portée de la tête : la remontée s\'arrête ici. Avisez le superviseur.', 'Les slips se sont ouverts sans que le train pende à la tête. Pour recommencer l\'exercice, rechargez la page.'];
+    if (p.echappe()) return [(p.perdu() ? 'Train perdu : il est tombé dans le trou, hors de portée de la tête. ' : 'Train échappé dans le trou : sa coche n\'est plus à la table. ')
+      + (p.avant ? '« Reprendre avant l\'erreur » (bouton jaune) le remet dans les slips.' : 'Rechargez la page pour recommencer l\'exercice.'),
+      'Pourquoi : les slips se sont ouverts sans que le train pende à la tête. Sur un vrai chantier, tout s\'arrête ici et on avise le superviseur.'];
     const rack = ch.rackTiges?.userData;
     if (rack && rack.prochain >= rack.capacite) return ['Le rack est plein : la remontée s\'arrête ici.', 'Les tiges sorties sont au rack ; la suite du train reste dans le trou, prise par les slips.'];
     if (top < 1) return ['Dernière tige du trou.', ''];
@@ -146,8 +154,9 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];
     if (gT && ten === top && gT.includes(top)) {
-      if (!p.saver.casse && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
-      if (!p.saver.casse) return ['Slips fermés sur la coche. Un coup bref de rotation inverse (joystick droit vers le bas, ↓) casse le joint du saver sub, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
+      if (!p.saver.casse && !p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (!p.saver.casse && p.saver.e < TOURS - 0.01) return ['Le joint du saver sub n\'est pas encore cassé. Gardez la rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce qu\'il casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
+      if (!p.saver.casse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       return ['Joint du saver sub cassé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi) jusqu\'à la coche suivante.'];
     }
     if (gT && gT.length >= 2 && ten < 0) {
@@ -160,7 +169,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
-        return ['Tige posée dans la table. Un coup bref de rotation inverse (↓) casse le joint du saver sub, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
+        return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
       if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
@@ -169,14 +178,14 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     if (!gT && ten === top) {
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
       if (ecart > 0.003) return [`Descendez la tête sur la tige prise dans les slips : joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore ${f2(ecart)} m.` + mode, ''];
-      return ['Saver sub posé sur la boîte. Rotation avant lente (joystick droit vers le haut, ↑) : il se visse (' + TOURS + ' tours).', ''];
+      return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse (' + TOURS + ' tours).', ''];
     }
     if (gT && ten === top && gT.length === 1) {
       if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
       return ['Saver sub vissé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi).'];
     }
-    if (gT && ten < 0) return ['Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', ''];
-    if (!gT && ten < 0) return ['Attention : rien ne retient le train. Descendez la tête et vissez le saver sub sur la tige du haut.', ''];
+    if (gT && ten < 0) return ['Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', AIR];
+    if (!gT && ten < 0) return ['Rien ne retient le train : fermez les slips sur sa coche (clavier 12, colonne 6 en haut, touche 6), puis vissez le saver sub.' + mode, ''];
     return ['Pilotez la foreuse depuis la console.', ''];
   }
 
@@ -191,7 +200,9 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const [a, b] = conseil(), k = a + '|' + b;
       // (v71) écran tactile : la consigne sans ses rappels de clavier
       if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = con.tactile ? sansClavier(a) : a; con.conseilEtat.textContent = b; }
-      con.btnAide.disabled = !!p.aidePeut();
+      const P = perdu(), b = con.btnAide, R = 'Reprendre avant l\'erreur';
+      if (P && b.textContent !== R) b.textContent = R; else if (!P && b.textContent === R) con.disposition();   // il redevient « Faire signe »
+      b.disabled = !P && !!p.aidePeut();
     }
   }
 
