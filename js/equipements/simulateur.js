@@ -174,7 +174,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (S.id.endsWith('-demarrer')) s.verifs = {};   // une vérification se refait à chaque démarrage
     s.tour = false; s.signale = false; s.essai = false;
     S.prepare?.(s);
-    scen = { M, def: S, i: 0, fautes: [], fini: false, demo: !!enDemo };
+    scen = { M, def: S, i: 0, fautes: [], demandes: new Set(), fini: false, demo: !!enDemo };
     if (enDemo) demarreDemo(); else majScen();
     majUI(true);
   }
@@ -208,19 +208,24 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     const etape = scen && !scen.fini && scen.M === M ? scen.def.etapes[scen.i] : null;
     // nom du geste avant de le faire : après, « Poser mon cadenas » est devenu « Retirer mon cadenas »
     const geste = fr(val(boutons.get(id)?.c.libelle, s) || id);
+    const juge = scen && !scen.fini && scen.M === M, interdit = juge && scen.def.interdit?.find(x => x.cmd === id && x.si(s));   // vu avant le geste
     const r = M.agir(s, id, env) || {};
-    if (r.refus) { toast(r.refus, 3600); }
+    if (interdit) toast('⚠ ' + interdit.texte, 5200);   // à la place du refus de la machine : « laissez refroidir » apprenait à attendre
+    else if (r.refus) { toast(r.refus, 3600); }
     else if (r.msg) toast(r.msg, 2600);
-    if (scen && !scen.fini && scen.M === M) {
+    if (juge) {
       if (r.faute) faute(r.faute);
-      const i = scen.def.interdit?.find(x => x.cmd === id); if (i && !r.refus) faute({ g: i.g, texte: i.texte });
+      if (interdit) faute({ g: interdit.g, texte: interdit.texte });
       // un geste qui change la machine hors de l'ordre de la procédure : remarque (sans danger direct) ; pendant une attente
-      // aussi, sauf ce que l'étape permet (arrêter un compresseur qui chauffe) et l'arrêt d'urgence, jamais compté
-      const horsOrdre = !r.refus && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
+      // aussi, sauf ce que l'étape permet (arrêter un compresseur qui chauffe) et l'arrêt d'urgence, jamais compté. Ni un
+      // geste sans effet (« Déjà arrêté »), ni celui qu'un message vient de demander (« Arrêt d'urgence enfoncé : tirez-le »)
+      const demande = scen.demandes.delete(id);
+      const horsOrdre = !r.refus && !r.rien && !demande && !interdit && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
+      if (!interdit) for (const c of r.demande || []) scen.demandes.add(c);
       if (horsOrdre) faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».` });
-      if (r.refus || r.faute || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
+      if (r.refus || r.faute || interdit || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
-    if (r.faute && scen && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
+    if (r.faute && scen && !parDemo && !interdit) toast('⚠ ' + r.faute.texte, 4600);
     majUI(true); avanceScen();
   }
 

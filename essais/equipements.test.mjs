@@ -225,3 +225,45 @@ test('« Jouer » : aucun bouton entouré tant qu\'on n\'a ni fait d\'erreur ni 
   // panne : arrêter pendant « Surveiller la température » reste un bon geste
   E.lance('r55-panne', false); avance(1); const n = E.scenario.fautes.length; E.action('arret'); assert.equal(E.scenario.fautes.length, n);
 });
+
+// machine en marche, panneau ouvert dessus, comme après son scénario « Démarrer »
+const enMarche = (X, m) => {
+  const { E, avance } = X; if (m === 'surcompresseur') enMarche(X, 'r55'); E.ouvre(m);
+  for (const c of m === 'r55' ? ['v_huile', 'v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer'] : ['v_huile', 'v_boyaux', 'entree', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(c === 'entree' ? 3 : 0.2); }
+  avance(m === 'r55' ? 30 : 60); E.action('sortie'); avance(4);
+};
+
+test('panne du R-55 : réarmer ou redémarrer est compté à toute température, et le message dit de cadenasser et d\'aviser', () => {
+  const jusquAlarme = () => { const X = panneau(), { E, avance } = X; enMarche(X, 'r55'); E.lance('r55-panne', false); for (let k = 0; k < 4000 && !E.etats.r55.defaut; k++) avance(0.05); avance(0.2); X.dits.length = 0; return X; };
+  const finit = ({ E, avance }) => { for (const c of ['arret', 'sortie']) { E.action(c); avance(4); } for (const c of ['sect', 'cadenas', 'purge']) { E.action(c); avance(0.3); } avance(200); E.action('demarrer'); avance(0.2); E.action('signaler'); avance(0.3); return E.scenario.resultat; };
+  // témoin : « Arrêt » (demandé par le but du scénario) sur un compresseur déjà arrêté tout seul, puis l'essai de démarrage cadenassé
+  assert.deepEqual(finit(jusquAlarme()), { score: 100, fautes: [], demo: false });
+  for (const [attente, gestes] of [[0, ['rearmer', 'demarrer']], [0, ['demarrer']], [20, ['rearmer']]]) {
+    const X = jusquAlarme(), { E, avance, dits } = X; avance(attente); assert.equal(E.etats.r55.T > 95, !attente, `${E.etats.r55.T} °C`);
+    for (const c of gestes) { E.action(c); assert.match(dits.at(-1), /^⚠ Réarmer ou redémarrer sans connaître la cause d'une surchauffe.*Cadenassez, puis avisez le superviseur/, c); avance(0.2); }
+    const r = finit(X); assert.equal(r.score, 75, `${gestes} : ${JSON.stringify(r.fautes)}`); assert.equal(r.fautes.length, 1, 'une seule faute pour les deux boutons');
+  }
+  // arrêté à la main avant l'alarme, puis relancé : la même faute ; « Réarmer » sans défaut ne fait rien, et n'est pas compté
+  const X = panneau(), { E, avance } = X; enMarche(X, 'r55'); E.lance('r55-panne', false); avance(1); E.action('rearmer'); assert.deepEqual(E.scenario.fautes, []);
+  E.action('arret'); avance(0.3); E.action('demarrer'); assert.ok(E.scenario.fautes.some(f => /^Réarmer ou redémarrer/.test(f.texte)));
+});
+
+test('obéir à un message n\'est jamais compté comme une faute (chaque commande, à chaque étape des cinq scénarios)', () => {
+  const mots = { 'puis mettez le sectionneur à OFF et posez le cadenas': ['arret', 'sect', 'cadenas'], 'tirez-le': ['urgence'], 'Arrêtez et cadenassez': ['arret', 'sect', 'cadenas'], 'mettez le sectionneur à OFF et posez votre cadenas': ['sect', 'cadenas'],
+    'posez votre cadenas': ['cadenas'], 'mettez-le à OFF': ['sect', 'cadenas'], 'videz l\'air (purge)': ['purge'], 'puis réarmez': ['rearmer'], 'bouton Arrêt': ['arret'], 'Fermez la vanne de sortie avant': ['sortie'] };
+  let demandes = 0;
+  for (const M of MACHINES) for (const S of M.scenarios) for (let k = 0; k < S.etapes.length; k++) for (const c of M.groupes.flatMap(g => g.commandes.map(c => c.id))) {
+    const X = panneau(), { E, avance, dits } = X, m = M.id; if (!S.id.endsWith('-demarrer')) enMarche(X, m); else if (m !== 'r55') enMarche(X, 'r55');
+    E.ouvre(m); E.lance(S.id, false); let n = 0; const scen = E.scenario;
+    while (scen.i < k && !scen.fini && n++ < 6000) { const e = S.etapes[scen.i]; if (!e.attente && e.cmd && E.etats[m].sortieCible === undefined) { E.action(e.cmd); avance(0.1); } else avance(0.5); }
+    if (scen.i !== k || scen.fini) continue;   // étape déjà faite d'avance
+    dits.length = 0; E.action(c); const dit = dits.at(-1) || '', suite = Object.entries(mots).find(([t]) => dit.includes(t)); if (!suite) continue; demandes++;
+    const avant = scen.fautes.length; for (const d of suite[1]) { E.action(d); avance(d === 'sortie' ? 3.5 : 0.1); }
+    assert.deepEqual(scen.fautes.slice(avant).map(f => f.texte), [], `${S.id}, étape ${k + 1}, ${c} : « ${dit} », puis ${suite[1].join(', ')}`);
+  }
+  assert.ok(demandes > 60, `${demandes} messages qui demandent un geste`);
+  // arrêté par l'arrêt d'urgence, puis cadenassé : le tirer pour l'essai de démarrage, comme le message le demande, ne coûte rien
+  const X = panneau(), { E, avance, dits } = X; enMarche(X, 'r55'); E.lance('r55-arreter', false); E.action('sortie'); avance(4);
+  for (const c of ['urgence', 'sect', 'cadenas', 'purge']) { E.action(c); avance(0.3); } avance(200); E.action('demarrer'); assert.match(dits.at(-1), /^Arrêt d'urgence enfoncé : tirez-le d'abord/);
+  E.action('urgence'); avance(0.3); E.action('demarrer'); avance(0.3); assert.deepEqual(E.scenario.resultat.fautes.map(f => f.texte), ['Hors de l\'ordre : « Arrêt d\'urgence » avant « Arrêter avec le bouton Arrêt ».']);
+});

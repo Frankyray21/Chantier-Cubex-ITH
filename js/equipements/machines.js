@@ -12,10 +12,14 @@ const vers = (x, cible, tau, dt) => x + (cible - x) * (1 - Math.exp(-dt / tau));
 // ---------------------------------------------------------------- commandes communes (électricité, cadenassage)
 // Cadenassage (SST) : le sectionneur ne se met pas à ON avec un cadenas posé ; un cadenas ne se pose que sectionneur à OFF.
 // On dit « à ON » ou « à OFF », jamais « fermer » : dans la fiche de cadenassage CUBEX, « fermer » le disjoncteur, c'est le couper.
+// Réponse : { msg } ou { refus }, faute au besoin ; demande : commandes que le message demande (jamais comptées ensuite
+// comme « hors de l'ordre », simulateur.js) ; rien : le geste n'a rien changé.
 function agirElectrique(s, id, M) {
   if (id === 'cadenas') {
     if (s.cadenas) { s.cadenas = false; s.essai = false; return { msg: 'Votre cadenas est retiré (seul celui qui l\'a posé le retire).' }; }
-    if (s.sect) return { refus: 'Le sectionneur est à ON : mettez-le à OFF avant de poser le cadenas.' };
+    // moteur en marche : l'Arrêt d'abord (obéir à « mettez-le à OFF » coupait la machine au sectionneur, une faute)
+    if (s.sect && s.moteur !== 'arret') return { refus: 'Moteur en marche : arrêtez d\'abord avec le bouton Arrêt, puis mettez le sectionneur à OFF et posez le cadenas.', demande: ['arret', 'sect', 'cadenas'] };
+    if (s.sect) return { refus: 'Le sectionneur est à ON : mettez-le à OFF avant de poser le cadenas.', demande: ['sect', 'cadenas'] };
     s.cadenas = true; return { msg: 'Cadenas personnel posé sur le sectionneur, étiquette remplie.' };
   }
   if (id === 'sect') {
@@ -29,13 +33,13 @@ function agirElectrique(s, id, M) {
       : { msg: `${M.court} hors tension.` };
   }
   if (id === 'arret') {
-    if (s.moteur === 'arret') return { msg: 'Déjà arrêté.' };
+    if (s.moteur === 'arret') return { msg: 'Déjà arrêté.', rien: true };
     s.moteur = 'arret'; s.tDem = 0; return { msg: 'Arrêt : le moteur ralentit et s\'arrête.' };
   }
   if (id === 'urgence') { s.urgence = !s.urgence; if (s.urgence) { s.moteur = 'arret'; s.tDem = 0; return { msg: 'Arrêt d\'urgence enfoncé : moteur coupé.' }; } return { msg: 'Arrêt d\'urgence tiré.' }; }
   if (id === 'rearmer') {
-    if (!s.defaut) return { msg: 'Aucun défaut à réarmer.' };
-    if (s.T > 95) return { refus: `Température encore trop haute (${Math.round(s.T)} °C) : laissez refroidir.` };
+    if (!s.defaut) return { msg: 'Aucun défaut à réarmer.', rien: true };
+    if (s.T > 95) return { refus: `Température encore trop haute (${Math.round(s.T)} °C) : laissez refroidir, et trouvez la cause avant de réarmer.` };
     const d = s.defaut; s.defaut = null; s.signale = s.signale || false;
     return { msg: 'Défaut réarmé (' + d + ').' };
   }
@@ -43,22 +47,22 @@ function agirElectrique(s, id, M) {
 }
 
 // Une vérification se fait énergie coupée : moteur arrêté, sectionneur à OFF, cadenas posé ; les boyaux, vidés aussi.
-// Renvoie le refus, ou null.
+// Renvoie le refus et ce qu'il demande, ou null.
 function pasEncore(s, quoi, pression = 0) {
-  if (s.moteur !== 'arret') return `Moteur en marche : on ne vérifie pas ${quoi}. Arrêtez et cadenassez d'abord.`;
-  if (s.sect || !s.cadenas) return `Pas cadenassé : ${s.sect ? 'mettez le sectionneur à OFF et ' : ''}posez votre cadenas avant de vérifier ${quoi}.`;
-  if (pression >= 5) return `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`;
+  if (s.moteur !== 'arret') return { refus: `Moteur en marche : on ne vérifie pas ${quoi}. Arrêtez et cadenassez d'abord.`, demande: ['arret', 'sect', 'cadenas'] };
+  if (s.sect || !s.cadenas) return { refus: `Pas cadenassé : ${s.sect ? 'mettez le sectionneur à OFF et ' : ''}posez votre cadenas avant de vérifier ${quoi}.`, demande: s.sect ? ['sect', 'cadenas'] : ['cadenas'] };
+  if (pression >= 5) return { refus: `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`, demande: ['purge'] };
   return null;
 }
 
 function demarrer(s, M) {
-  if (s.urgence) return { refus: 'Arrêt d\'urgence enfoncé : tirez-le d\'abord.' };
+  if (s.urgence) return { refus: 'Arrêt d\'urgence enfoncé : tirez-le d\'abord.', demande: ['urgence'] };
   if (!s.sect) { if (s.cadenas) { s.essai = true; return { msg: 'Essai de démarrage : rien ne bouge. L\'énergie électrique est coupée et cadenassée.' }; } return { refus: 'Pas de tension : le sectionneur est à OFF.' }; }
-  if (s.defaut) return { refus: `Défaut « ${s.defaut} » : trouvez la cause, puis réarmez.` };
-  if (s.moteur !== 'arret') return { msg: 'Déjà en marche.' };
+  if (s.defaut) return { refus: `Défaut « ${s.defaut} » : trouvez la cause, puis réarmez.`, demande: ['rearmer'] };
+  if (s.moteur !== 'arret') return { msg: 'Déjà en marche.', rien: true };
   s.moteur = 'demarrage'; s.tDem = 0;
   const r = { msg: 'Démarrage étoile-triangle…' };
-  if (s.sortie > 0.05) r.faute = { g: 2, texte: 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.' };
+  if (s.sortie > 0.05) r.demande = ['sortie'], r.faute = { g: 2, texte: 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.' };
   if (!s.tour && M.id === 'r55') r.faute = r.faute || { g: 1, texte: 'Démarrage sans la vérification avant démarrage (huile, courroie et garde, boyaux et câbles anti-fouet, purge).' };
   return r;
 }
@@ -119,7 +123,7 @@ export const R55 = {
     if (id.startsWith('v_')) {
       const k = id.slice(2);
       const txt = { huile: 'Huile au milieu du voyant : niveau correct.', courroie: 'Courroie tendue, sans fissure ; garde jaune en place et boulonné.', boyaux: 'Boyaux sans coupure, raccords serrés, câbles anti-fouet (whip-check) attachés à chaque raccord.' }[k];
-      const refus = pasEncore(s, { huile: 'le niveau d\'huile', courroie: 'la courroie', boyaux: 'les boyaux' }[k], k === 'boyaux' ? s.p : 0); if (refus) return { refus };
+      const refus = pasEncore(s, { huile: 'le niveau d\'huile', courroie: 'la courroie', boyaux: 'les boyaux' }[k], k === 'boyaux' ? s.p : 0); if (refus) return refus;
       s.verifs[k] = true; s.tour = s.verifs.huile && s.verifs.courroie && s.verifs.boyaux;
       return { msg: txt };
     }
@@ -219,7 +223,10 @@ export const R55 = {
         { titre: 'Essayer de démarrer (vérifier l\'énergie zéro)', cmd: 'demarrer', garde: true, fait: s => s.essai, pourquoi: 'L\'essai de démarrage prouve que l\'énergie est coupée.' },
         { titre: 'Signaler au superviseur', cmd: 'signaler', fait: s => s.signale, pourquoi: 'Une surchauffe a une cause (refroidissement, courroie, huile) : le mécanicien la trouve avant tout redémarrage.' },
       ],
-      interdit: [{ cmd: 'rearmer', texte: 'Réarmer pour redémarrer sans connaître la cause d\'une surchauffe : la machine peut prendre feu.', g: 2 }],
+      // jugé que la machine accepte le geste ou non (à 104 °C elle refusait, et on finissait à 100 / 100) ; une seule faute
+      // pour les deux boutons. L'essai de démarrage, sectionneur à OFF et cadenas posé, reste un bon geste.
+      interdit: [['rearmer', s => !!s.defaut], ['demarrer', s => s.sect && s.moteur === 'arret']].map(([cmd, si]) => ({ cmd, si, g: 2,
+        texte: 'Réarmer ou redémarrer sans connaître la cause d\'une surchauffe : la machine peut prendre feu. Cadenassez, puis avisez le superviseur.' })),
       fin: s => { s.panne = null; } },
   ],
 };
@@ -269,7 +276,7 @@ export const BOOSTER = {
       return r;
     }
     if (id.startsWith('v_')) {
-      const k = id.slice(2), refus = pasEncore(s, k === 'huile' ? 'le niveau d\'huile' : 'les boyaux HP', k === 'boyaux' ? s.p : 0); if (refus) return { refus };
+      const k = id.slice(2), refus = pasEncore(s, k === 'huile' ? 'le niveau d\'huile' : 'les boyaux HP', k === 'boyaux' ? s.p : 0); if (refus) return refus;
       s.verifs[k] = true; s.tour = s.verifs.huile && s.verifs.boyaux;
       return { msg: k === 'huile' ? 'Niveau d\'huile correct.' : 'Boyaux HP sans usure, raccords serrés, câbles anti-fouet attachés.' };
     }
