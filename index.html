@@ -111,6 +111,7 @@
   /* message bref */
   #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
   #toast.anim { animation: monte .3s ease-out; }
+  #accueil:not([hidden]) ~ #toast { z-index: 25; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
   @media (max-width: 600px) { body:has(#commande-cubex:not([hidden])) #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }

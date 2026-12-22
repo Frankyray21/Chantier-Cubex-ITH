@@ -30,6 +30,8 @@ const params = new URLSearchParams(location.search);
 // (v71) le menu est affiché dès maintenant, pendant le chargement (demarrage.js) : l'activité qu'on y touche est retenue
 // et démarre dès que le chantier est prêt
 const dem = installeDemarrage();
+// piloter après un cycle de tiges commencé : la page a été rechargée exprès (piloter()), l'activité demandée est retenue
+try { const d = sessionStorage.getItem('cubex-depart'); if (d) { sessionStorage.removeItem('cubex-depart'); document.getElementById(d)?.click(); } } catch (_) { }
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
 // forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
 // (v57) ?qualite=max : qualité ordinateur complète (textures pleine résolution) et définition d'écran jusqu'à 2× ;
@@ -434,12 +436,18 @@ function prepareRenduDirect() {
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
+  let neuf = 0;   // jusqu'à quand un second toucher sur « Piloter » recharge la page
   const piloter = (transport) => {
     if (!pil) return;
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
-    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole), on le dit
-    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) { jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Rechargez la page pour la piloter.', 4200); return; }
+    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole). On le dit, et un
+    // second toucher recharge la page et mène à la console (l'appli Android n'a pas de bouton pour recharger)
+    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) {
+      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', transport ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); return; }
+      neuf = performance.now() + 10000;
+      jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Touchez encore « Piloter » pour repartir d\'un chantier neuf.', 8000); return;
+    }
     if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
