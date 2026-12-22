@@ -267,3 +267,34 @@ test('obéir à un message n\'est jamais compté comme une faute (chaque command
   for (const c of ['urgence', 'sect', 'cadenas', 'purge']) { E.action(c); avance(0.3); } avance(200); E.action('demarrer'); assert.match(dits.at(-1), /^Arrêt d'urgence enfoncé : tirez-le d'abord/);
   E.action('urgence'); avance(0.3); E.action('demarrer'); avance(0.3); assert.deepEqual(E.scenario.resultat.fautes.map(f => f.texte), ['Hors de l\'ordre : « Arrêt d\'urgence » avant « Arrêter avec le bouton Arrêt ».']);
 });
+
+// quelqu'un qui touche le bouton entouré (ou demande « Montrer le bouton »), sans rien savoir d'autre
+const suitCercle = (X, m, k, faux) => {
+  const { E, cercles, bouton, dits } = X, S = E.scenario, s = E.etats[m], vite = t => { for (let i = 0; i < t * 5; i++) E.maj(0.2, true); }; let der = '', vu = -1, fait = !faux, refuses = 0;
+  for (let t = 0; t < 400 && !S.fini; t++) {
+    if (!fait && S.i === k) { fait = true; der = ''; E.action(faux); vite(0.4); }
+    if (S.i !== vu) { vu = S.i; der = ''; vite(0.4); if (S.fini) break; }
+    if (!cercles().length) bouton('Montrer le bouton')?.onclick(); const [c] = cercles();
+    if (c && s.sortieCible === undefined && der !== S.i + c) { der = S.i + c; const n = dits.length; E.action(c); if (/d'abord|avant de/.test(dits.slice(n).join())) refuses++; if (refuses > 2) return `« ${c} » entouré et refusé : ${dits.at(-1)}`; if (refuses) der = ''; }
+    vite(1);
+  }
+  return S.fini ? 'fini' : `pris à « ${S.def.etapes[S.i].titre} »`;
+};
+
+test('une fausse manœuvre à n\'importe quelle étape : le bouton entouré ramène au bout, et un seul geste ne coûte qu\'une faute', () => {
+  for (const M of MACHINES) for (const S of M.scenarios) for (const faux of [null, 'cadenas', 'urgence', 'sortie', 'sect', 'entree', 'arret', 'demarrer']) for (let k = 0; k < (faux ? S.etapes.length : 1); k++) {
+    if (faux && !M.groupes.some(g => g.commandes.some(c => c.id === faux))) continue;
+    const X = panneau(), { E } = X; if (!S.id.endsWith('-demarrer')) enMarche(X, M.id); else if (M.id !== 'r55') enMarche(X, 'r55');
+    E.ouvre(M.id); E.lance(S.id, false); const ou = `${S.id}, étape ${k + 1}, ${faux}`;
+    assert.equal(suitCercle(X, M.id, k, faux), 'fini', ou); assert.ok(E.scenario.resultat.fautes.length <= (faux ? 1 : 0), `${ou} : ${JSON.stringify(E.scenario.resultat.fautes)}`);
+  }
+});
+
+test('vanne de sortie touchée deux fois : elle se referme, et se reprendre ne coûte rien de plus', () => {
+  const X = panneau(), { E, avance } = X, s = E.etats.r55; E.ouvre('r55'); E.lance('r55-demarrer', false); avance(0.3);
+  for (const c of ['v_huile', 'v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(0.2); } avance(4);
+  E.action('sortie'); avance(0.5); assert.ok(s.sortie > 0 && s.p < 95); E.action('sortie'); avance(4); assert.equal(s.sortie, 0, 'refermée');
+  assert.equal(E.scenario.fautes.length, 1); assert.match(E.scenario.fautes[0].texte, /^Vanne de sortie ouverte à \d+ psi : attendez au moins 100 psi/);
+  // rouverte hors de l'ordre : le bilan nomme le geste, pas l'état du bouton
+  E.lance('r55-arreter', false); E.action('arret'); avance(0.2); E.action('purge'); assert.match(E.scenario.fautes.at(-1).texte, /^Hors de l'ordre : « Ouvrir la purge » avant «/);
+});

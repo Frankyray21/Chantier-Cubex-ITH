@@ -14,6 +14,9 @@ const vers = (x, cible, tau, dt) => x + (cible - x) * (1 - Math.exp(-dt / tau));
 // On dit « à ON » ou « à OFF », jamais « fermer » : dans la fiche de cadenassage CUBEX, « fermer » le disjoncteur, c'est le couper.
 // Réponse : { msg } ou { refus }, faute au besoin ; demande : commandes que le message demande (jamais comptées ensuite
 // comme « hors de l'ordre », simulateur.js) ; rien : le geste n'a rien changé.
+// la vanne de sortie met 3 s à bouger : la toucher pendant qu'elle bouge renverse le mouvement (elle continuait de s'ouvrir, et
+// se reprendre coûtait une deuxième faute)
+const ouvrira = s => !(s.sortieCible ?? s.sortie > 0.5);
 function agirElectrique(s, id, M) {
   if (id === 'cadenas') {
     if (s.cadenas) { s.cadenas = false; s.essai = false; return { msg: 'Votre cadenas est retiré (seul celui qui l\'a posé le retire).' }; }
@@ -99,7 +102,7 @@ export const R55 = {
     ] },
     { titre: 'Alimentation électrique', commandes: [
       { id: 'cadenas', type: 'bascule', libelle: s => s.cadenas ? 'Retirer mon cadenas' : 'Poser mon cadenas', on: s => s.cadenas, couleur: 'cadenas' },
-      { id: 'sect', type: 'bascule', libelle: s => s.sect ? 'Sectionneur : ON' : 'Sectionneur : OFF', on: s => s.sect },
+      { id: 'sect', type: 'bascule', libelle: s => s.sect ? 'Sectionneur : ON' : 'Sectionneur : OFF', geste: s => `Mettre le sectionneur à ${s.sect ? 'OFF' : 'ON'}`, on: s => s.sect },
     ] },
     { titre: 'Marche', commandes: [
       { id: 'demarrer', type: 'bouton', libelle: 'Démarrer', couleur: 'vert' },
@@ -108,8 +111,8 @@ export const R55 = {
       { id: 'rearmer', type: 'bouton', libelle: 'Réarmer le défaut' },
     ] },
     { titre: 'Air', commandes: [
-      { id: 'sortie', type: 'vanne', libelle: s => s.sortie > 0.98 ? 'Vanne de sortie : ouverte' : s.sortie < 0.02 ? 'Vanne de sortie : fermée' : 'Vanne de sortie…', on: s => s.sortie > 0.5 },
-      { id: 'purge', type: 'vanne', libelle: s => s.purge > 0.5 ? 'Purge du réservoir : ouverte' : 'Purge du réservoir : fermée', on: s => s.purge > 0.5 },
+      { id: 'sortie', type: 'vanne', libelle: s => s.sortie > 0.98 ? 'Vanne de sortie : ouverte' : s.sortie < 0.02 ? 'Vanne de sortie : fermée' : 'Vanne de sortie…', geste: s => `${ouvrira(s) ? 'Ouvrir' : 'Fermer'} la vanne de sortie`, on: s => s.sortie > 0.5 },
+      { id: 'purge', type: 'vanne', libelle: s => s.purge > 0.5 ? 'Purge du réservoir : ouverte' : 'Purge du réservoir : fermée', geste: s => `${s.purge > 0.5 ? 'Fermer' : 'Ouvrir'} la purge`, on: s => s.purge > 0.5 },
     ] },
     { titre: 'Signaler', commandes: [
       { id: 'signaler', type: 'action', libelle: 'Signaler au superviseur', fait: s => s.signale },
@@ -117,7 +120,7 @@ export const R55 = {
   ],
   agir(s, id, env) {
     // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute
-    const coupe = env.aval && !s.panne && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && s.sortie > 0.5);
+    const coupe = env.aval && !s.panne && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && !ouvrira(s));
     const e = agirElectrique(s, id, R55); if (e) return coupe ? { ...e, faute: COUPE_AVAL } : e;
     if (id === 'demarrer') return demarrer(s, R55);
     if (id.startsWith('v_')) {
@@ -128,9 +131,9 @@ export const R55 = {
       return { msg: txt };
     }
     if (id === 'sortie') {
-      s.sortieCible = s.sortie > 0.5 ? 0 : 1;
+      s.sortieCible = ouvrira(s) ? 1 : 0;
       const r = { msg: s.sortieCible ? 'Ouverture lente de la vanne de sortie…' : 'Fermeture de la vanne de sortie…', anime: true };
-      if (s.sortieCible && s.moteur !== 'arret' && s.p < 95) r.faute = { g: 1, texte: `Vanne de sortie ouverte à ${Math.round(s.p)} psi : attendez au moins 100 psi au réservoir.` };
+      if (s.sortieCible && s.moteur !== 'arret' && s.p < 95) r.faute = { g: 1, texte: `Vanne de sortie ouverte à ${Math.round(s.p)} psi : attendez au moins 100 psi au réservoir.` }, r.demande = ['sortie'];   // la refermer répare l'erreur
       if (coupe) r.faute = COUPE_AVAL;
       return r;
     }
@@ -188,7 +191,8 @@ export const R55 = {
         { titre: 'Vérifier les boyaux et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'Un boyau qui se détache sous pression fouette : câble anti-fouet à chaque raccord.' },
         { titre: 'Purger l\'eau du réservoir', cmd: 'purge', fait: s => s.verifs.purge, pourquoi: 'L\'eau de condensation rouille le réservoir et passe dans la ligne.' },
         { titre: 'Refermer la purge', cmd: 'purge', garde: true, fait: s => s.verifs.purge && s.purge < 0.5 },
-        { titre: 'Fermer la vanne de sortie', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On démarre à vide : la ligne ne se remplit pas sans avertissement.' },
+        // gardée jusqu'au démarrage : rouverte par erreur, « Démarrer » restait entouré et coûtait 25 points
+        { titre: 'Fermer la vanne de sortie', cmd: 'sortie', garde: true, fait: s => s.moteur !== 'arret' || s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On démarre à vide : la ligne ne se remplit pas sans avertissement.' },
         { titre: 'Retirer votre cadenas', cmd: 'cadenas', garde: true, fait: s => !s.cadenas, pourquoi: 'Seul celui qui a posé le cadenas le retire, après s\'être assuré que personne ne travaille sur la machine.' },
         { titre: 'Mettre le sectionneur à ON', cmd: 'sect', garde: true, fait: s => s.sect },
         ...REMISE,
@@ -200,7 +204,7 @@ export const R55 = {
       depart: (s, env) => !env?.aval && (s.moteur !== 'arret' || s.p > 5 || !s.cadenas),
       departTxt: env => env.aval ? 'Le surcompresseur tourne encore sur l\'air du R-55 : jouez d\'abord son scénario « Arrêter et cadenasser ».' : 'Le compresseur est déjà arrêté, cadenassé et vide.',
       etapes: [
-        { titre: 'Fermer la vanne de sortie', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On isole d\'abord la ligne : les équipements en aval sont avisés.' },
+        { titre: 'Fermer la vanne de sortie', cmd: 'sortie', garde: true, fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On isole d\'abord la ligne : les équipements en aval sont avisés.' },
         { titre: 'Arrêter avec le bouton Arrêt', cmd: 'arret', garde: true, fait: s => s.moteur === 'arret' },
         { titre: 'Mettre le sectionneur à OFF', cmd: 'sect', garde: true, fait: s => !s.sect },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', garde: true, fait: s => s.cadenas, pourquoi: 'Un cadenas par travailleur : personne ne peut remettre l\'énergie.' },
@@ -250,7 +254,7 @@ export const BOOSTER = {
     ] },
     { titre: 'Alimentation 1000 V', commandes: [
       { id: 'cadenas', type: 'bascule', libelle: s => s.cadenas ? 'Retirer mon cadenas' : 'Poser mon cadenas', on: s => s.cadenas, couleur: 'cadenas' },
-      { id: 'sect', type: 'bascule', libelle: s => s.sect ? 'Sectionneur : ON' : 'Sectionneur : OFF', on: s => s.sect },
+      { id: 'sect', type: 'bascule', libelle: s => s.sect ? 'Sectionneur : ON' : 'Sectionneur : OFF', geste: s => `Mettre le sectionneur à ${s.sect ? 'OFF' : 'ON'}`, on: s => s.sect },
     ] },
     { titre: 'Marche', commandes: [
       { id: 'demarrer', type: 'bouton', libelle: 'Démarrer', couleur: 'vert' },
@@ -259,9 +263,9 @@ export const BOOSTER = {
       { id: 'rearmer', type: 'bouton', libelle: 'Réarmer le défaut' },
     ] },
     { titre: 'Air', commandes: [
-      { id: 'entree', type: 'vanne', libelle: s => s.entree > 0.5 ? 'Vanne d\'entrée BP : ouverte' : 'Vanne d\'entrée BP : fermée', on: s => s.entree > 0.5 },
-      { id: 'sortie', type: 'vanne', libelle: s => s.sortie > 0.98 ? 'Sortie HP (foreuse) : ouverte' : s.sortie < 0.02 ? 'Sortie HP (foreuse) : fermée' : 'Sortie HP…', on: s => s.sortie > 0.5 },
-      { id: 'purge', type: 'vanne', libelle: s => s.purge > 0.5 ? 'Purge HP : ouverte' : 'Purge HP : fermée', on: s => s.purge > 0.5 },
+      { id: 'entree', type: 'vanne', libelle: s => s.entree > 0.5 ? 'Vanne d\'entrée BP : ouverte' : 'Vanne d\'entrée BP : fermée', geste: s => `${s.entree > 0.5 ? 'Fermer' : 'Ouvrir'} la vanne d'entrée BP`, on: s => s.entree > 0.5 },
+      { id: 'sortie', type: 'vanne', libelle: s => s.sortie > 0.98 ? 'Sortie HP (foreuse) : ouverte' : s.sortie < 0.02 ? 'Sortie HP (foreuse) : fermée' : 'Sortie HP…', geste: s => `${ouvrira(s) ? 'Ouvrir' : 'Fermer'} la sortie HP`, on: s => s.sortie > 0.5 },
+      { id: 'purge', type: 'vanne', libelle: s => s.purge > 0.5 ? 'Purge HP : ouverte' : 'Purge HP : fermée', geste: s => `${s.purge > 0.5 ? 'Fermer' : 'Ouvrir'} la purge HP`, on: s => s.purge > 0.5 },
     ] },
     { titre: 'Signaler', commandes: [{ id: 'signaler', type: 'action', libelle: 'Signaler au superviseur', fait: s => s.signale }] },
   ],
@@ -282,10 +286,11 @@ export const BOOSTER = {
     }
     if (id === 'entree') { s.entree = s.entree > 0.5 ? 0 : 1; return { msg: s.entree ? 'Vanne d\'entrée ouverte : l\'air du R-55 arrive.' : 'Vanne d\'entrée fermée.' }; }
     if (id === 'sortie') {
-      s.sortieCible = s.sortie > 0.5 ? 0 : 1;
+      s.sortieCible = ouvrira(s) ? 1 : 0;
       const r = { msg: s.sortieCible ? 'Ouverture lente de la sortie HP vers la foreuse…' : 'Fermeture de la sortie HP…' };
       if (s.sortieCible && s.p < 250 && s.moteur !== 'arret') r.faute = { g: 1, texte: 'Sortie HP ouverte avant la pression de service : attendez au moins 300 psi.' };
       if (s.sortieCible && !env.boyauFixe) r.faute = { g: 2, texte: 'Sortie HP ouverte sans vérifier le boyau vers la foreuse (câbles anti-fouet).' };
+      if (r.faute) r.demande = ['sortie'];
       return r;
     }
     if (id === 'purge') { s.purge = s.purge > 0.5 ? 0 : 1; return { msg: s.purge ? 'Purge HP ouverte : l\'air haute pression sort (très bruyant).' : 'Purge HP fermée.' }; }
@@ -326,10 +331,10 @@ export const BOOSTER = {
         { titre: 'Ouvrir la purge HP : vider l\'air', cmd: 'purge', fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
         { titre: 'Attendre 0 psi en sortie', attente: true, fait: s => s.p < 5 || !!s.verifs.boyaux },
         { titre: 'Vérifier les boyaux HP et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'À 350 psi, un boyau qui se détache tue : câble anti-fouet à chaque raccord.' },
-        { titre: 'Fermer la sortie HP', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined },
+        { titre: 'Fermer la sortie HP', cmd: 'sortie', garde: true, fait: s => s.moteur !== 'arret' || s.sortie < 0.02 && s.sortieCible === undefined },
         { titre: 'Refermer la purge HP', cmd: 'purge', garde: true, fait: s => s.purge < 0.5, pourquoi: 'Purge ouverte (dernier cadenassage), la pression de service n\'est jamais atteinte.' },
         { titre: 'R-55 en marche, sa vanne de sortie ouverte (au moins 90 psi)', attente: true, equipement: 'r55', garde: true, fait: (s, env) => (env.pressionLigneR55 ?? 0) >= 90, pourquoi: 'Le surcompresseur ne produit pas d\'air seul : il reçoit celui du R-55.' },
-        { titre: 'Ouvrir la vanne d\'entrée BP', cmd: 'entree', fait: s => s.entree > 0.5 },
+        { titre: 'Ouvrir la vanne d\'entrée BP', cmd: 'entree', garde: true, fait: s => s.entree > 0.5 },
         { titre: 'Lire la pression d\'entrée : au moins 80 psi', attente: true, fait: s => s.pe >= 80, pourquoi: 'Le cadran Entrée (BP) confirme que l\'air du R-55 arrive.' },
         { titre: 'Retirer votre cadenas', cmd: 'cadenas', garde: true, fait: s => !s.cadenas },
         { titre: 'Mettre le sectionneur 1000 V à ON', cmd: 'sect', garde: true, fait: s => s.sect },
@@ -341,7 +346,7 @@ export const BOOSTER = {
     { id: 'booster-arreter', titre: 'Arrêter et cadenasser', but: 'Fermer la sortie HP, arrêter, couper le 1000 V, cadenasser, fermer l\'entrée, vider l\'air haute pression.',
       depart: s => s.moteur !== 'arret' || s.p > 5 || !s.cadenas, departTxt: 'Le surcompresseur est déjà arrêté, cadenassé et vide.',
       etapes: [
-        { titre: 'Fermer la sortie HP', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'Le foreur ferme l\'air à la console avant : on ne coupe pas l\'air sous un marteau qui fore.' },
+        { titre: 'Fermer la sortie HP', cmd: 'sortie', garde: true, fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'Le foreur ferme l\'air à la console avant : on ne coupe pas l\'air sous un marteau qui fore.' },
         { titre: 'Arrêter avec le bouton Arrêt', cmd: 'arret', garde: true, fait: s => s.moteur === 'arret' },
         { titre: 'Mettre le sectionneur 1000 V à OFF', cmd: 'sect', garde: true, fait: s => !s.sect },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', garde: true, fait: s => s.cadenas },
