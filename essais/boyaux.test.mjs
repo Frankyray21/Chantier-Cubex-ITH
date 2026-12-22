@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
 import * as THREE from '../vendor/three.module.min.js';
 import { creeBoyauxMat, RenduBoyau, RenduSpirale, PAS } from '../js/boyaux.js';
 
@@ -104,5 +105,32 @@ test('boyau d\'air : il ne passe pas dans les boyaux hydrauliques au-dessus de l
   const { sys } = monte(12); sys.stabilise(2); const a = air(sys);
   for (const b of sys.boyaux) if (b !== a) for (let i = 2; i < a.boucle; i++) for (let j = 0; j < b.n; j++) {
     const d = point(a, i).distanceTo(point(b, j)); assert.ok(d > a.r + b.r - 0.004, `faisceau ${b.nom} : ${(d * 100).toFixed(1)} cm entre les axes`);
+  }
+});
+
+// ---------- mât debout ou couché d'un coup (menu : visite libre, Cubex en transport) ----------
+// Le calcul dort 6 s après le dernier mouvement : après « Cubex en transport », la visite libre laissait les neuf boyaux
+// couchés en l'air, à 2,7 m de leurs raccords. Il doit se réveiller, et les boyaux repartir de leurs raccords.
+register('./carte-import.mjs', import.meta.url);
+const { Chantier } = await import('../js/scene.js');
+const chantierAuxBoyaux = async () => {
+  const cubex = new THREE.Group(), suitChariot = new THREE.Group(), suitMat = new THREE.Group(), scene = new THREE.Scene(); scene.add(cubex, suitChariot, suitMat); scene.updateMatrixWorld(true);
+  const ch = Object.assign(Object.create(Chantier.prototype), { scene, cubex, suitChariot, suitMat, anim: [], mobile: true, reserve: null, repliCubex: { transport: false, enCours: () => false } });
+  const avant = globalThis.fetch; globalThis.fetch = async () => ({ json: async () => ({ boyaux: routes }) });
+  try { await ch.boyauxSimules(); } finally { globalThis.fetch = avant; }
+  // le mât couché vers l'arrière de la machine, comme cubex-transport.js le fait ; couche(false) le remet debout
+  const pied = new THREE.Vector3(6, 1.2, 0), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  const couche = oui => { ch.repliCubex.transport = oui; for (const o of [suitChariot, suitMat]) { o.quaternion.identity(); o.position.set(0, 0, 0); if (oui) { o.quaternion.copy(q); o.position.copy(pied).sub(pied.clone().applyQuaternion(q)); } } };
+  const ecart = () => Math.max(...ch.boyaux.sys.boyaux.flatMap(b => b.ancres.map(a => a.obj.localToWorld(a.local.clone()).distanceTo(point(b, a.i)))));
+  return { ch, couche, ecart, avance: s => { for (let i = 0; i < s * 20; i++) for (const f of ch.anim) f(0.05); } };
+};
+
+test('mât couché ou relevé au menu : les boyaux endormis se réveillent et rejoignent leurs raccords', async () => {
+  const { ch, couche, ecart, avance } = await chantierAuxBoyaux();
+  for (const oui of [true, false]) {
+    avance(8); couche(oui); assert.ok(ecart() > 1, 'le mât a bougé d\'un coup');
+    avance(0.05); assert.ok(ecart() < 1e-3, `${oui ? 'couché' : 'relevé'} : bout à ${ecart().toFixed(2)} m de son raccord`);
+    // aucun boyau n'est tendu en travers de la scène, dès la première image
+    for (const b of ch.boyaux.sys.boyaux) for (let i = 1; i < b.n; i++) assert.ok(point(b, i).distanceTo(point(b, i - 1)) < 3 * b.h, `${b.nom}, particule ${i} : étiré de ${(point(b, i).distanceTo(point(b, i - 1)) / b.h).toFixed(1)} fois`);
   }
 });

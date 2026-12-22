@@ -291,6 +291,9 @@ export class SystemeBoyaux {
     this.reste = Math.min(this.reste + dt, 6 * PAS);
     while (this.reste >= PAS) { this.pas(PAS); this.reste -= PAS; }
   }
+  // les porteurs ont changé de place d'un coup (mât debout ou couché, choisi au menu) : chaque boyau repart de sa forme
+  // gardée, à la nouvelle place et sans vitesse, au lieu de traverser la scène pour rejoindre ses raccords
+  replace() { for (const b of this.boyaux) { b.ancre(); b.cibles(); b.x.set(b.cible); b.tient(); b.xp.set(b.x); } }
   // mise en place : laisse les boyaux prendre leur pose sous leur poids (s secondes simulées, sans vitesse résiduelle)
   stabilise(s = 2) {
     const n = Math.round(s / PAS);

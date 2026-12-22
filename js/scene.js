@@ -1821,7 +1821,7 @@ export class Chantier {
 
   // ---------- boyaux du mât simulés (js/boyaux.js) ----------
   // Les 8 boyaux hydrauliques de la tête (2 faisceaux sous spirale) et le boyau d'air 2 po vont de la tête de rotation
-  // (bout A, suit le chariot) à leur raccord fixe (machine, pied du mât). Ils remplacent le caoutchouc et les spirales
+  // (bout A, suit le chariot) à leur raccord fixe (machine, patte du mât). Ils remplacent le caoutchouc et les spirales
   // de Cubex_Boyaux_Mat_Haut5 (qui suivait le chariot d'un bloc) et les tronçons de Bas2 qui les prolongeaient.
   // Les embouts restent ceux des GLB. Longueur constante : quand la tête descend, la boucle pend ; quand elle monte, elle se tend.
   async boyauxSimules() {
@@ -1834,7 +1834,7 @@ export class Chantier {
     const caou = mats.Caoutchouc || new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
     const sc = this.suitChariot, p0 = sc.position.clone();
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
-    // le boyau d'air 2 po finit au pied du mât : ce bout suit le mât (repli pour le transport)
+    // le boyau d'air 2 po finit sous une patte du mât (boyaux_sol.js) : ce bout suit le mât (repli pour le transport)
     const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { A: this.cubex, B: this.cubex, air: this.suitMat } });
     // (v77) les deux mises en place sont relues de la réserve quand elles y sont (même état de départ, même code)
     await poseGardee(this.reserve, sys, 2.5);
@@ -1846,19 +1846,22 @@ export class Chantier {
     const rendus = sys.boyaux.map(b => new RenduBoyau(b, caou, opt));
     for (const f of sys.faisceaux) rendus.push(new RenduSpirale(f, mats[f.groupe === 'A' ? 'Spirale' : 'SpiraleNoire'] || caou, { rayon: 0.042 }));
     for (const r of rendus) { r.maj(); grp.add(r.mesh); }
-    // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) au pied du mât, posé par raccordeBoyauxSol
+    // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) sous la patte du mât, posé par raccordeBoyauxSol
     this.boyaux = { sys, rendus };
     // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
-    let calme = 0, cleCubex = '', posee = null;
+    let calme = 0, cleCubex = '', posee = null, couche = !!this.repliCubex?.transport;
     this.anim.push(dt => {
       // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent ;
       // de même quand une erreur de Repérer pose la tête ailleurs, puis la rend (miseEnScene, D11)
       const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '', scene = this.miseEnScene || null;
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
+      // mât debout ou couché d'un coup (menu) : endormis, les boyaux restaient 2,7 m à côté de leurs raccords
+      const saut = couche !== !!this.repliCubex?.transport; if (saut) couche = !couche;
+      const bouge = saut || this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);
+      if (saut) sys.replace();
       sys.avance(dt);
       for (const r of rendus) r.maj();
     });
