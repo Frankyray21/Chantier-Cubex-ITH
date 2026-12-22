@@ -228,7 +228,7 @@ export class Amenagement {
     this.panneau = $('#amenager'); this.zoneSel = $('#am-sel'); this.zoneCat = $('#am-catalogue');
     $('#am-gauche').onclick = () => this.tourne(15);
     $('#am-droite').onclick = () => this.tourne(-15);
-    $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); } };
+    $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); this.distances(this.sel); } };
     $('#am-retirer').onclick = () => this.retire(this.sel);
     this.flottant = $('#am-flottant'); this.flottant.onclick = () => this.retire(this.sel);
     $('#am-desel').onclick = () => this.choisit(null);
@@ -357,7 +357,7 @@ export class Amenagement {
   }
   lache() {
     const P = this.prise; this.prise = null; this.sol.constant = 0;
-    if (P?.bouge) this.fin(P.e);
+    if (P?.bouge) { this.fin(P.e); this.distances(P.e); }
   }
 
   // décalage qui ramène une boîte entre les parois et dans la longueur de la galerie
@@ -375,7 +375,18 @@ export class Amenagement {
     const r = e.racine, b = boite(r), c = b.getCenter(new THREE.Vector3()); c.y = r.position.y;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RAD);
     r.position.sub(c).applyQuaternion(q).add(c); r.quaternion.premultiply(q);
-    r.updateMatrixWorld(true); this.recale(e); this.fin(e);
+    r.updateMatrixWorld(true); this.recale(e); this.fin(e); this.distances(e, false);
+  }
+
+  // place d'une personne (ou de la foreuse) : la distance au mât est mesurée et dite, avec sa règle. La barricade n'est pas
+  // mesurée : le coffre à outils du chantier est déjà à moins de 3 m du ruban, question posée à François.
+  distances(e, confirme = true) {
+    const M = this.ch.mat, gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
+      .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: Math.hypot(x.racine.position.x - M.x, x.racine.position.z - M.z) }));
+    if (!gens.length || !this.presents('cubex').length) return;
+    const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = p.d.toFixed(1).replace('.', ','), regle = '(PRO-OP-ITH-004, point 15)';
+    if (p.d < 1.5) this.toast(`${p.nom} à ${+p.d.toFixed(1) >= 1.5 ? 'moins de 1,5' : m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);
+    else if (confirme && e.type !== 'cubex') this.toast(`${p.nom} à ${m} m du mât : c'est correct. Il faut au moins 1,5 m quand une pièce bouge ${regle}.`, 3600);
   }
 
   // pose l'équipement au sol, devant le visiteur, à la première place libre (sans chevaucher un autre équipement)
@@ -426,6 +437,7 @@ export class Amenagement {
     // « Terminer » touché pendant le chargement : l'équipement est posé, sans rester choisi (cadre jaune) hors du panneau
     this.fin(e); if (this.actif) this.choisit(e); this.majCatalogue();
     this.toast(`${t.nom} ajouté devant vous.${this.actif ? ' Glissez-le pour le placer.' : ''}`, 2800);
+    this.distances(e, false);
   }
 
   async cree(type) {
