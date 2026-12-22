@@ -287,12 +287,14 @@ export class Entretien {
       if (nom.style.maxWidth !== n.max + 'px') nom.style.maxWidth = n.max + 'px';
       m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)${n.gauche ? ' translateX(calc(30px - 100%))' : ''}`;
     }
-    // étiquettes : la plus proche d'abord ; une étiquette qui en chevaucherait une autre ne garde que son numéro
-    const poses = [];
-    for (const m of this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d)) {
+    // étiquettes : la plus proche d'abord ; une étiquette qui chevaucherait un autre nom ou un autre numéro reste cachée
+    // (le nom se lit alors en visant le repère)
+    const poses = [], vus = this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d);
+    for (const m of vus) {
       const { gauche, max, lignes } = m.place, l = Math.min(max, m.largeur), h = Math.max(16, 8 * lignes + 4);
       const r = { x0: m.ecran.x - (gauche ? 22 + l : 16), x1: m.ecran.x + (gauche ? 16 : 22 + l), y0: m.ecran.y - h, y1: m.ecran.y + h };
-      const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
+      const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1)
+        && !vus.some(({ ecran: e }) => e !== m.ecran && r.x0 < e.x + 10 && e.x - 10 < r.x1 && r.y0 < e.y + 10 && e.y - 10 < r.y1);
       m.el.classList.toggle('loin', !libre);
       poses.push(libre ? r : { x0: m.ecran.x - 16, x1: m.ecran.x + 16, y0: m.ecran.y - 16, y1: m.ecran.y + 16 });
     }
