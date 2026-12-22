@@ -449,6 +449,29 @@ test('une fausse manœuvre à n\'importe quelle consigne : la consigne ramène a
   for (const ou of vues) for (const f of Object.values(FAUX)) partie(ou, f);
 });
 
+test('ne pas suivre une consigne de sécurité se dit et se compte : air ouvert au joint, joint pas serré, slips ouverts sans rien qui tient', () => {
+  const compte = (dits, motif) => dits.filter(d => motif.test(d.t)).length, joint = /^Joint cassé, air ou eau ouverts : relâchez la rotation, puis fermez /, serre = /^Un joint n'est pas serré à fond : ne forez pas/, tiensRien = /^Slips ouverts : plus rien ne tient le train/;
+  const tourne = (p, sens, fini, s = 30) => { p.cmd.mode = 'forage'; p.cmd.joyD = sens; for (let i = 0; i < s * 20 && !fini(); i++) p.pas(0.05); assert.ok(fini()); lache(p); joue(p, 1); };
+  // 1) le joint casse avec l'air, l'eau et la pompe ouverts : un message par joint, il reste à l'écran tant que rien n'est fermé
+  { const { p, dits } = monte(); for (const b of ['air:haut', 'eau:haut', 'pompeEau:haut', 'slips:haut']) tient(p, 'forage', b, 1.6); dits.length = 0;
+    tourne(p, -1, () => p.saver.casse); assert.equal(compte(dits, joint), 1); dit(dits, /puis fermez l'air, l'eau et la pompe à eau\.$/); assert.deepEqual(fautes(p), ['1 × Joint cassé avec l\'air ou l\'eau ouverts']);
+    assert.ok(p.actives.has('fuitesaver')); tient(p, 'forage', 'air:bas', 0.2); tient(p, 'forage', 'eau:bas', 0.2); assert.ok(p.actives.has('fuitesaver'), 'la pompe marche encore'); tient(p, 'forage', 'pompeEau:bas', 0.2); assert.ok(!p.actives.has('fuitesaver'));
+    // fermés d'abord, comme la consigne le demande : rien à redire, à ce joint comme au suivant
+    tourne(p, 1, () => p.saver.serre); dits.length = 0; tourne(p, -1, () => p.saver.casse); assert.equal(compte(dits, joint), 0); assert.equal(p.bilan().fautes, 1); assert.match(p.bilan().liste[0].geste, /^Fermez l'air, l'eau et la pompe à eau avant/); }
+  // 2) forer, le saver sub cassé : le message, la faute, et ces mètres ne sont pas un geste réussi ; ceux d'avant et d'après, oui
+  { const { p, dits } = monte(), fore = s => { p.cmd.joyD = 1; p.cmd.joyG = -1; joue(p, s); lache(p); joue(p, 1); }; for (const b of ['air:haut', 'eau:haut']) tient(p, 'forage', b, 0.2);
+    p.cmd.joyG = 1; joue(p, 0.6); lache(p); joue(p, 0.5); fore(20); const bon = p.s.profondeur; assert.ok(bon > 0.05); assert.equal(p.bilan().fautes, 0); assert.ok(p.bilan().gestes.includes(`${bon.toFixed(2).replace('.', ',')} m forés`));
+    p.saver.e = 4; p.saver.casse = true; dits.length = 0; fore(20); assert.ok(p.s.profondeur > bon + 0.05, 'la machine fore quand même'); assert.equal(compte(dits, serre), 1, 'un message par essai, pas un par image');
+    assert.deepEqual(fautes(p), ['1 × Foration avec un joint pas serré']); assert.ok(Math.abs(p.bienFore() - bon) < 1e-9); assert.ok(p.bilan().gestes.includes(`${bon.toFixed(2).replace('.', ',')} m forés`)); assert.ok(!p.actives.has('visse'));
+    p.saver.e = TOURS; fore(20); assert.ok(p.bienFore() > bon + 0.05); assert.equal(p.bilan().fautes, 1); }
+  // 3) tête dévissée au complet, train posé au fond : ouvrir les slips ne fait rien tomber, mais plus rien ne le tient
+  { const { p, ch, dits } = monte(); tient(p, 'forage', 'slips:haut', 1.6); tourne(p, -1, () => p.saver.e === 0); dits.length = 0;
+    tient(p, 'forage', 'slips:bas', 1.6); assert.equal(compte(dits, tiensRien), 1); assert.equal(compte(dits, /^Train échappé/), 0); assert.deepEqual(fautes(p).filter(f => /Slips/.test(f)), ['1 × Slips ouverts sur un train que rien ne tient']);
+    assert.match(conseil(p, ch), /^Rien ne retient le train : fermez les slips/); assert.ok(p.actives.has('lache')); tient(p, 'forage', 'slips:haut', 1.6); assert.ok(!p.actives.has('lache'), 'les slips le tiennent de nouveau');
+    // s'il tombe, « Train échappé » le dit déjà : une seule faute pour un seul geste
+    p.s.fond = p.tiges[0].x - 0.5; const n = p.bilan().fautes; dits.length = 0; tient(p, 'forage', 'slips:bas', 1.6); assert.equal(compte(dits, /^Train échappé/), 1); assert.equal(compte(dits, tiensRien), 0); assert.equal(p.bilan().fautes, n + 1); }
+});
+
 test('départ mât couché : une fausse manœuvre à n\'importe quelle consigne, et la consigne ramène au mât prêt à forer', () => {
   const tenu = (b, s, mode = 'miseEnPlace') => p => { p.cmd.mode = mode; p.cmd.boutons.add(b); joue(p, s); };
   const FAUX = [tenu('stingBas:bas', 6), tenu('stingHaut:haut', 6), tenu('bascule:bas', 4), tenu('bascule:haut', 5), tenu('extension:bas', 3), tenu('extension:haut', 3), tenu('pivot:haut', 4), tenu('glissiere:bas', 4), tenu('slips:haut', 2, 'forage'),

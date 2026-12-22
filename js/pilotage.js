@@ -32,6 +32,7 @@ const W_MAX = 2 * Math.PI * 1.0;   // rotation : 60 tr/min au plus
 const PENETRATION = 0.012;         // marteau ITH : 0,7 m/min au plus (air, rotation, pull-down à fond)
 const CASSE = 0.3;                 // tours inverses qui cassent un joint serré
 const BASCULES = ['air', 'eau', 'pompeEau'], NOMS = { air: 'l\'air', eau: 'l\'eau', pompeEau: 'la pompe à eau' };   // clavier 12, colonnes 1 à 3
+const nomme = O => O.map(id => NOMS[id]).join(', ').replace(/, (?!.*, )/, ' et ');   // « l'air, l'eau et la pompe à eau »
 const lisse = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /** Libellés des commandes, tels que sur les décalques de la console (F22). */
@@ -61,6 +62,9 @@ export const FAUTES = [
   [/^Aide-foreur au mât/, 'Commande touchée pendant que l\'aide-foreur manipulait la tige', 'Aucune main sur la console tant qu\'il est au mât.', 'PRO-OP-ITH-001, encadré du début'],
   [/à moins de 1,5 m du mât/, 'Mouvement demandé avec quelqu\'un à moins de 1,5 m du mât', 'Faites reculer tout le monde avant de bouger une pièce.', 'PRO-OP-ITH-004, point 15'],
   [/^Train échappé/, 'Train échappé dans le trou', 'Ouvrez les slips seulement quand le train pend à la tête.'],
+  [/^Slips ouverts : plus rien ne tient/, 'Slips ouverts sur un train que rien ne tient', 'Ouvrez les slips seulement quand le train pend à la tête.'],
+  [/^Joint cassé, air ou eau ouverts/, 'Joint cassé avec l\'air ou l\'eau ouverts', 'Fermez l\'air, l\'eau et la pompe à eau avant de casser un joint.'],
+  [/^Un joint n'est pas serré à fond/, 'Foration avec un joint pas serré', 'Serrez tous les joints à fond avant de forer.'],
   [/^Forage sans eau/, 'Forage sans eau : poussière de silice', 'Ouvrez l\'eau avant de forer.'],
   [/^Les slips frappent la tige qui tourne/, 'Slips fermés sur une tige qui tourne', 'Arrêtez la rotation, puis fermez les slips.'],
   [/^Les slips frappent la tige : la coche/, 'Slips fermés à côté de la coche', 'Amenez la coche à la table, puis fermez les slips.'],
@@ -102,7 +106,7 @@ export class Pilotage {
       w: 0, v: 0,                  // rotation (rad/s) et avance (m/s) réelles
       bascule: 0, extension: EXT_FORAGE, pivot: 0, glissiere: 0, stingHaut: 0, stingBas: 0,
       pRot: 0, pAvance: 0,         // pressions affichées (bar)
-      fond: 0, profondeur: 0, transport: false,
+      fond: 0, profondeur: 0, malFore: 0, transport: false,   // malFore : mètres forés avec un joint pas serré
     };
     this.tiges = [];               // { g, mesh, spin, x (pied) }, du bas vers le haut
     this.joints = [];              // joints[i] : entre tiges[i] et tiges[i+1] : { e }
@@ -201,7 +205,7 @@ export class Pilotage {
   /** Ce que la personne a fait : gestes réussis, fautes (les plus fréquentes d'abord), règles à revoir et minutes. */
   bilan() {
     const P = this.partie; if (!P) return null;
-    const fautes = [...P.fautes].map(([f, n]) => ({ ...f, n })).sort((a, b) => b.n - a.n), fore = this.s.profondeur;
+    const fautes = [...P.fautes].map(([f, n]) => ({ ...f, n })).sort((a, b) => b.n - a.n), fore = this.bienFore();
     const D = this.ajout?.gestes || GESTES, gestes = Object.keys(D).filter(e => P.gestes[e]).map(e => D[e](P.gestes[e]));
     if (fore >= 0.05) gestes.push(`${fore.toFixed(2).replace('.', ',')} m forés`);
     return { ...this.avancement(), gestes, liste: fautes, regles: [...new Set(fautes.map(f => f.regle).filter(Boolean))], minutes: Math.max(1, Math.round((this.temps - P.debut) / 60)) };
@@ -223,10 +227,15 @@ export class Pilotage {
     return k >= 0 && !this.s.transport && this.tenue < 0 && Math.abs(this.haut(k) - X_TABLE) > TOL_COCHE;
   }
   haut(i) { return this.tiges[i].x + L_TIGE; }
+  // mètres forés, tous les joints serrés à fond (à 0,05 tour près, comme la consigne) : les autres ne sont pas un geste réussi
+  bienFore() { return this.s.profondeur - this.s.malFore; }
+  malSerre() { return [...this.joints, this.saver].some(J => J.e < TOURS - 0.05); }
   // slips qui s'ouvrent sans que le train pende à la tête : il va tomber. L'état d'avant est gardé, pour le reprendre là.
   gardeAvant() {
-    const G = this.grappes();
+    const G = this.grappes(), b = G.find(g => g.includes(this.tenue))[0];
     if (this.saver.e > 0 && G.at(-1).includes(this.tenue)) { this.avant = null; return; }
+    // marteau au fond, rien ne tombe : le geste passait sans un mot (une chute a déjà son message, « Train échappé »)
+    if (this.tiges[b].x - (b > 0 ? this.haut(b - 1) + TOURS * PAS : this.s.fond) <= 0.05) this.alarme('lache', 'Slips ouverts : plus rien ne tient le train. Refermez-les sur sa coche.', true);
     this.avant = { s: { ...this.s, tables: 0, v: 0, w: 0 }, tiges: this.tiges.map(t => ({ t, x: t.x, spin: t.spin })), joints: this.joints.map(j => ({ ...j })), saver: { ...this.saver }, tenue: this.tenue };
   }
   /** Train échappé : remet la foreuse et le train où ils étaient juste avant d'ouvrir les slips. Faux si rien n'est gardé. */
@@ -278,6 +287,7 @@ export class Pilotage {
       if (s.eau) this.efface('eau');
     }
     if (!hyd) s.air = s.air && !s.estop;   // l'arrêt d'urgence ferme l'air
+    if (!this.ouverts().length) for (const k of [...this.actives.keys()]) if (k.startsWith('fuite')) this.efface(k);
 
     // ---- mise en place ----
     if (mode === 'miseEnPlace' && !bloque) this.miseEnPlace(dir, dt);
@@ -527,7 +537,10 @@ export class Pilotage {
         if (tours < 0) {   // rotation inverse : le joint casse puis se dévisse
           const avant = J.e;
           J.e = Math.max(0, J.e + tours);
-          if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; J.serre = false; this.evenement(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
+          if (TOURS - J.e >= CASSE && !J.casse) {
+            J.casse = true; J.serre = false; this.evenement(j === 'saver' ? 'saverCasse' : 'jointCasse');
+            const O = this.ouverts(); if (O.length) this.alarme('fuite' + j, `Joint cassé, air ou eau ouverts : relâchez la rotation, puis fermez ${nomme(O)}.`, true);
+          }
           if (j === 'saver' && TOURS - J.e > 1.5) { main = true; this.alarme('main', 'Le joint du saver sub est cassé : relâchez la rotation. L\'aide finit de dévisser la tige à la main.'); }
           if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.evenement(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
           s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
@@ -584,6 +597,7 @@ export class Pilotage {
           else if (auFond && s.air && s.w > 0.5 && pousse) {
             const r = PENETRATION * (0.3 + 0.7 * this.poussee()) * Math.min(1, s.w / (0.5 * W_MAX));
             s.fond -= r * dt; lim -= r * dt; fore = true;
+            if (this.malSerre()) { s.malFore += r * dt; this.alarme('visse', 'Un joint n\'est pas serré à fond : ne forez pas. Reprenez le train dans les slips, puis finissez de visser.', true); }
             if (s.v > -r) dx = Math.min(dx, s.dx - r * dt);   // la poussée garde le marteau au fond
           }
           if (auFond && s.air && s.w > 0.5 && !pousse) this.alarme('poussee', 'Marteau au fond, mais rien ne le pousse : pas de foration. Montez Pull-Down ou baissez Hold Back.');
@@ -605,7 +619,9 @@ export class Pilotage {
       this.fore = fore;
       if (gT) this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);
     }
+    if (!s.air || s.w <= 0.5 || !this.malSerre()) this.efface('visse');   // redit à chaque nouvel essai
     // grappes libres : posées sur ce qu'il y a dessous (ou au fond du trou)
+    if (G.every(g => g === gT || g === gH)) this.efface('lache');
     for (const g of G) {
       if (g === gT || g === gH) continue;
       const b = g[0], appui = b > 0 ? this.haut(b - 1) + TOURS * PAS : s.fond;
@@ -644,7 +660,7 @@ export class Pilotage {
   /** Avant que l'aide mette les mains à une tige : rien d'ouvert, rien qui bouge (null), sinon la raison. */
   auNeutre() {
     const O = this.ouverts();
-    if (O.length) return `Fermez d'abord ${O.map(id => NOMS[id]).join(' et ')} (clavier 12, rangée du bas) : personne ne manipule la tige avec l'air ou l'eau ouverts.`;
+    if (O.length) return `Fermez d'abord ${nomme(O)} (clavier 12, rangée du bas) : personne ne manipule la tige avec l'air ou l'eau ouverts.`;
     return Math.abs(this.s.w) > 0.02 || Math.abs(this.s.v) > 0.002 ? 'Rotation et avance au neutre d\'abord (point 22).' : null;
   }
   envoieAide() {
