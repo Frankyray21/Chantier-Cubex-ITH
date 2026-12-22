@@ -296,6 +296,9 @@ export class Amenagement {
     const aDroite = mx.left > 60;
     const xmax = (aDroite ? mx.left : innerWidth) - w - 8, ymax = (aDroite ? innerHeight : mx.top) - h - 8;
     x = Math.max(8, Math.min(xmax, x)); y = Math.max(56, Math.min(ymax, y));
+    // et hors de la manette tactile : sur téléphone il en couvrait le haut
+    const j = document.querySelector('#manette')?.getBoundingClientRect();
+    if (j?.width && x < j.right + 8 && x + w > j.left - 8 && y < j.bottom && y + h > j.top - 8) y = Math.max(56, j.top - h - 8);
     f.style.transform = `translate(${x}px, ${y}px)`;
   }
   majCadre() {
