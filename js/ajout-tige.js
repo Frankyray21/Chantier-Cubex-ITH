@@ -15,7 +15,7 @@ import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { hauteurSol } from './sol.js';
 import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { trajet, gesteRack, milieuPieds, bottesFixes, penche, PRES_RACK, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
-import { chemin } from './chemin.js';
+import { chemin, recul } from './chemin.js';
 
 const X_TABLE = X_JOINT, TOL = 0.035;   // coche à la table, à ± 3,5 cm (pilotage.js)
 const BROCHE = 0.076;                   // la broche dépasse l'épaulement de la tige (modèle de la tige, m)
@@ -86,12 +86,13 @@ export function apporteTige(ch, anim, o) {
   const A = devant(axe, yMat, 0.04), A2 = recule(A, yMat, 0.5);   // devant le mât
   const qRack = rack.getWorldQuaternion(new THREE.Quaternion()), pSlot = slot.p.clone().applyMatrix4(rack.matrixWorld), qSlot = qRack.clone().multiply(slot.q);
   const yRack = yawDe(new THREE.Vector3(0, 0, 1).applyQuaternion(qRack).setY(0));
-  const R = devant(pSlot, yRack, PRES_RACK), R2 = recule(R, yRack, 0.94);   // devant le rack, assez près pour saisir la tige
+  const obstacles = ch.obstacles?.() || ch.solides || [];
+  const R = devant(pSlot, yRack, PRES_RACK), R2 = recule(R, yRack, recul(obstacles, R, avantDe(yRack).negate(), 0.94, [aide]));   // devant le rack, assez près pour saisir la tige
   const aLui = P => Math.hypot(P.x - axe.x, P.z - axe.z);
   const F = aLui(R2) >= 1.6 || aLui(S) < aLui(R2) ? R2 : S, yF = yawDe(axe.clone().sub(F).setY(0));   // il attend là, à plus de 1,5 m, face au mât
 
   // trajets et durées
-  const via = (a, b) => chemin(ch.obstacles?.() || ch.solides || [], a, b, [aide]);   // il contourne ce qui est entre les deux
+  const via = (a, b) => chemin(obstacles, a, b, [aide]);   // il contourne ce qui est entre les deux
   const T1 = trajet(S, R2, yS, yRack, V_VIDE, false, via(S, R2)), T1b = trajet(R2, R, yRack, yRack, 0.5);
   const T2 = trajet(R, R2, yRack, yRack, 0.5, true), T3 = trajet(R2, A2, yRack, yMat, V_CHARGE, false, via(R2, A2)), T4 = trajet(A2, A, yMat, yMat, 0.5);
   const T5 = trajet(A, A2, yMat, yMat, 0.5, true), T6 = trajet(A2, F, yMat, yF, V_VIDE, false, via(A2, F));

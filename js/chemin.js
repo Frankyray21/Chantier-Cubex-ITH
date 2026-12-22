@@ -9,6 +9,16 @@ const _q = new THREE.Vector3();
 // jusqu'où le point est entré dans l'emprise (négatif : il est dehors, à cette distance)
 const entre = (b, x, z) => { _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z); };
 
+/**
+ * De combien on peut reculer depuis P dans la direction u (unitaire) : max (m), ou moins si quelqu'un ou une machine est juste
+ * derrière (rack rangé dans le dos du foreur : l'aide-foreur reculait et attendait dans lui). Jamais moins de 40 cm.
+ */
+export function recul(obstacles, P, u, max, sauf = []) {
+  const L = obstacles.filter(b => b.actif && !sauf.includes(b.repere)).map(b => ({ b, e: Math.max(-MARGE, entre(b, P.x, P.z)) }));
+  for (let d = max; d > 0.4; d -= 0.02) if (L.every(({ b, e }) => entre(b, P.x + u.x * d, P.z + u.z * d) <= e)) return d;
+  return Math.min(0.4, max);
+}
+
 /** Points de passage entre P et Q (sans P ni Q) ; aucun si la voie est libre, ou s'il n'y a pas de passage. sauf : emprises du marcheur. */
 export function chemin(obstacles, P, Q, sauf = []) {
   // un obstacle tout près du départ ou de l'arrivée (le rack où l'on range la tige, le mât) garde seulement cet écart-là

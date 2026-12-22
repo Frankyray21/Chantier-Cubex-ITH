@@ -9,7 +9,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { hauteurSol } from './sol.js';
 import { outils, leviers, TOURS, CASSE, PAS } from './cycle.js';
-import { chemin, ligneArrondie } from './chemin.js';
+import { chemin, recul, ligneArrondie } from './chemin.js';
 
 export const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
 export const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
@@ -158,11 +158,12 @@ export function sortieTige(ch, anim, o) {
   const yRack = yawDe(fR);                                       // face au dossier du rack (côté paroi)
   const R1 = devant(pSlot, yRack, mPorte, 0.1);                  // là, il se tourne face au rack : la tige passe devant les autres
   const R = devant(pSlot, yRack, mPorte, PRES_RACK);             // un petit pas : tige tenue juste au-dessus du bac
-  const R2 = R1.clone().addScaledVector(avantDe(yRack), -0.8); R2.y = hauteurSol(R2.x, R2.z);
+  const obstacles = ch.obstacles?.() || ch.solides || [];
+  const R2 = R1.clone().addScaledVector(avantDe(yRack), -recul(obstacles, R1, avantDe(yRack).negate(), 0.8, [aide])); R2.y = hauteurSol(R2.x, R2.z);
   const yFin = yawDe(axe.clone().sub(R2).setY(0));               // il finit tourné vers le mât
 
   // trajets et durées
-  const via = (a, b) => chemin(ch.obstacles?.() || ch.solides || [], a, b, [aide]);   // il contourne ce qui est entre les deux
+  const via = (a, b) => chemin(obstacles, a, b, [aide]);   // il contourne ce qui est entre les deux
   const T1 = trajet(S, A, yS, yMat, V_VIDE, false, via(S, A)), T2 = trajet(A, A2, yMat, yMat, 0.5, true);
   const T3 = trajet(A2, R1, yMat, yRack, V_CHARGE, false, via(A2, R1)), T3b = trajet(R1, R, yRack, yRack, 0.5), T4 = trajet(R, R2, yRack, yFin, 0.5, true);
   const ET = ETAPES_SORTIE.map(e => ({ ...e }));
