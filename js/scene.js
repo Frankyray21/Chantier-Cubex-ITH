@@ -431,6 +431,7 @@ export class Chantier {
         suit();
       };
       const suit = () => {
+        this.miseEnScene?.(O);   // erreur de Repérer qui pose la tête autrement (D11, dangers.js)
         mat14.updateWorldMatrix(true, false);
         Dm.multiplyMatrices(mat14.matrixWorld, M0i);
         Dm.decompose(this.suitMat.position, Dq, sR); this.suitMat.quaternion.copy(Dq);
@@ -1794,11 +1795,12 @@ export class Chantier {
     this.boyaux = { sys, rendus };
     // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
-    let calme = 0, cleCubex = '';
+    let calme = 0, cleCubex = '', posee = null;
     this.anim.push(dt => {
-      // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent
-      const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '';
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex; cleCubex = cle;
+      // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent ;
+      // de même quand une erreur de Repérer pose la tête ailleurs, puis la rend (miseEnScene, D11)
+      const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '', scene = this.miseEnScene || null;
+      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);
