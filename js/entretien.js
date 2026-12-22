@@ -37,10 +37,13 @@ export function coulure(cubex, r, S) {
   const touche = (o, d, loin) => { _ray.set(o, d); _ray.far = loin; return _ray.intersectObject(cubex, true).find(i => i.face && vu(i.object)); };
   r.noeud.updateWorldMatrix(true, false); const q = r.noeud.getWorldQuaternion(new THREE.Quaternion());
   // places dégagées : rien devant à moins de 1,2 m ; les trois premières suffisent (un rayon coûte cher sur une tablette)
-  const libres = r.faces.map(([p, dir]) => [r.noeud.localToWorld(p.clone()), dir.clone().applyQuaternion(q)])
-    .filter(([P, D]) => { const a = touche(P.clone().addScaledVector(D, 1.2), D.clone().negate(), 1.3); return a && a.point.distanceTo(P) < 0.02; });
+  const libres = [];
+  for (const [p, dir] of r.faces) {
+    const P = r.noeud.localToWorld(p.clone()), D = dir.clone().applyQuaternion(q), a = touche(P.clone().addScaledVector(D, 1.2), D.clone().negate(), 1.3);
+    if (a && a.point.distanceTo(P) < 0.02 && libres.push([P, D]) === 3) break;
+  }
   let G = [];
-  for (const [P, D] of libres.slice(0, 3)) {
+  for (const [P, D] of libres) {
     const M = D.clone().negate(), cote = new THREE.Vector3(-D.z, 0, D.x), L = [];
     const pose = (x, y, l, h) => {   // une goutte de l × h (demi-largeur, demi-hauteur) sur la surface, à côté du point
       const i = touche(P.clone().addScaledVector(cote, x).addScaledVector(D, 0.1).setY(P.y + y), M, 0.2); if (!i || Math.abs(i.distance - 0.1) > 0.035) return false;
