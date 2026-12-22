@@ -9,7 +9,7 @@
 // les commandes non simulées (clavier 8, colonnes 1 à 3, interrupteur d'extincteur) n'y sont pas montrées.
 import { FONCTIONS } from './pilotage.js';
 import { TOURS } from './cycle.js';
-import { LARGE_MAX, TOUCHES12, formeConsole, inscription, nommeTouches, sansClavier, visees } from './console-echelle.js';
+import { LARGE_MAX, TOUCHES12, formeConsole, inclinaison, inscription, nommeTouches, sansClavier, visees } from './console-echelle.js';
 
 const CSS = `
 #console-ip67 { --t: 13px; --joy: 104px; --cote: 168px; position: fixed; z-index: 14; left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); bottom: calc(4px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -568,7 +568,7 @@ export class ConsoleIP67 {
       h += this.forme.forme === 'paysage' ? ligne('Slips', slips) + ligne('Centreur', centreur) : ligne('Slips · Centreur', `${slips} · ${centreur}`);
       h += ligne('Tête (course)', `${f(s.dx + 1.36, 2)} m · forage ${f(s.profondeur, 2)} m`);
       // l'alarme par son titre, sur une ligne (le texte entier est dans le message et sous « Alarmes ») : l'écran s'allongeait et la console montait sous les doigts
-      h += al ? `<div class="l al une"><span>⚠ ${this.nomme(al.split(' : ')[0])}</span></div>` : ligne('Mât', `${f(s.bascule * 180 / Math.PI, 0)}° couché · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
+      h += al ? `<div class="l al une"><span>⚠ ${this.nomme(al.split(' : ')[0])}</span></div>` : ligne('Mât', `${inclinaison(s.bascule)} · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
     } else if (this.page === 'train') {
       const n = p.tiges.length;
       h += ligne('Tiges dans le trou', n ? String(n) : '0');

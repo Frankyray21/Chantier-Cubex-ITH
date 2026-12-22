@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import * as THREE from '../vendor/three.module.min.js';
-import { CIBLE, TOUCHES12, formeConsole, inscription, nommeTouches, sansClavier, visee, visees } from '../js/console-echelle.js';
+import { CIBLE, TOUCHES12, formeConsole, inclinaison, inscription, nommeTouches, sansClavier, visee, visees } from '../js/console-echelle.js';
 import { nomActivite, texteAttente, installeDemarrage } from '../js/demarrage.js';
 
 // [largeur, hauteur, tactile, disposition attendue]
@@ -383,4 +383,8 @@ test('page sans menu (éléments absents) : sans erreur', () => {
   globalThis.document = { querySelector: () => null };
   const d = installeDemarrage();
   d.progres('x', 0.5); d.erreur('y'); d.perdu('z'); d.pret();
+});
+
+test('écran de la console : le mât se dit debout, incliné ou couché', () => {
+  assert.deepEqual([0, 0.004, Math.PI / 6, Math.PI / 2].map(inclinaison), ['debout', 'debout', 'incliné de 30°', 'couché']);
 });

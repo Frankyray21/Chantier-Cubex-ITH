@@ -100,3 +100,6 @@ export function visees(t, mode) {
   if (!L.length && /coup bref de rotation inverse/.test(t)) L.push('joyD:-1');
   return !L.length ? [] : mode === voulu(t) ? L : ['mode:' + voulu(t)];
 }
+
+/** Mât, en mots de chantier (b : bascule en radians ; 0 : debout, un quart de tour : couché). L'écran disait « 0° couché » mât debout. */
+export function inclinaison(b) { const d = Math.round(b * 180 / Math.PI); return d <= 0 ? 'debout' : d >= 90 ? 'couché' : `incliné de ${d}°`; }
