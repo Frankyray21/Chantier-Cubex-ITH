@@ -55,7 +55,7 @@
   #chargement.fond > div { display: none; }
   #accueil-charge { margin: 0 0 12px; font-size: 13.5px; color: var(--jaune); }
   #accueil-charge.mal { color: #ffb3a6; }
-  #accueil-charge-oui { display: block; margin: 6px 0 2px; }
+  #accueil-charge-oui { display: block; min-height: 44px; margin: 6px 0 2px; }
   #accueil-charge .barre { height: 4px; background: #23272b; border-radius: 2px; overflow: hidden; margin-top: 4px; }
   /* l'état prend la place de la phrase de présentation, qui revient une fois le chantier prêt : le menu garde sa hauteur
      (les deux ensemble le faisaient défiler sur téléphone tenu à la verticale et toucher le bas de l'écran sur tablette) */
@@ -579,7 +579,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v80</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:max(12px,.5em);opacity:.8">v80</small></h1>
     <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><button id="accueil-charge-oui" type="button" hidden></button><div class="barre"><i></i></div></div>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
