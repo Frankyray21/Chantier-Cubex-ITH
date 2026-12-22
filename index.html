@@ -418,12 +418,13 @@
   #plan-liste i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--jaune); color: #111; font-size: 12px; font-weight: 700; flex: none; }
   .btn-plan svg { display: block; }
   .pl-cible { fill: transparent; cursor: pointer; }
-  /* (v71) écran tactile : aucune cible sous 40 points de haut (boutons de la barre du haut, du menu, des panneaux) */
+  /* (v71) écran tactile : aucune cible sous 44 points de haut, doigt ganté compris (barre du haut, menu, panneaux, entretien) */
   @media (pointer: coarse) {
-    #hud button, #hud-visite button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .piloter .depart button,
-    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel,
-    #commande-cubex button, #commande-arrosage button, .pp-pied button, .pl-tete button, #plan-liste button, .pied button, #info-chariot button { min-height: 40px; }
-    .btn-icone { min-width: 44px; } #am-desel { min-width: 40px; }
+    #hud button, #hud-visite button, #ent-hud button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .coche, .piloter .depart button,
+    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel, #am-flottant,
+    #commande-cubex button, #commande-arrosage button, .pp-pied button, .pl-tete button, #plan-liste button, .pied button, #info-chariot button,
+    #fiche-contenu button, #ent-carte button { min-height: 44px; }
+    .btn-icone, #am-desel, .ent-x { min-width: 44px; }
     .note-clavier { display: none; }
     #bilan .lien { padding-block: 10px; }
   }
