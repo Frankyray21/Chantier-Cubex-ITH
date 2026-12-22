@@ -20,9 +20,12 @@ def reech(pts, n):
   p = np.array(pts, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
   s = np.linspace(0, d[-1], n); return np.stack([np.interp(s, d, p[:, k]) for k in range(3)], 1), d[-1]
 
-def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=1500, kb=0.25, nom=''):
+def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=1500, kb=0.25, nom='', rayon=None, poids=1.0, boites=()):
   """guide : points de A à B ; tA : direction du boyau en quittant A ; tB : direction en arrivant à B.
-  rigides : [(s0, s1)] abscisses (m) des sections droites (joints). autres : [(pts, r)] boyaux déjà posés."""
+  rigides : [(s0, s1)] abscisses (m) des sections droites (joints). autres : [(pts, r)] boyaux déjà posés.
+  rayon : plus petit rayon de courbure visé (m), choisi à l'oeil, pas une donnée du fabricant ; None : aucun.
+  poids : part de la gravité ; à 1, les 1,7 m qui pendent au surcompresseur étirent le boyau et ferment ses coudes.
+  boites : obstacles propres à cette ligne, en plus de BOITES."""
   A, B, tA, tB = map(lambda v: np.array(v, float), (A, B, tA, tB)); tA /= np.linalg.norm(tA); tB /= np.linalg.norm(tB)
   _, Lg = reech(guide, 2); L = Lg * mou; n = int(round(L / h)) + 1; h = L / (n - 1)
   x, _ = reech(guide, n); x = x.copy(); s = np.arange(n) * h
@@ -33,9 +36,10 @@ def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=
   x[fixe] = cible[fixe]; xp = x.copy(); w = (~fixe).astype(float)
   rig = [(np.searchsorted(s, a), np.searchsorted(s, b)) for a, b in rigides]
   autres_p = [(np.array(p), ra) for p, ra in autres]
-  bmin = np.array([b[0] for b in BOITES]) - r; bmax = np.array([b[1] for b in BOITES]) + r
+  obst = [*BOITES, *boites]; bmin = np.array([b[0] for b in obst]) - r; bmax = np.array([b[1] for b in obst]) + r
+  c4 = 2 * rayon * np.sin(2 * h / rayon) if rayon else 0   # corde de 4 pas sur un cercle de ce rayon
   for it in range(pas):
-    v = (x - xp) * 0.985; xp = x.copy(); x = x + v + G * DT * DT
+    v = (x - xp) * 0.985; xp = x.copy(); x = x + v + G * poids * DT * DT
     for _ in range(16):
       for par in (0, 1):   # longueur
         i = np.arange(par, n - 1, 2); d = x[i + 1] - x[i]; l = np.linalg.norm(d, axis=1)[:, None]
@@ -45,6 +49,10 @@ def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=
         i = np.arange(m, n - 2, 4); d = x[i + 2] - x[i]; l = np.linalg.norm(d, axis=1)[:, None]
         wa, wb = w[i][:, None], w[i + 2][:, None]
         c = (l - 2 * h) / l * d / np.maximum(wa + wb, 1e-9) * kb; c[l[:, 0] > 2 * h] = 0; x[i] += c * wa; x[i + 2] -= c * wb
+      for m in range(8 if rayon else 0):   # rayon minimal (i, i+4)
+        i = np.arange(m, n - 4, 8); d = x[i + 4] - x[i]; l = np.linalg.norm(d, axis=1)[:, None]
+        wa, wb = w[i][:, None], w[i + 4][:, None]
+        c = (l - c4) / l * d / np.maximum(wa + wb, 1e-9) * 0.5; c[l[:, 0] > c4] = 0; x[i] += c * wa; x[i + 4] -= c * wb
       for a, b in rig:     # joint droit
         p0, p1 = x[a], x[b]; u = (p1 - p0); u /= np.linalg.norm(u); m0 = (x[a:b + 1]).mean(0)
         k = np.arange(b - a + 1) * h; k -= k.mean(); x[a:b + 1] = m0 + np.outer(k, u)

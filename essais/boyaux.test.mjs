@@ -134,3 +134,16 @@ test('mât couché ou relevé au menu : les boyaux endormis se réveillent et re
     for (const b of ch.boyaux.sys.boyaux) for (let i = 1; i < b.n; i++) assert.ok(point(b, i).distanceTo(point(b, i - 1)) < 3 * b.h, `${b.nom}, particule ${i} : étiré de ${(point(b, i).distanceTo(point(b, i - 1)) / b.h).toFixed(1)} fois`);
   }
 });
+
+test('boyaux au sol : aucun ne passe à travers lui-même, ni à travers le joint d\'un autre', () => {
+  const { lignes } = JSON.parse(readFileSync(new URL('../donnees/boyaux_sol.json', import.meta.url), 'utf8'));
+  const ecart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), cm = v => (v * 100).toFixed(1) + ' cm';
+  for (const { id, r, pts, ruptures } of lignes) {
+    const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + ecart(pts[i], pts[i - 1]));
+    let mini = Infinity; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (s[j] - s[i] > 0.3) mini = Math.min(mini, ecart(pts[i], pts[j]));
+    assert.ok(mini > 2 * r, `${id} : à ${cm(mini)} de lui-même, pour ${cm(2 * r)} de diamètre`);
+    // le joint, ses colliers et son whip check (70 cm) sont plus gros que le boyau : rien ne se pose dessus
+    const joint = pts.filter((p, i) => Math.abs(s[i] - ruptures[0]) < 0.35);
+    for (const l of lignes) if (l.id !== id) { const d = Math.min(...joint.map(p => Math.min(...l.pts.map(q => ecart(p, q))))); assert.ok(d > 0.12, `${l.id} : à ${cm(d)} du joint ${id}`); }
+  }
+});
