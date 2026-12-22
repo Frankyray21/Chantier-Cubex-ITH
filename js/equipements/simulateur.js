@@ -129,8 +129,9 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (scen && scen.fini) {
       const r = scen.resultat, d = el('div', 'se-bilan');
       d.appendChild(el('b', '', `${scen.def.titre} : ${r.score} / 100`));
-      d.appendChild(el('p', '', r.fautes.length ? 'À retenir :' : 'Aucune faute : séquence complète et sécuritaire.'));
+      d.appendChild(el('p', '', r.fautes.length ? 'À retenir :' : `Aucune faute : séquence complète${scen.reste ? '' : ' et sécuritaire'}.`));
       if (r.fautes.length) { const ul = el('ul'); for (const f of r.fautes) ul.appendChild(el('li', 'g' + f.g, f.texte)); d.appendChild(ul); }
+      if (scen.reste) d.appendChild(el('p', '', scen.reste));   // boyau encore plein : dit, sans changer la note
       if (r.demo) d.appendChild(el('p', 'aide', 'Démonstration : la partie ne compte pas.'));
       const pied = el('div', 'se-pied'); const ok = el('button', '', 'Continuer'); ok.onclick = () => { scen = null; majScen(); majUI(true); }; pied.appendChild(ok);
       d.appendChild(pied); z.appendChild(d); return;
@@ -194,7 +195,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (scen.i >= scen.def.etapes.length) {
       const g2 = scen.fautes.filter(f => f.g === 2).length, g1 = scen.fautes.filter(f => f.g === 1).length, g0 = scen.fautes.filter(f => !f.g).length;
       const score = Math.max(0, 100 - 25 * g2 - 10 * g1 - 3 * g0);
-      scen.fini = true; scen.resultat = { score, fautes: scen.fautes, demo: scen.demo };
+      scen.fini = true; scen.reste = scen.def.reste?.(s, env); scen.resultat = { score, fautes: scen.fautes, demo: scen.demo };
       if (!scen.demo) { scores[scen.def.id] = Math.max(score, scores[scen.def.id] ?? 0); try { localStorage.setItem(CLE_SCORES, JSON.stringify(scores)); } catch (_) { } }
       scen.def.fin?.(s); arreteDemo(); cacheDoigt();
       toast(`Scénario terminé : ${score} / 100`, 3000);

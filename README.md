@@ -944,7 +944,8 @@ qu'après une erreur ou avec « Montrer le bouton ». Code : `js/equipements/mac
 
 Choix à confirmer (pas dans les documents : manuel du booster F03–F05, plans du R-55) : régulation du R-55 100–125 psi,
 soupape 150 psi ; booster 300–350 psi, soupape 380 psi, arrêt sous 45 psi d'entrée ; ordre des boutons du panneau ;
-arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4.
+arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4. Une vanne fermée garde la pression du boyau qui la suit, et le
+bilan de « Arrêter et cadenasser » dit qu'il est encore plein ; où le vider : aucun document ne le montre, le jeu ne le dit pas.
 
 **Hors ligne** : `sw.js` (service worker) garde chaque fichier du jeu chargé en ligne. Le bouton « Hors ligne : télécharger
 et valider » de l'accueil télécharge tout le reste (≈ 77 Mo, sans la version Unreal ni quatre modèles archivés) et valide chaque fichier par son
