@@ -232,6 +232,7 @@
   #info-chariot .ch-poids b { display: block; font-size: 17px; color: var(--jaune); }
   #info-chariot .ch-aide { color: var(--jaune); }
   #info-chariot .am-boutons { margin-top: 10px; } #ch-fermer { margin-left: auto; }
+  body:has(#info-chariot:not([hidden])) :is(#btn-boyau, #btn-chariot) { display: none; }   /* ces deux boutons suivent leur objet à l'écran et se posaient sur la fiche ouverte */
   @media (max-width: 600px) { #info-chariot p.ch-src { display: none; } #info-chariot { padding: 10px 12px; } #info-chariot p { font-size: 13px; } }
   /* téléphone tenu à la verticale (ou fenêtre étroite et haute) : panneau en bas. (v71) Il passait aussi en bas sur un
      téléphone à l'horizontale de moins de 700 points de large, où il ne restait aucune place pour le catalogue. */

@@ -201,10 +201,11 @@ test('bilans de « Repérer » et du pilotage : le pied reste au bas de la fenê
   assert.match(pil, /bas\.append\(suite, pied\); carte\.append\(contenu, bas\);/, 'tous les boutons du bilan sont dans ce pied');
 });
 
-test('rien ne se pose sur ce qu\'on touche ni ne coupe ce qu\'on lit : lien Unreal et ligne d\'état de la console', async () => {
+test('rien ne se pose sur ce qu\'on touche ni ne coupe ce qu\'on lit : lien Unreal, boutons du chariot, ligne d\'état de la console', async () => {
   const { readFile } = await import('node:fs/promises');
   const [html, con] = await Promise.all(['index.html', 'js/console.js'].map(f => readFile(new URL('../' + f, import.meta.url), 'utf8')));
   assert.match(html, /body\.pilote #lien-unreal \{ display: none; \}/, 'un clic à côté d\'une commande ferait quitter la partie');
+  assert.match(html, /body:has\(#info-chariot:not\(\[hidden\]\)\) :is\(#btn-boyau, #btn-chariot\) \{ display: none; \}/, 'un bouton jaune couvrirait la fiche du chariot');
   assert.match(con, /@container \(max-width: 572px\) \{ #console-ip67\[data-forme=paysage\] \.ip-mini \{ height: 36px; \} \}/, 'téléphone couché : la ligne d\'état passe sur deux rangs');
 });
 
