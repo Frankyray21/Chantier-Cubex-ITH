@@ -723,9 +723,10 @@ export class Chantier {
     // tas de roche : on ne marche pas dedans (seule la partie au-dessus du genou fait obstacle)
     taches.push(this.pose('roche_a.glb', -22, 130, 0, 90).then(o => this.solide(o)));
     taches.push(this.pose('roche_b.glb', 2650, 262, 0).then(o => this.solide(o)));
-    taches.push(this.pose('SM_Chevalet_Bois.glb', 840, 190, 0));
-    taches.push(this.pose('SM_Boite_Cles.glb', 840, 190, 90.5));
-    taches.push(this.pose('SM_Chiffon.glb', 815, 191, 57));
+    // chevalet à 17 cm du rack à tiges (il passait à travers sa dernière tige et son cadre)
+    taches.push(this.pose('SM_Chevalet_Bois.glb', 810, 182, 0));
+    taches.push(this.pose('SM_Boite_Cles.glb', 810, 182, 90.5));
+    taches.push(this.pose('SM_Chiffon.glb', 785, 183, 57));
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1760, -232, 0));
     // ---------- train de forage ----------
