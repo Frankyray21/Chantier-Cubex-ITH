@@ -203,11 +203,14 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
     if (O[0] === 'air') return ['Fermez l\'air du marteau avant de travailler au joint : clavier 12, colonne 1 en bas (Maj+1).' + mode, POURQUOI];
     if (O[0] === 'eau') return ['Fermez l\'eau avant de travailler au joint : clavier 12, colonne 2 en bas (Maj+2).' + mode, POURQUOI];
     if (O[0] === 'pompeEau') return ['Arrêtez la pompe à eau avant de travailler au joint : clavier 12, colonne 3 en bas (Maj+3).' + mode, POURQUOI];
+    // les slips frappent une tige qui tourne : la consigne attend qu'elle s'arrête avant de demander de les fermer
+    if (gT && gT.length >= 2 && ten < 0 && Math.abs(s.w) > 0.3 && [top, gT.at(-2)].some(k => Math.abs(X_TABLE - p.haut(k)) <= 0.035))
+      return ['Coche à la table, mais la tige tourne. Mettez la rotation au neutre : lâchez le joystick de rotation.', 'Les slips se ferment seulement sur une tige arrêtée.'];
     // (v44) ordre validé par François : la machine casse d'abord le saver sub, la tige du haut prise dans la table
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];
     if (gT && ten === top && gT.includes(top)) {
-      if (!p.saver.casse && !p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (!p.saver.casse && !p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
       if (!p.saver.casse && p.saver.e < TOURS - 0.01) return ['Le joint du saver sub n\'est pas encore cassé. Gardez la rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce qu\'il casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       if (!p.saver.casse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       return ['Joint du saver sub cassé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi) jusqu\'à la coche suivante.'];
@@ -222,7 +225,9 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
-        if (!p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+        if (!p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+        // le geste d'avant est le même : sans cette consigne, la personne gardait la rotation et la tige tournait sans fin
+        if (p.libre) return ['Joint tige sur tige dévissé. Mettez la rotation au neutre : lâchez le joystick de rotation.', 'Ensuite, une autre rotation inverse cassera le joint du saver sub.'];
         return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];

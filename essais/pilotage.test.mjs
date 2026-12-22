@@ -7,13 +7,14 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
-const { Pilotage } = await import('../js/pilotage.js');
+const { Pilotage, FONCTIONS } = await import('../js/pilotage.js');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
 const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
 const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
 const { presDuMat } = await import('../js/amenagement.js');
+const { visees } = await import('../js/console-echelle.js');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -48,7 +49,8 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 // « Que faire ? » tel qu'écrit dans js/piloter.js, sans la page (la console demande un écran)
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
-const conseils = (p, ch) => Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();')(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
+const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();');
+const conseils = (p, ch) => lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
@@ -390,4 +392,59 @@ test('bilan du pilotage : le but, les gestes réussis et les fautes, avec le bon
 
 test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {
   assert.equal(typeof (await import('../js/piloter.js')).installePilotage, 'function');
+});
+
+// ---------- quelqu'un qui ne sait rien : il lit la consigne et touche ce qu'elle cercle, jusqu'à ce qu'elle change ----------
+const lache = p => { p.cmd.joyG = p.cmd.joyD = 0; p.cmd.boutons.clear(); }, fautes = p => [...p.partie.fautes].map(([f, n]) => `${n} × ${f.titre}`);
+// l'aide-foreur sans sa marche (elle demande tout le chantier) : mêmes refus, même effet
+const aideVite = (p, ch) => { p.envoieAide = () => { const r = p.aidePeut(); if (r) return r; p.aideM = { tige: p.tiges.at(-1), t: 0, M: { DUREE: 2, ETAPES: [{ t: 0, titre: 'L\'aide', texte: '' }, { t: 1, titre: 'L\'aide', texte: '' }], poser() { }, fin: { dx: p.s.dx, ang: p.s.ang } } }; ch.rackTiges.userData.prochain++; p.evenement('aide'); return null; }; };
+function suit(p, ch, { arret, avant, max = 400 } = {}) {
+  let t = 0, der = '', depuis = 0; const av = s => { joue(p, s); t += s; };
+  for (; t < max;) {
+    if (arret?.()) return 'fini';
+    const a = conseil(p, ch), n = a.replace(/\d+,\d+/g, 'X'); if (n !== der) { der = n; depuis = t; if (avant?.(n)) { lache(p); av(0.1); der = ''; continue; } } else if (t - depuis > 100) return `bloqué : ${a}`;
+    if (/^Train (échappé|perdu)/.test(a)) { if (!p.avant || !p.reprendAvant()) return `sans retour : ${a}`; av(0.1); continue; }
+    p.cmd.boutons.clear(); let geste = /aide-foreur travaille/.test(a);
+    for (const v of visees(a, p.cmd.mode)) {
+      const [k, i, r] = v.split(':'); geste = true;
+      if (k === 'mode') p.cmd.mode = i; else if (k === '8') { lache(p); av(0.5); p.demarre(); } else if (k === 'estop') p.urgence(false);
+      else if (k === '12') p.cmd.boutons.add(FONCTIONS[p.cmd.mode][+i].id + (+r ? ':bas' : ':haut')); else if (k === 'joyD') p.cmd.joyD = i * 0.8;
+      else if (k === 'joyG') p.cmd.joyG = i * (/ 0,[0-2]\d m/.test(a) ? 0.25 : 1);
+    }
+    if (/au neutre/.test(a)) { lache(p); geste = true; }
+    if (/Faites signe/.test(a)) { lache(p); av(0.5); p.envoieAide(); geste = true; }
+    if (!geste) return `sans geste : ${a}`;
+    av(0.05); const b = conseil(p, ch); if (b !== a && visees(b, p.cmd.mode).join() !== visees(a, p.cmd.mode).join()) lache(p);   // même geste demandé : il ne lâche pas
+  }
+  return `trop long : ${conseil(p, ch)}`;
+}
+
+test('slips ouverts, la tige dévissée pendue seule à la tête : le train est dit échappé, et le bouton le reprend', () => {
+  const { p, ch, dits } = monte(); assert.equal(suit(p, ch, { arret: () => p.aidePeut() === null }), 'fini'); dits.length = 0;
+  tient(p, 'forage', 'slips:bas', 2); dit(dits, /^Train échappé : 1,52 m de chute/);
+  assert.match(conseil(p, ch), /^Train échappé dans le trou.*« Reprendre avant l'erreur »/, 'et non « Train suspendu à la tête »');
+  assert.ok(p.avant && p.echappe(), 'le bouton jaune s\'affiche (perdu, js/piloter.js)'); assert.ok(p.reprendAvant()); joue(p, 0.5);
+  assert.equal(p.aidePeut(), null, 'retour juste avant l\'erreur'); assert.match(conseil(p, ch), /^Tige dégagée/);
+});
+
+test('rotation gardée d\'un joint à l\'autre, ou renversée sans arrêt : rien ne tourne à vide sans que la consigne le dise', () => {
+  const { p, ch } = monte(); p.cmd.joyG = 1; joue(p, 3); lache(p); joue(p, 0.5);   // il monte tout de suite, sans casser le saver sub
+  assert.equal(suit(p, ch, { arret: () => /^Rotation inverse/.test(conseil(p, ch)) }), 'fini');
+  p.cmd.joyD = -0.8; joue(p, 12); assert.ok(!p.saver.casse); assert.match(conseil(p, ch), /^Joint tige sur tige dévissé\. Mettez la rotation au neutre/);
+  lache(p); joue(p, 1); assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/); p.cmd.joyD = -0.8; joue(p, 2); assert.ok(p.saver.casse);
+  joue(p, 12); assert.equal(p.saver.e, 0); p.cmd.joyD = 0.8; joue(p, 12); assert.ok(p.saver.e > 6.9, `d'un sens à l'autre sans arrêt, le saver sub se revisse : ${p.saver.e} tours`);
+});
+
+test('une fausse manœuvre à n\'importe quelle consigne : la consigne ramène au bout, et la suivre ne coûte aucune faute', () => {
+  const tenu = (b, s) => p => { p.cmd.mode = 'forage'; p.cmd.boutons.add(b); joue(p, s); }, joy = (g, d, s) => p => { p.cmd.joyG = g; p.cmd.joyD = d; joue(p, s); };
+  const FAUX = { 'rotation inverse 10 s': joy(0, -1, 10), 'rotation avant 5 s': joy(0, 1, 5), 'monte 4 s': joy(1, 0, 4), 'descend 4 s': joy(-1, 0, 4), 'monte en tournant': joy(0.6, -0.8, 6), 'avance rapide': tenu('rapide:haut', 2), 'recul rapide': tenu('rapide:bas', 2),
+    'ferme les slips': tenu('slips:haut', 2), 'ouvre les slips': tenu('slips:bas', 2), 'ouvre l\'air': tenu('air:haut', 1), 'arrêt d\'urgence': p => { p.urgence(true); joue(p, 1); }, 'chenilles': p => { p.cmd.mode = 'chenilles'; joy(1, 1, 1)(p); }, 'mât': p => { p.cmd.mode = 'miseEnPlace'; p.cmd.boutons.add('bascule:bas'); joue(p, 1); } };
+  // un tour complet : une tige sortie et rangée, le saver sub revissé sur la suivante
+  const partie = (ou, faux) => {
+    const { p, ch } = monte(), vues = []; aideVite(p, ch); let fait = !faux, avant = [];
+    const fin = suit(p, ch, { arret: () => p.partie.gestes.rangee && !p.aideM && p.saver.e >= TOURS, avant: c => { vues.push(c); if (fait || c !== ou) return false; fait = true; faux(p); avant = fautes(p); return true; } });
+    assert.equal(fin, 'fini', `${ou} + ${faux}`); assert.deepEqual(fautes(p), avant, `faute comptée en suivant la consigne, après : ${ou} + ${faux}`); return [...new Set(vues)];
+  };
+  const vues = partie(); assert.ok(vues.length >= 12, `${vues.length} consignes`);
+  for (const ou of vues) for (const f of Object.values(FAUX)) partie(ou, f);
 });

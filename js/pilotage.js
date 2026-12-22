@@ -214,8 +214,12 @@ export class Pilotage {
   bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
   // train tombé trop bas dans le trou : la tête, même au bas de sa course, n'atteint plus la tige du haut
   perdu() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.dxDe(this.haut(n - 1), 0) < DX_MIN; }
-  // rien ne tient le train et sa coche n'est pas à la table : ni la tête ni les slips ne peuvent le reprendre
-  echappe() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.tenue < 0 && Math.abs(this.haut(n - 1) - X_TABLE) > TOL_COCHE; }
+  // rien ne tient le train et sa coche n'est pas à la table : ni la tête ni les slips ne peuvent le reprendre. La tige du haut,
+  // dévissée du train, peut encore pendre seule à la tête (la consigne disait alors « Train suspendu à la tête »)
+  echappe() {
+    const n = this.tiges.length, k = (n && this.saver.e > 0 ? this.grappes().at(-1)[0] : n) - 1;   // haut du train que la tête ne tient pas
+    return k >= 0 && !this.s.transport && this.tenue < 0 && Math.abs(this.haut(k) - X_TABLE) > TOL_COCHE;
+  }
   haut(i) { return this.tiges[i].x + L_TIGE; }
   // slips qui s'ouvrent sans que le train pende à la tête : il va tomber. L'état d'avant est gardé, pour le reprendre là.
   gardeAvant() {
@@ -292,6 +296,7 @@ export class Pilotage {
       if (mode === 'forage') { const r = dir('rapide'); if (r) v = -r * V_RAPIDE; }
       w = c.joyD * W_MAX;
     }
+    this.avanceVoulue = v;
     s.v += (v - s.v) * Math.min(1, dt * 6);
     s.w += (w - s.w) * Math.min(1, dt * 5);
     if (Math.abs(s.v) < 1e-4 && v === 0) s.v = 0;
@@ -490,7 +495,8 @@ export class Pilotage {
     const repose = gTete && gTenue && gTete !== gTenue && gTete[0] === gTenue.at(-1) + 1
       && Math.abs(T[gTete[0]].x - (this.haut(gTenue.at(-1)) + TOURS * PAS)) < 0.004 && s.tables < 0.05;
     // un joint qui vient de se libérer laisse la tige du haut tourner librement jusqu'à ce que le joystick revienne au neutre
-    if (Math.abs(this.cmd.joyD) < 0.05 && Math.abs(this.s.w) < 0.05) this.libre = false;
+    // ou passe en rotation avant (tenu d'un sens à l'autre, le saver sub ne se revissait jamais)
+    if (Math.abs(this.cmd.joyD) < 0.05 && Math.abs(this.s.w) < 0.05 || this.s.w > 0.05) this.libre = false;
     const retenue = gTete && (gTete === gTenue || (repose && !this.libre));
     let tours = s.w * dt / (2 * Math.PI);
     s.pRot = Math.abs(s.w) > 0.05 ? 25 + 60 * Math.abs(s.w) / W_MAX : 0;
@@ -548,7 +554,8 @@ export class Pilotage {
     }
     if (gT && gT === gH) {
       // tête liée au train tenu : elle suit le filet (avance flottante)
-      if (Math.abs(s.v) > 0.03) { s.pAvance = 140; this.alarme('bloque', 'Slips fermés sur le train vissé à la tête : l\'avance force. Ouvrez les slips ou dévissez.'); }
+      // (avance lâchée, la tête finit de s'arrêter : visser aussitôt, comme la consigne le demande, comptait une faute)
+      if (Math.abs(s.v) > 0.03 && this.avanceVoulue) { s.pAvance = 140; this.alarme('bloque', 'Slips fermés sur le train vissé à la tête : l\'avance force. Relâchez l\'avance (joystick gauche).'); }
       else this.efface('bloque');
       s.dx = this.dxDe(this.haut(top), this.saver.e);
     } else {
