@@ -128,3 +128,12 @@ test('voie : le mât couché passe au-dessus de ce qui est bas, et on se dégage
   R.position.x = 0; v = new Voie(R, [chassis], [{ nom: 'bidon', haut: 0.4, coins: carre(2, 0, 0.2) }]);
   assert.equal(va(v, 0.05), 'bidon'); assert.equal(va(v, -0.05), null); assert.equal(va(v, -0.5), null); assert.equal(va(v, -0.1), 'bidon');
 });
+
+test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
+  const { p, ch, dits } = monte({ transport: true }), axe = p.cubex.localToWorld(p.axe0.clone());
+  for (const [x, z, refuse] of [[axe.x, axe.z + 0.5, true], [axe.x + 1, axe.z, true], [axe.x + 5, axe.z, false], [axe.x, axe.z + 1.6, false]]) {
+    ch.aide.position.set(x, 0, z); const b = p.s.bascule; tient(p, 'miseEnPlace', 'bascule:haut', 0.5);
+    assert.equal(p.s.bascule === b, refuse, `aide à ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    if (refuse) dit(dits, /L'aide-foreur est à moins de 1,5 m du mât/); else assert.deepEqual(dits.splice(0), []);
+  }
+});

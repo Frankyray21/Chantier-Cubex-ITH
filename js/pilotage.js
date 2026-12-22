@@ -233,11 +233,15 @@ export class Pilotage {
     this.applique();
   }
 
-  // travailleur à moins de 1,5 m de l'axe du trou, mât debout (PRO-OP-ITH-004, point 15) ; null si personne
+  // travailleur à moins de 1,5 m de l'axe du trou (PRO-OP-ITH-004, point 15) ; mât couché ou en train de se lever, à moins
+  // de 1,5 m de tout l'arc que fait son pied, jusqu'à l'axe du trou (il se relevait au-dessus de quelqu'un). null si personne
   tropPres() {
-    if (this.s.bascule > 0.05) return null;
     const ch = this.ch, A = ch.animCubex?.axe(); if (!A) return null;
-    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible && Math.hypot(o.position.x - A.x, o.position.z - A.z) < 1.5) return nom;
+    const B = this.s.bascule > 0.05 ? this.cubex.localToWorld(this.axe0.clone()) : A, dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz;
+    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible) {
+      const px = o.position.x - A.x, pz = o.position.z - A.z, k = l2 > 1e-9 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / l2)) : 0;
+      if (Math.hypot(px - k * dx, pz - k * dz) < 1.5) return nom;
+    }
     return null;
   }
 
