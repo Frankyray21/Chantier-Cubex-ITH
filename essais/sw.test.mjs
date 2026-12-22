@@ -108,20 +108,20 @@ const listeDe = (version, contenus) => ({ version, empreinte: 'e' + version, fic
 
 function fausseMiseAJour({ ancien, nouveau, enCache = Object.keys(ancien), etat = null }) {
   const ecoutes = {}, tous = new Map();
+  const S = { demandes: [], coupeApres: Infinity, abime: null, actif: false, version: 78, nouveau, plein: false };
   const magasin = nom => { if (!tous.has(nom)) tous.set(nom, new Map()); const m = tous.get(nom), u = r => (typeof r === 'string' ? r : r.url);
-    return { match: async r => m.get(u(r))?.clone(), put: async (r, rep) => { m.set(u(r), rep); }, delete: async r => m.delete(u(r)), keys: async () => [...m.keys()].map(url => ({ url })) }; };
+    return { match: async r => m.get(u(r))?.clone(), put: async (r, rep) => { if (S.plein) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' }); m.set(u(r), rep); }, delete: async r => m.delete(u(r)), keys: async () => [...m.keys()].map(url => ({ url })) }; };
   const caches = { open: async nom => magasin(nom), delete: async nom => tous.delete(nom) };
   const site = magasin('cubex-site'), json = o => new Response(JSON.stringify(o));
   for (const f of enCache) site.put(BASE + f, new Response(ancien[f]));
   site.put(BASE + 'hors-ligne.json', json(listeDe(77, ancien)));
   if (etat) site.put(BASE + '__etat-hors-ligne', json(etat));
-  const S = { demandes: [], coupeApres: Infinity, abime: null, actif: false };
   const fetch = async url => {
     const f = url.slice(BASE.length).split('?')[0];
-    if (f === 'hors-ligne.json') return json(listeDe(78, nouveau));
+    if (f === 'hors-ligne.json') return json(listeDe(S.version, S.nouveau));
     if (S.demandes.length >= S.coupeApres) throw new TypeError('Failed to fetch');
     S.demandes.push(f);
-    return f in nouveau ? new Response(f === S.abime ? 'vieux reste' : nouveau[f]) : new Response('', { status: 404 });
+    return f in S.nouveau ? new Response(f === S.abime ? 'vieux reste' : S.nouveau[f]) : new Response('', { status: 404 });
   };
   const self = { location: BASE + 'sw.js', addEventListener: (n, f) => { ecoutes[n] = f; }, skipWaiting: async () => { S.actif = true; }, clients: { claim: async () => { } } };
   new Function('self', 'caches', 'fetch', SOURCE)(self, caches, fetch);
@@ -150,10 +150,25 @@ test('mise à jour coupée en route : l\'ancienne version reste entière et en s
     const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat }); S.coupeApres = n;
     const avant = await S.contenu();
     await assert.rejects(S.installe());
-    assert.deepEqual(await S.contenu(), avant); assert.equal(S.actif, false); assert.deepEqual(S.caches(), ['cubex-site']);
+    assert.deepEqual(await S.contenu(), avant); assert.equal(S.actif, false); assert.equal(S.demandes.length, n);
     S.coupeApres = Infinity; await S.installe();                                  // réseau revenu : elle passe
     assert.equal((await S.contenu())['js/main.js'], 'main 78');
+    // ce qui était déjà pris n'est pas redemandé, et la réserve rend sa place une fois la version en service
+    assert.deepEqual(S.demandes.sort(), ['index.html', 'js/main.js', 'js/neuf.js']); assert.deepEqual(S.caches(), ['cubex-site']);
   }
+});
+
+test('mise à jour coupée, puis une autre publiée : la réserve ne sert que pour les mêmes contenus', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat: { complet: true } }); S.coupeApres = 2;   // la page et main.js sont pris
+  await assert.rejects(S.installe());
+  S.version = 79; S.nouveau = { ...V78, 'index.html': 'page 79' }; S.coupeApres = Infinity; S.demandes.length = 0; await S.installe();
+  const c = await S.contenu(); for (const f in S.nouveau) assert.equal(c[f], S.nouveau[f]);
+  assert.deepEqual(S.demandes.sort(), ['index.html', 'js/neuf.js']); assert.deepEqual(S.caches(), ['cubex-site']);
+});
+
+test('mise à jour, appareil plein : l\'ancienne version reste, la place de la réserve est rendue', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, etat: { complet: true } }), avant = await S.contenu(); S.plein = true;
+  await assert.rejects(S.installe(), /Quota/); assert.deepEqual(await S.contenu(), avant); assert.deepEqual(S.caches(), ['cubex-site']);
 });
 
 test('mise à jour : un fichier qui n\'est pas celui de la liste l\'arrête, sans rien changer', async () => {

@@ -3,6 +3,7 @@
 // équipement déplacé en aménagement est montré où il est). Toucher un poste y amène le visiteur, tourné vers lui,
 // à un endroit libre. Seul le visiteur se déplace : la scène et la simulation continuent, rien ne bouge d'autre.
 import * as THREE from '../vendor/three.module.min.js';
+import { ecarte } from './entretien.js';
 
 const POSTES = [
   { nom: 'Foreuse Cubex', obj: ch => ch.acteurs.cubex?.objet, d: 3.2 },
@@ -20,7 +21,9 @@ const POSTES = [
 export function installePlan({ ch, ctl, jeu }) {
   const fen = document.getElementById('plan'), svg = document.getElementById('plan-svg'), liste = document.getElementById('plan-liste');
   const B = ctl.bornes;                                   // x : long de la galerie, z : largeur
-  const W = 700, H = 130, mx = 10, my = 14;
+  // k : unités du plan par point d'écran. Sur téléphone, le plan est réduit de moitié : les numéros y faisaient 5 points de
+  // haut. Pastilles, numéros et flèche gardent leur taille à l'écran, et la galerie est dessinée plus haute pour les loger.
+  let H = 130, k = 1; const W = 700, mx = 10, my = 14;
   const X = x => mx + (x - B.xmin) / (B.xmax - B.xmin) * (W - 2 * mx);
   const Y = z => my + (z - (B.zmin - 0.3)) / (B.zmax - B.zmin + 0.6) * (H - 2 * my);
   const visible = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return !!o?.parent; };
@@ -75,25 +78,29 @@ export function installePlan({ ch, ctl, jeu }) {
 
   function dessine() {
     svg.replaceChildren(); liste.replaceChildren();
+    k = Math.max(1, W / (svg.clientWidth || W)); H = k > 1.2 ? 210 : 130;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.appendChild(el('rect', { x: X(B.xmin), y: Y(B.zmin - 0.25), width: X(B.xmax) - X(B.xmin), height: Y(B.zmax + 0.25) - Y(B.zmin - 0.25), rx: 10, class: 'pl-galerie' }));
     // visiteur
     const p = ctl.cam.position, f = new THREE.Vector3(-Math.sin(ctl.lacet), 0, -Math.cos(ctl.lacet));
     const vx = X(p.x), vy = Y(p.z);
-    svg.appendChild(el('path', { d: `M${vx + f.x * 16},${vy + f.z * 16} L${vx - f.z * 6},${vy + f.x * 6} L${vx + f.z * 6},${vy - f.x * 6} Z`, class: 'pl-vous' }));
-    svg.appendChild(el('text', { x: vx, y: vy + 22, class: 'pl-vous-txt' }, 'Vous'));
+    svg.appendChild(el('path', { d: `M${vx + f.x * 16 * k},${vy + f.z * 16 * k} L${vx - f.z * 6 * k},${vy + f.x * 6 * k} L${vx + f.z * 6 * k},${vy - f.x * 6 * k} Z`, class: 'pl-vous' }));
+    const police = `font-size:${(12.2 * k).toFixed(1)}px`;
+    svg.appendChild(el('text', { x: Math.max(18 * k, Math.min(W - 18 * k, vx)), y: vy + 22 * k > H - 3 ? vy - 12 * k : vy + 22 * k, class: 'pl-vous-txt', style: police }, 'Vous'));
     let i = 0;
     // (v71) autour de chaque pastille, une cible invisible plus large (sur téléphone la pastille ne fait que 7 à 15 points
     // à l'écran). Les cibles sont posées sous toutes les pastilles : entre deux postes voisins, la pastille visible gagne.
     const cibles = el('g', {}), pastilles = el('g', {});
-    for (const P of POSTES) {
-      const o = P.obj(ch); if (!o || !visible(o)) continue;
-      const [px, pz] = centre(o); c.set(px, 0, pz); i++;
+    const L = POSTES.map(P => ({ P, o: P.obj(ch) })).filter(({ o }) => o && visible(o)).map(v => { const [x, z] = centre(v.o); const dans = (a, m) => Math.max(16, Math.min(m / k - 16, a / k)); return { ...v, x0: X(x), y0: Y(z), x: dans(X(x), W), y: dans(Y(z), H) }; });
+    ecarte(L, W / k, H / k, 23);   // postes voisins : un numéro n'en cache pas un autre, un trait mène à la place exacte
+    for (const { P, o, x0, y0, x, y } of L) {
+      const cx = x * k, cy = y * k; i++;
       const aller = () => { fermer(); vaVers(o, P.d, P.vue); };
-      const cible = el('circle', { cx: X(c.x), cy: Y(c.z), r: 17, class: 'pl-cible' }); cible.onclick = aller; cibles.appendChild(cible);
+      if (Math.hypot(cx - x0, cy - y0) > 6 * k) svg.appendChild(el('path', { d: `M${x0},${y0} L${cx},${cy}`, class: 'pl-trait', 'stroke-width': 1.5 * k }));
+      const cible = el('circle', { cx, cy, r: 17 * k, class: 'pl-cible' }); cible.onclick = aller; cibles.appendChild(cible);
       const g = el('g', { class: 'pl-poste', tabindex: 0, role: 'button', 'aria-label': P.nom });
-      g.appendChild(el('circle', { cx: X(c.x), cy: Y(c.z), r: 9 }));
-      g.appendChild(el('text', { x: X(c.x), y: Y(c.z) + 4 }, String(i)));
+      g.appendChild(el('circle', { cx, cy, r: 10.5 * k }));
+      g.appendChild(el('text', { x: cx, y: cy + 4.3 * k, style: police }, String(i)));
       g.appendChild(el('title', {}, P.nom));
       g.onclick = aller; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aller(); } };
       pastilles.appendChild(g);
@@ -103,7 +110,8 @@ export function installePlan({ ch, ctl, jeu }) {
   }
   // (v65) seulement en visite libre et en repérage : au pilotage, M change le mode de la console (TRAM, SET-UP, Drilling)
   const permis = () => ctl.actif && (jeu.mode === 'visite' || jeu.mode === 'reperer');
-  function ouvrir() { if (!permis()) return; ctl.libere?.(); dessine(); fen.hidden = false; }
+  function ouvrir() { if (!permis()) return; ctl.libere?.(); fen.hidden = false; dessine(); }   // (affiché d'abord : sa largeur à l'écran donne k)
+  addEventListener('resize', () => { if (!fen.hidden) dessine(); });   // téléphone tourné, plan ouvert
   function fermer() { fen.hidden = true; }
   document.getElementById('plan-fermer').onclick = fermer;
   fen.addEventListener('click', e => { if (e.target === fen) fermer(); });

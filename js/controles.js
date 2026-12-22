@@ -5,7 +5,7 @@ import { hauteurSol } from './sol.js';
 
 // jusqu'où (m) le point (x, z) est entré dans l'emprise b d'une machine, élargie de r (épaules) : 0 ou moins, il est dehors
 const _q = new THREE.Vector3();
-const enfonce = (b, x, z, r) => { if (!b.actif) return 0; _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z) + r; };
+export const enfonce = (b, x, z, r) => { if (!b.actif) return 0; _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z) + r; };
 
 export class Controles {
   constructor(camera, dom, ch) {
@@ -62,7 +62,7 @@ export class Controles {
     this.verrouille = false;
     document.addEventListener('pointerlockchange', () => { this.verrouille = document.pointerLockElement === dom; this.onVerrou?.(this.verrouille); });
     addEventListener('keydown', e => {
-      if (e.target.closest?.('input,textarea,select')) return; this.touches.add(e.code);
+      if (e.target.closest?.('input,textarea,select') || this.occupe?.()) return; this.touches.add(e.code);   // aide ou plan ouverts : on ne marche pas derrière
       // E : agir sur l'objet visé au centre de l'écran (ordinateur) ; pas en vue fixe (console de la Cubex)
       if (e.code === 'KeyE' && this.actif && this.marche && !e.repeat) this.onChoix?.(innerWidth / 2, innerHeight / 2);
     });

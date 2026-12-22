@@ -56,3 +56,31 @@ export function installePerteContexte({ canevas, doc, etat, affiche, recharge, d
   });
   return { derniere: () => derniere };
 }
+
+/** Sans toucher ni touche pendant ce temps, l'appareil peut s'éteindre : une tablette oubliée en jeu se viderait (ms). */
+export const OUBLI_MS = 20 * 60000;
+
+/**
+ * Garde l'écran allumé pendant une activité, le chargement ou un téléchargement. En démonstration devant un groupe, la
+ * tablette s'éteignait au bout d'une minute ou deux sans toucher ; et un téléphone éteint arrête son téléchargement.
+ * Au menu, l'appareil fait comme d'habitude. Le navigateur rend l'écran dès que la page est cachée : on le redemande au
+ * retour. S'il refuse (batterie basse) ou ne sait pas le faire, rien ne change.
+ *   verrou : navigator.wakeLock ; occupe() : il faut garder l'écran ; doc : document ; horloge() en ms ; chaque(fn, ms) : setInterval
+ */
+export function installeVeille({ verrou, doc, occupe, horloge = () => performance.now(), chaque = (f, ms) => setInterval(f, ms) }) {
+  if (!verrou) return null;
+  let garde = null, enCours = false, touche = horloge();
+  const voulu = () => !doc.hidden && horloge() - touche < OUBLI_MS && !!occupe();
+  const regle = async () => {
+    if (enCours || voulu() === !!garde) return;
+    enCours = true;
+    try {
+      if (garde) { const g = garde; garde = null; await g.release(); }
+      else { const g = garde = await verrou.request('screen'); g.addEventListener('release', () => { if (garde === g) garde = null; }); }
+    } catch (_) { }
+    enCours = false;
+  };
+  for (const t of ['pointerdown', 'keydown']) doc.addEventListener(t, () => { touche = horloge(); }, { capture: true, passive: true });
+  doc.addEventListener('visibilitychange', regle); chaque(regle, 3000); regle();
+  return { regle, garde: () => !!garde };
+}

@@ -6,6 +6,7 @@
 // par ligne.
 // Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
 import * as THREE from '../vendor/three.module.min.js';
+import { enfonce } from './controles.js';
 import { tirePartie, constat, repond, tourneVis, cadenasse, remet, enService, finitEssais, finitInspection, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
 
 // fiches en cours, une par zone : « Menu » au milieu de la fiche complète effaçait toutes les réponses (76 lignes)
@@ -104,6 +105,51 @@ export function placeNom(x, W, long) {
   return { gauche: retourne, max, lignes: Math.ceil(long / max) };
 }
 
+/**
+ * Disques qui se recouvrent à l'écran : écartés juste assez pour qu'on voie et touche chacun. L : [{ x, y }], déplacés sur
+ * place ; d : distance voulue entre deux centres ; W, H : écran. Chaque image repart de la place des pièces : rien ne dérive.
+ */
+export function ecarte(L, W, H, d = 33) {
+  const bord = v => { v.x = Math.max(16, Math.min(W - 16, v.x)); v.y = Math.max(16, Math.min(H - 16, v.y)); };
+  const dedans = L.map(v => v.x >= 16 && v.x <= W - 16 && v.y >= 16 && v.y <= H - 16);
+  for (let tour = 0; tour < 24; tour++) {
+    let bouge = false;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; let x = b.x - a.x, y = b.y - a.y; const l = Math.hypot(x, y);
+      if (l >= d - 0.5) continue;
+      if (l < 0.01) { x = 0; y = 1; } else { x /= l; y /= l; }   // même place exactement : l'un sous l'autre
+      const k = (d - l) / 2; a.x -= x * k; a.y -= y * k; b.x += x * k; b.y += y * k; bouge = true;
+      if (dedans[i]) bord(a); if (dedans[j]) bord(b);
+    }
+    if (!bouge) break;
+  }
+  return L;
+}
+
+/**
+ * Regard (lacet, tangage) qui met le plus de points à l'écran, l'œil en q. points : positions (monde) ; champ : { fov, aspect,
+ * W, H, haut, bas, cote } avec les marges de l'écran, en points, où un repère serait caché ou coupé. Renvoie { lacet, tangage, vus }.
+ */
+export function meilleurRegard(q, points, { fov, aspect, W, H, haut = 70, bas = 26, cote = 26 }) {
+  const t = Math.tan(fov * Math.PI / 360), X = t * aspect * (1 - 2 * cote / W), Y0 = t * (1 - 2 * bas / H), Y1 = t * (1 - 2 * haut / H);
+  const V = points.map((p, i) => ({ i, x: p.x - q.x, y: p.y - q.y, z: p.z - q.z })).filter(v => { const l = Math.hypot(v.x, v.y, v.z); return l > 1 && l < 6.5; });
+  if (!V.length) return { lacet: 0, tangage: 0, vus: [] };
+  const vus = (lacet, tangage) => {   // repère de la caméra : x à droite, y en haut, -z devant
+    const cl = Math.cos(lacet), sl = Math.sin(lacet), ct = Math.cos(tangage), st = Math.sin(tangage), O = [];
+    for (const v of V) { const x = v.x * cl - v.z * sl, z0 = v.x * sl + v.z * cl, y = v.y * ct + z0 * st, z = -v.y * st + z0 * ct; if (z < -0.1 && Math.abs(x) <= -z * X && y <= -z * Y1 && y >= z * Y0) O.push(v.i); }
+    return O;
+  };
+  // on essaie de viser chaque point, chaque milieu de deux points, et de lever ou baisser les yeux
+  const L = [...new Set(V.flatMap((a, i) => V.slice(i).map(b => { const m = { x: a.x / Math.hypot(a.x, a.z) + b.x / Math.hypot(b.x, b.z), z: a.z / Math.hypot(a.x, a.z) + b.z / Math.hypot(b.x, b.z) }; return Math.round(Math.atan2(-m.x, -m.z) * 20) / 20; })))];
+  let m = null;
+  for (const lacet of L) for (let tangage = 0.2; tangage > -0.85; tangage -= 0.1) { const O = vus(lacet, tangage), note = O.length - Math.abs(tangage) * 0.2; if (!m || note > m.note) m = { lacet, tangage, vus: O, note }; }
+  // au milieu de ce qu'on voit, pas au bord
+  let bon = [0, 0, 0]; const n = m.vus.length;
+  for (let a = -0.3; a <= 0.301; a += 0.05) for (let b = -0.3; b <= 0.301; b += 0.05) if (m.tangage + b < 0.3 && m.tangage + b > -0.95 && vus(m.lacet + a, m.tangage + b).length === n) { bon[0] += a; bon[1] += b; bon[2]++; }
+  if (bon[2]) { const l = m.lacet + bon[0] / bon[2], g = m.tangage + bon[1] / bon[2]; if (vus(l, g).length >= n) { m.lacet = l; m.tangage = g; m.vus = vus(l, g); } }
+  return m;
+}
+
 export class Entretien {
   constructor(ch, ctl, { camera, toast, fiche, onMenu }) {
     Object.assign(this, { ch, ctl, camera, toast, fiche, onMenu });
@@ -116,6 +162,7 @@ export class Entretien {
     $('#ent-btn-terminer').onclick = () => this.termine();
     $('#ent-carte-fermer').onclick = () => this.fermeCarte();
     $('#ent-fiche-fermer').onclick = () => { $('#ent-fiche').hidden = true; this.ctl.actif = true; };
+    $('#ent-fiche-terminer').onclick = () => { $('#ent-fiche-fermer').onclick(); this.termine(); };   // au téléphone, « Terminer » n'a pas de place dans la barre
     $('#ent-bilan-rejouer').onclick = () => { $('#ent-bilan').hidden = true; this.demarre(this.p.zone); };
     $('#ent-bilan-zones').onclick = () => { $('#ent-bilan').hidden = true; this.ouvre(); };
   }
@@ -241,19 +288,26 @@ export class Entretien {
       m.d = this.position(m.r).distanceTo(cam);
       m.vu = s.z < 1 && Math.abs(s.x) < 1.1 && Math.abs(s.y) < 1.1 && m.d < 16;
       m.ecran.set((s.x + 1) / 2 * W, (1 - s.y) / 2 * H + m.decale * 34);   // 34 : les deux étiquettes tiennent l'une sous l'autre
-      m.el.style.display = m.vu ? '' : 'none';
+      m.el.style.display = m.vu ? '' : 'none'; m.px = m.ecran.x; m.py = m.ecran.y;
+    }
+    ecarte(this.marques.filter(m => m.vu).map(m => m.ecran), W, H);   // pièces voisines : un disque n'en cache plus un autre
+    for (const m of this.marques) {
       if (!m.vu) continue;
+      const x = m.px - m.ecran.x, y = m.py - m.ecran.y, l = Math.hypot(x, y);   // disque écarté : un trait le relie à sa pièce
+      m.el.style.setProperty('--trait', l > 17 ? (l - 15).toFixed(1) + 'px' : '0px'); m.el.style.setProperty('--angle', Math.atan2(y, x).toFixed(3) + 'rad');
       const n = m.place = placeNom(m.ecran.x, W, m.largeur), nom = m.el.lastElementChild;
       m.el.classList.toggle('gauche', n.gauche); m.el.classList.toggle('plie', n.lignes > 1);
       if (nom.style.maxWidth !== n.max + 'px') nom.style.maxWidth = n.max + 'px';
       m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)${n.gauche ? ' translateX(calc(30px - 100%))' : ''}`;
     }
-    // étiquettes : la plus proche d'abord ; une étiquette qui en chevaucherait une autre ne garde que son numéro
-    const poses = [];
-    for (const m of this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d)) {
+    // étiquettes : la plus proche d'abord ; une étiquette qui chevaucherait un autre nom ou un autre numéro reste cachée
+    // (le nom se lit alors en visant le repère)
+    const poses = [], vus = this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d);
+    for (const m of vus) {
       const { gauche, max, lignes } = m.place, l = Math.min(max, m.largeur), h = Math.max(16, 8 * lignes + 4);
       const r = { x0: m.ecran.x - (gauche ? 22 + l : 16), x1: m.ecran.x + (gauche ? 16 : 22 + l), y0: m.ecran.y - h, y1: m.ecran.y + h };
-      const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
+      const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1)
+        && !vus.some(({ ecran: e }) => e !== m.ecran && r.x0 < e.x + 10 && e.x - 10 < r.x1 && r.y0 < e.y + 10 && e.y - 10 < r.y1);
       m.el.classList.toggle('loin', !libre);
       poses.push(libre ? r : { x0: m.ecran.x - 16, x1: m.ecran.x + 16, y0: m.ecran.y - 16, y1: m.ecran.y + 16 });
     }
@@ -275,38 +329,43 @@ export class Entretien {
     return true;
   }
 
+  /** Repère entier à l'écran, sous la barre du haut. */
+  entier({ vu, ecran: e }) { return vu && e.x > 16 && e.x < innerWidth - 16 && e.y > 60 && e.y < innerHeight - 16; }
+
   // ---------------- regard vers la zone ----------------
   // Postes possibles le long des deux parois et aux deux bouts de la foreuse ; on garde celui d'où l'on voit le plus de
-  // repères de la phase dans le champ, à une distance de travail, avec le moins d'obstacles devant (rayons sur le décor).
-  vers(points) {
+  // repères de la phase à l'écran, à une distance de travail, avec le moins d'obstacles devant (rayons sur le décor).
+  // Le champ compte en hauteur aussi : le cadenas de la console tombait sous le bas de l'écran, à toutes les tailles.
+  // siMieux : on ne bouge que si l'on en voit plus que d'où l'on est.
+  vers(points, siMieux = false) {
     const P = points.map(id => this.reperes[id]).filter(Boolean).map(r => this.position(r));
     if (!P.length) return;
     const B = this.ctl.bornes || { xmin: -1e9, xmax: 1e9, zmin: -2.45, zmax: 2.45 }, oeil = this.ctl.oeil;
     const c = P.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(P.length);
     const xs = P.map(v => v.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
     const zb = [B.zmin + 0.15, B.zmax - 0.15], cands = [];
-    for (const z of zb) for (const dx of [-1.6, -0.6, 0.6, 1.6]) cands.push(new THREE.Vector3(c.x + dx, oeil, z));
-    for (const x of [x0 - 2.4, x1 + 2.4]) for (const z of [-1, 0, 1]) cands.push(new THREE.Vector3(x, oeil, z));
-    // obstacles : tout le décor visible sauf la foreuse elle-même (les repères sont dedans) ; champ selon l'écran
-    const ray = new THREE.Raycaster(), d = new THREE.Vector3(), cubex = this.ch.cubex;
-    const dedans = o => { for (let v = o; v; v = v.parent) { if (v === cubex) return true; if (!v.visible) return true; } return false; };
-    const demiChamp = Math.min(0.75, 0.85 * Math.atan(Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect));
-    let meilleur = null;
+    for (const z of zb) for (const dx of [-2.6, -1.6, -0.6, 0.6, 1.6, 2.6]) cands.push(new THREE.Vector3(c.x + dx, oeil, z));
+    for (const x of [x0 - 3.6, x0 - 2.4, x1 + 2.4, x1 + 3.6]) for (const z of [-1, 0, 1]) cands.push(new THREE.Vector3(x, oeil, z));
+    // obstacles : tout le décor visible sauf la foreuse elle-même (les repères sont dedans) ; champ selon l'écran, sans la
+    // barre du haut ni le bord du bas (deux énergies au même endroit : la seconde est 34 points plus bas)
+    const ray = new THREE.Raycaster(), d = new THREE.Vector3(), decor = [];
+    const ramasse = o => { if (o === this.ch.cubex || !o.visible) return; if (o.isMesh) decor.push(o); for (const e of o.children) ramasse(e); };
+    ramasse(this.ch.scene);
+    const champ = { fov: this.camera.fov, aspect: this.camera.aspect, W: innerWidth, H: innerHeight, bas: 26 + 34 * Math.max(0, ...this.marques.map(m => m.decale)) };
+    const solides = this.ch.solides || [], postes = [];
     for (const q of cands) {
-      if (q.x < B.xmin || q.x > B.xmax) continue;
-      const vise = c.clone().sub(q).setY(0).normalize();
-      let score = 0;
-      for (const v of P) {
-        d.copy(v).sub(q); const L = d.length(), h = d.clone().setY(0).normalize();
-        if (L < 1 || L > 6.5 || h.dot(vise) < Math.cos(demiChamp)) continue;   // hors du champ ou trop près, trop loin
-        ray.set(q, d.normalize()); ray.far = L;
-        score += ray.intersectObjects(this.ch.scene.children, true).some(i => !dedans(i.object)) ? 1 : 3;
-      }
-      score -= c.distanceTo(q) * 0.05;
-      if (!meilleur || score > meilleur.score) meilleur = { q, score };
+      if (q.x < B.xmin || q.x > B.xmax || solides.some(b => enfonce(b, q.x, q.z, 0.2) > 0)) continue;   // pas dans une machine
+      const r = meilleurRegard(q, P, champ); postes.push({ q, r, score: 3 * r.vus.length - c.distanceTo(q) * 0.05 - Math.abs(r.tangage) * 0.5 });
     }
-    const pos = meilleur.q, v = c.clone().sub(pos);
-    this.ctl.place(pos.x, pos.z, Math.atan2(-v.x, -v.z), Math.max(-0.6, Math.atan2(c.y - oeil, Math.hypot(v.x, v.z))));
+    // le plus de repères d'abord ; les rayons (lents) seulement pour les postes qui peuvent encore l'emporter
+    let meilleur = null;
+    for (const p of postes.sort((a, b) => b.score - a.score)) {
+      if (meilleur && p.score <= meilleur.score) break;
+      for (const i of p.r.vus) { d.copy(P[i]).sub(p.q); ray.far = d.length(); ray.set(p.q, d.normalize()); if (decor.some(o => ray.intersectObject(o, false).length)) p.score -= 2; }
+      if (!meilleur || p.score > meilleur.score) meilleur = p;
+    }
+    if (!meilleur || siMieux && meilleur.r.vus.length <= this.marques.filter(m => this.entier(m)).length) return;
+    this.ctl.place(meilleur.q.x, meilleur.q.z, meilleur.r.lacet, meilleur.r.tangage);
   }
 
   // ---------------- phase ----------------
@@ -323,9 +382,10 @@ export class Entretien {
     suite.textContent = { marche: 'Arrêter et cadenasser', arret: 'Remettre en service' }[p.phase] || 'Voir la fiche remplie';
     suite.classList.toggle('pret', reste === 0);
     this.majMarques();
-    // cadenas suivant hors du champ (téléphone debout) : on se tourne vers ceux qui restent
-    if (geste && this.marques.length && !regarder) { this.maj(); regarder = !this.marques.some(({ vu, ecran: e }) => vu && e.x > 0 && e.x < innerWidth && e.y > 0 && e.y < innerHeight); }
-    if (regarder) this.vers(geste ? liste.filter(e => !faits[e.id]).map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
+    // un cadenas qui reste est hors de l'écran (téléphone debout) : on se tourne pour en voir plus, si c'est possible
+    let siMieux = false;
+    if (geste && this.marques.length && !regarder) { this.maj(); regarder = siMieux = !this.marques.every(m => this.entier(m)); }
+    if (regarder) this.vers(geste ? liste.filter(e => !faits[e.id]).map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))], siMieux);
   }
 
   // essais finis : le groupe hydraulique démarré à la console s'arrête (il tournait encore, et s'entendait, une fois la foreuse
@@ -388,13 +448,15 @@ export class Entretien {
       <h2>${esc(e.nom)}</h2>
       <section><h3>Le geste</h3><p>${esc(fr(e.geste))}</p></section>
       <section><h3>Pourquoi</h3><p>${esc(fr(e.pourquoi))}</p></section>
+      <section class="ent-verdict faux" id="ent-refus" role="alert" hidden><h3>Pas encore</h3><p id="ent-refus-txt"></p></section>
       <div class="pied"><button class="sec" id="ent-annule">Plus tard</button><button id="ent-cadenasse">${esc(fr(e.bouton || (id === 'essai' ? 'Essai fait : rien ne démarre' : 'Cadenas posé')))}</button></div>`, 'energie');
     $('#ent-annule').onclick = () => this.fermeCarte();
     $('#ent-cadenasse').onclick = () => {
       const r = (remise ? remet : cadenasse)(this.fiche, p, id); this.sauve();
-      if (!r.ok && r.avant) {
-        this.toast(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
-          : `Pas encore : d'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`, 4800); return;
+      if (!r.ok && r.avant) {   // le refus s'écrit dans la carte : en message bref, il passait derrière elle au téléphone
+        $('#ent-refus-txt').textContent = fr(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
+          : `D'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`);
+        const refus = $('#ent-refus'); refus.hidden = false; refus.scrollIntoView?.({ block: 'nearest' }); return;
       }
       this.fermeCarte(); this.majPhase(!!r.fini && !remise);
       if (r.fini) this.toast(remise ? 'Foreuse remise en service. Touchez « Voir la fiche remplie ».' : 'Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200);

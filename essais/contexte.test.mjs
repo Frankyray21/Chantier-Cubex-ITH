@@ -3,7 +3,7 @@
 // minuteries à la main. On vérifie ce que le jeu fait : reprendre à la même qualité, descendre d'un cran, ou s'arrêter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decidePerte, installePerteContexte, DELAI_RETOUR_MS } from '../js/contexte.js';
+import { decidePerte, installePerteContexte, DELAI_RETOUR_MS, installeVeille, OUBLI_MS } from '../js/contexte.js';
 
 function page({ mobile = false, legere = false } = {}) {
   const ecoute = { doc: {}, canevas: {} };
@@ -108,4 +108,29 @@ test('page : dernier cran en plein jeu, message seulement ; une veille ensuite f
   assert.deepEqual(p.actions(), []); assert.match(p.journal[0][1], /pas assez de mémoire graphique/);
   p.cache(); p.perd(); p.montre(); p.avance(300);
   assert.deepEqual(p.actions(), [['recharge']]);
+});
+
+// ---------- écran gardé allumé (installeVeille) ----------
+function ecran({ refuse = false } = {}) {
+  let t = 0, regle; const ecoutes = {}, E = { actif: false, demandes: 0, tenus: 0, refuse }, doc = { hidden: false, addEventListener(n, f) { ecoutes[n] = f; } }, laches = [];
+  const verrou = { async request(quoi) { assert.equal(quoi, 'screen'); E.demandes++; if (E.refuse || doc.hidden) throw new Error('NotAllowedError'); E.tenus++; let tenu = true, f = () => { };
+    const lache = () => { if (tenu) { tenu = false; E.tenus--; f(); } }; laches.push(lache); return { addEventListener(_, g) { f = g; }, async release() { lache(); } }; } };
+  const V = installeVeille({ verrou, doc, occupe: () => E.actif, horloge: () => t, chaque: f => { regle = f; } });
+  const suite = async () => { regle(); await new Promise(r => setImmediate(r)); };
+  return Object.assign(E, { V, suite, async avance(ms) { t += ms; await suite(); }, touche() { ecoutes.pointerdown(); }, async cache() { doc.hidden = true; laches.forEach(l => l()); ecoutes.visibilitychange(); await suite(); }, async montre() { doc.hidden = false; ecoutes.visibilitychange(); await new Promise(r => setImmediate(r)); } });
+}
+
+test('écran gardé allumé pendant une activité, rendu au menu, redemandé au retour devant l\'écran', async () => {
+  const E = ecran(); await E.suite(); assert.equal(E.demandes, 0, 'au menu, rien n\'est demandé');
+  E.actif = true; await E.suite(); assert.equal(E.tenus, 1); await E.avance(3000); assert.equal(E.demandes, 1, 'demandé une seule fois');
+  await E.cache(); assert.equal(E.tenus, 0); assert.equal(E.V.garde(), false); await E.montre(); assert.equal(E.tenus, 1);
+  E.actif = false; await E.suite(); assert.equal(E.tenus, 0); assert.equal(E.V.garde(), false);
+});
+
+test('écran gardé allumé : une tablette oubliée s\'éteint, un toucher la garde de nouveau ; un refus ne gêne rien', async () => {
+  const E = ecran(); E.actif = true; await E.suite();
+  await E.avance(OUBLI_MS - 1); assert.equal(E.tenus, 1); await E.avance(1); assert.equal(E.tenus, 0);
+  E.touche(); await E.suite(); assert.equal(E.tenus, 1);
+  const R = ecran({ refuse: true }); R.actif = true; await R.suite(); assert.equal(R.V.garde(), false); R.refuse = false; await R.suite(); assert.equal(R.V.garde(), true);
+  assert.equal(installeVeille({ verrou: undefined, doc: {}, occupe: () => true }), null);
 });

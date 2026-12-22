@@ -46,13 +46,16 @@
   #chargement { background: #050506; }
   #barre { width: min(420px, 80vw); height: 8px; background: #23272b; border-radius: 4px; overflow: hidden; margin: 10px auto 0; }
   #barre i { display: block; height: 100%; width: 0; background: var(--jaune); transition: width .25s; }
-  #accueil .panneau { width: min(560px, 100%); padding: 24px; max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; overscroll-behavior: contain; }
+  /* sous le menu, --pied reste toujours libre pour le lien Unreal et le numéro de version : le menu défile plutôt que de passer dessous */
+  #accueil { --tete: 16px; --pied: 28px; padding-top: var(--tete); padding-bottom: var(--pied); }
+  #accueil .panneau { width: min(560px, 100%); padding: 24px; max-height: calc((100dvh - var(--tete) - var(--pied)) / var(--zoom)); overflow: auto; overscroll-behavior: contain; }
   #accueil h1 { margin: 0 0 4px; font-size: 26px; }
   /* (v71) le menu est affiché pendant le chargement (js/demarrage.js) : état et barre dans le menu, fond noir derrière
      lui tant que la scène n'est pas prête ; l'activité touchée attend, puis démarre toute seule */
   #chargement.fond > div { display: none; }
   #accueil-charge { margin: 0 0 12px; font-size: 13.5px; color: var(--jaune); }
   #accueil-charge.mal { color: #ffb3a6; }
+  #accueil-charge-oui { display: block; min-height: 44px; margin: 6px 0 2px; }
   #accueil-charge .barre { height: 4px; background: #23272b; border-radius: 2px; overflow: hidden; margin-top: 4px; }
   /* l'état prend la place de la phrase de présentation, qui revient une fois le chantier prêt : le menu garde sa hauteur
      (les deux ensemble le faisaient défiler sur téléphone tenu à la verticale et toucher le bas de l'écran sur tablette) */
@@ -248,9 +251,11 @@
     #amenager .aide { font-size: 12px; } .am-tete .long { display: none; }
   }
   @media (pointer: coarse) { #toast { bottom: calc(170px + env(safe-area-inset-bottom)); } }
-  /* (v68) le lien Unreal passe sous l'accueil (z-index 19) : sur un petit écran il recouvrait le bas du menu et prenait le
-     toucher destiné aux réglages ; l'accueil lui laisse la place en bas quand il y en a */
-  @media (max-width: 600px) { #lien-unreal { bottom: 26px !important; } #accueil { padding-bottom: 44px; } #accueil .panneau { padding: 16px; } .choix button { padding: 11px 14px; } #accueil h1 { font-size: 22px; } .pastille { padding: 6px 9px; font-size: 13.5px; } #hud button { padding: 7px 10px; } }
+  /* lien Unreal : au-dessus de l'accueil (posé dessous depuis la v68, il se voyait mais ne répondait plus), dans la place que
+     le menu lui laisse en bas (--pied) : il ne recouvre aucun réglage. Le doigt a toute cette place, pas seulement les lettres. */
+  #lien-unreal { position: fixed; left: 10px; bottom: 8px; z-index: 21; font: 600 13px system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; text-decoration: underline; }
+  #lien-unreal::after { content: ""; position: absolute; inset: -4px -12px -8px -10px; }
+  @media (max-width: 600px) { #lien-unreal { bottom: 26px; } #lien-unreal::after { inset: -2px -12px -26px -10px; } #accueil { --tete: 8px; --pied: 44px; } #accueil .panneau { padding: 16px; } .choix button { padding: 11px 14px; } #accueil h1 { font-size: 22px; } .pastille { padding: 6px 9px; font-size: 13.5px; } #hud button { padding: 7px 10px; } }
 
   /* (v60) hors ligne : bouton de l'accueil et fenêtre Télécharger / Valider */
   .hl-ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
@@ -363,8 +368,8 @@
   }
   /* (v71) quatre colonnes au lieu de trois : le menu tient sur deux rangées, ce qui laisse en bas la place du lien Unreal
      et du numéro de version (ils passaient sous le menu ou par-dessus) et celle des réglages dépliés */
-  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .piloter { grid-column: span 2; } #accueil .panneau > p:first-of-type { display: none; } #accueil .panneau { width: min(760px, 100%); max-height: calc(100dvh / var(--zoom) - 36px); }
-    #accueil { padding: 6px 16px 30px; } #lien-unreal { bottom: 8px !important; } .choix > button, .choix > .piloter { font-size: 13.5px; }
+  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .piloter { grid-column: span 2; } #accueil .panneau > p:first-of-type { display: none; } #accueil .panneau { width: min(760px, 100%); }
+    #accueil { --tete: 6px; --pied: 30px; } #lien-unreal { bottom: 8px; } #lien-unreal::after { inset: -6px -12px -8px -10px; } .choix > button, .choix > .piloter { font-size: 13.5px; }
     .piloter .depart { flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; }
     /* pendant le chargement, l'état se range à droite du titre au lieu de prendre deux ou trois lignes sous lui */
     #accueil h1 { float: left; margin: 0 14px 4px 0; } .choix { clear: both; }
@@ -380,11 +385,10 @@
   @media (max-height: 780px) { #accueil .note { display: none; } #accueil .panneau { padding: 16px 20px; } #accueil p { margin-bottom: 12px; } }
   @media (min-width: 601px) and (min-height: 501px) and (max-height: 780px) { #accueil-charge { margin-bottom: 6px; } }
   /* (v71) menu à deux colonnes sur écran bas (portable de 1366 × 768 dans un navigateur, tablette à l'horizontale dans
-     Chrome, petite tablette) : resserré sous 680 points de haut, descriptions retirées sous 620. Il ne défile plus et
+     Chrome, petite tablette) : resserré sous 700 points de haut, descriptions retirées sous 620. Il ne défile plus et
      laisse en bas la place du numéro de version. */
-  @media (min-width: 860px) and (min-height: 501px) and (max-height: 680px) {
-    #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh / var(--zoom) - 36px); }
-    #accueil h1 { font-size: 22px; } #accueil p { margin-bottom: 8px; }
+  @media (min-width: 860px) and (min-height: 501px) and (max-height: 700px) {
+    #accueil { --tete: 8px; } #accueil h1 { font-size: 22px; } #accueil p { margin-bottom: 8px; }
     .choix { gap: 8px; } .choix button, .piloter { padding: 9px 14px; } .hl-ligne { margin-top: 8px; }
   }
   @media (min-width: 860px) and (min-height: 501px) and (max-height: 620px) { .choix small { display: none !important; } .choix > button, .choix > .piloter { min-height: 44px; } }
@@ -392,9 +396,13 @@
      haut (il dépassait de quelques points sur une tablette de 712 × 1138, davantage dans Chrome avec sa barre), deux
      colonnes sans descriptions sous 960 */
   @media (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 1180px) {
-    #accueil { padding-bottom: 28px; } #accueil .panneau { padding: 16px 20px; max-height: calc(100dvh / var(--zoom) - 44px); }
+    #accueil .panneau { padding: 16px 20px; }
     #accueil .note { display: none; } .choix { gap: 7px; } .choix button, .piloter { padding: 9px 14px; }
   }
+  @media (min-width: 601px) and (max-width: 859px) and (min-height: 1181px) { body.grand-texte .choix { gap: 8px; } }
+  /* petit téléphone tenu droit, ou réglages dépliés : tuiles un peu plus basses (48 points au moins), le menu ne défile pas */
+  @media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) { .choix > button, .choix > .piloter { min-height: 48px; padding-block: 8px; } }
+  @media (max-width: 600px) and (orientation: portrait) { .panneau:has(#ligne-qualite.ouvert) :is(.choix > button, .choix > .piloter) { min-height: 48px; padding-block: 8px; } }
   @media (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 960px) {
     .choix { grid-template-columns: 1fr 1fr; } .choix small { display: none !important; }
     .choix > button, .choix > .piloter { min-height: 48px; } .piloter { grid-column: 1 / -1; }
@@ -404,6 +412,8 @@
   /* téléphone très bas (barres du navigateur à l'écran) : le menu se resserre encore un peu pour tenir sans défiler */
   @media (max-height: 300px) and (orientation: landscape) { .choix > button, .choix > .piloter { padding: 6px 10px; } .choix { gap: 4px; } .hl-ligne { margin-top: 4px; } #accueil .panneau { padding: 8px 16px; } }
   @media (max-width: 600px) { #hud-visite .pastille { display: none; } #hud-visite { justify-content: flex-end; } #hud-visite button { padding: 7px 10px; } }
+  /* texte grand sur petit téléphone : la barre se serre et reste sur une rangée (« Menu » passait dessous, sous les premiers pas et la fiche du chariot) */
+  @media (max-width: 430px) { body.grand-texte #hud-visite { flex-wrap: nowrap; gap: 5px; left: 6px; right: 6px; } body.grand-texte #hud-visite > button { padding: 7px 8px; font-size: 14px; } }
   /* (v64) plan du chantier */
   #plan { position: fixed; inset: 0; z-index: 31; display: grid; place-items: center; padding: 12px; background: #000a; }
   #plan .panneau { width: min(820px, 100%); max-height: calc(100dvh / var(--zoom) - 24px); overflow: auto; padding: 14px 16px; }
@@ -418,7 +428,7 @@
   #plan-liste button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 14px; text-align: left; }
   #plan-liste i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--jaune); color: #111; font-size: 12px; font-weight: 700; flex: none; }
   .btn-plan svg { display: block; }
-  .pl-cible { fill: transparent; cursor: pointer; }
+  .pl-cible { fill: transparent; cursor: pointer; } .pl-trait { stroke: var(--jaune); opacity: .6; }
   /* (v71) écran tactile : aucune cible sous 44 points de haut, doigt ganté compris (barre du haut, menu, panneaux, entretien) */
   @media (pointer: coarse) {
     #hud button, #hud-visite button, #ent-hud button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .coche, .piloter .depart button,
@@ -437,6 +447,7 @@
   #ent-marqueurs { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
   .ent-marque { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; margin: -15px 0 0 -15px; will-change: transform; }
   .ent-marque i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 14px system-ui, sans-serif; font-style: normal; background: var(--jaune); color: #111; box-shadow: 0 0 0 3px #000, 0 0 14px #f2c23088; }
+  .ent-marque i { position: relative; } .ent-marque i::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--trait, 0px); height: 3px; margin-top: -1.5px; transform-origin: 0 50%; transform: rotate(var(--angle, 0rad)) translateX(15px); background: #111; border-block: 1px solid var(--jaune); }
   .ent-marque.energie i { background: var(--rouge); color: #fff; box-shadow: 0 0 0 3px #000, 0 0 14px #e0503a88; } .ent-marque.energie svg { width: 15px; height: 16px; }
   .ent-marque span { background: #111315e8; border: 1px solid var(--bord); border-radius: 8px; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
   /* près du bord droit, le nom passe à gauche du disque (js/entretien.js, placeNom) : il sortait de l'écran sur téléphone */
@@ -470,6 +481,8 @@
   .ent-cadran .val { font: 800 13px system-ui, sans-serif; text-anchor: middle; fill: #111; } .ent-cadran .val.hors { fill: #c0281b; } .ent-cadran .unite { font: 600 7px system-ui, sans-serif; text-anchor: middle; fill: #444; }
   .ent-vis { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; } .ent-vis button { font-size: 24px; min-width: 56px; padding: 6px 0; } .ent-vis span { color: var(--doux); font-size: 13px; }
   #ent-fiche .panneau, #ent-bilan .panneau { width: min(900px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 14px 18px; }
+  /* la fiche compte jusqu'à 76 lignes : ses boutons restent au bas de la fenêtre (il fallait la faire défiler au complet pour la fermer) */
+  #ent-fiche .pied, #ent-bilan .pied { position: sticky; bottom: -14px; margin: 12px -18px -14px; padding: 10px 18px 14px; background: var(--panneau); border-top: 1px solid var(--bord); }
   #ent-fiche h2, #ent-bilan h2 { margin: 0 0 4px; } #ent-fiche h3, #ent-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
   .ent-table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ent-table th { text-align: left; font-size: 12px; color: var(--doux); font-weight: 600; border-bottom: 1px solid var(--bord); padding: 4px 6px; }
   .ent-table td { border-bottom: 1px solid #2c3136; padding: 6px; vertical-align: top; } .ent-table td.c { text-align: center; font-weight: 800; width: 56px; }
@@ -499,11 +512,12 @@
     /* entretien : la barre tient sur une rangée ; la carte couvrait « Menu » et la moitié de « Terminer » */
     #ent-hud { flex-wrap: nowrap; } #ent-hud button { padding: 7px 10px; white-space: nowrap; }
     #ent-hud .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ent-hud .pastille:first-child { display: none; }
-    /* ordonner : les boutons et le résultat à droite de la liste, qui montre quatre cartes (une ou deux avant, sur vingt) */
-    #ordonner .panneau { display: grid; grid-template: auto auto auto 1fr / 1fr 200px; column-gap: 12px; padding: 10px 14px; }
-    #ordonner h2, #ordonner .sous { grid-column: 1 / -1; } #ordonner .sous { font-size: 12.5px; line-height: 1.3; margin-bottom: 6px; }
-    #ordonner .defile { grid-area: 3 / 1 / 5 / 2; } #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; margin: 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding-inline: 10px; }
-    #ord-resultat { grid-area: 4 / 2; font-size: 13px; line-height: 1.35; overflow: auto; }
+    /* ordonner : la liste prend toute la hauteur ; titre, mode d'emploi (puis résultat) et boutons sont dans la colonne de droite */
+    #ordonner { padding: 8px; } #ordonner .panneau { width: min(860px, 100%); height: calc(100dvh / var(--zoom) - 16px); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) min(230px, 36vw / var(--zoom)); column-gap: 12px; padding: 8px 12px; }
+    #ordonner .defile { grid-area: 1 / 1 / -1 / 2; } #ordonner h2 { grid-area: 1 / 2; font-size: 16px; line-height: 1.2; margin-bottom: 4px; }
+    #ordonner .sous, #ord-resultat { grid-area: 2 / 2; margin: 0; font-size: 12.5px; line-height: 1.32; overflow: auto; overscroll-behavior: contain; } #ord-resultat { font-size: 13px; } #ord-resultat:empty { display: none; }
+    #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding: 7px 10px; }
+    #cartes { gap: 5px; } .carte { padding: 7px 8px; gap: 8px; font-size: 14px; line-height: 1.3; } .carte .poignee { margin: -7px -8px -7px 0; width: 44px; }
     #plan .panneau { padding: 8px 14px; } #plan .aide { margin: 2px 0 4px; }
     /* équipements : le panneau défile d'un bloc sous son titre, comme l'aménagement (deux listes de moins de 90 points) */
     #sim-equip { overflow-y: auto; overscroll-behavior: contain; } #sim-equip > * { flex: none; } .se-liste, .se-defile { max-height: none; overflow: visible; }
@@ -553,18 +567,22 @@
 </style>
 </head>
 <body>
-<a id="lien-unreal" href="unreal/" style="position:fixed;left:10px;bottom:8px;z-index:19;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;text-decoration:underline">Version Unreal (lavage)</a>
+<a id="lien-unreal" href="unreal/">Version Unreal (lavage)</a>
 <div id="scene"></div>
 <div id="reticule"></div>
 <div id="mesure" hidden aria-hidden="true"></div>
 <div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 80 · 2026-12-22</div>
 
-<div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
+<div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div><button id="charge-recharge" type="button" hidden style="margin-top:16px">Recharger le jeu</button></div></div>
+<script>
+// premier chargement dans cet appareil : le poids se lit dès la première image, avant que rien ne parte (même nombre que POIDS_MO, js/main.js)
+try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-deja-charge')) document.getElementById('charge-txt').textContent = 'Premier chargement : 63 Mo à télécharger, de préférence en Wi-Fi.'; } catch (_) { }
+</script>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v80</small></h1>
-    <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><div class="barre"><i></i></div></div>
+    <h1>Chantier Cubex ITH <small style="font-size:max(12px,.5em);opacity:.8">v80</small></h1>
+    <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><button id="accueil-charge-oui" type="button" hidden></button><div class="barre"><i></i></div></div>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
@@ -599,7 +617,7 @@
   <span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span>
   <button class="sec btn-accueil">Menu</button>
 </div>
-<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec">Simuler</button><button id="btn-equipements" class="sec">Équipements</button><span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span><button class="sec btn-accueil">Menu</button></div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec" title="Simuler les équipements : R-55 et surcompresseur">Simuler</button><button id="btn-equipements" class="sec" title="Aménager la place de travail">Aménager</button><span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span><button class="sec btn-accueil">Menu</button></div>
 <button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
 <button id="btn-chariot" hidden aria-pressed="false" title="Déplacer le chariot à marteau" aria-label="Déplacer le chariot à marteau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h3v15.5h11"/><rect x="10" y="5" width="5" height="11" rx="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="20" r="2.4" fill="#f2c230"/></svg></button>
 <div id="info-chariot" class="panneau" hidden role="dialog" aria-labelledby="ch-titre">
@@ -647,6 +665,18 @@
     <dt>Plan</dt><dd><kbd>M</kbd> : plan du chantier, pour aller directement à un poste.</dd>
     <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
     <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche, gâchette droite plus vite.</dd>
+  </dl>
+  <dl id="aide-console" hidden>
+    <dt>Joystick gauche</dt><dd><kbd>W</kbd> et <kbd>S</kbd> : avance, ou chenille gauche en mode TRAM.</dd>
+    <dt>Joystick droit</dt><dd>Flèches <kbd>↑</kbd> et <kbd>↓</kbd> : rotation, ou chenille droite en mode TRAM.</dd>
+    <dt>Clavier 12</dt><dd><kbd>1</kbd> à <kbd>6</kbd> : rangée du haut. Avec <kbd>Maj</kbd> : rangée du bas.</dd>
+    <dt>Clavier 8</dt><dd><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> : rangée du haut (0 : START). Avec <kbd>Maj</kbd> : rangée du bas (0 : STOP).</dd>
+    <dt>Arrêt d'urgence</dt><dd><kbd>Espace</kbd>. Encore <kbd>Espace</kbd> pour le tirer.</dd>
+    <dt>Mode</dt><dd><kbd>M</kbd> : TRAM, SET-UP, Drilling.</dd>
+    <dt>Réglages</dt><dd><kbd>Pg préc</kbd> et <kbd>Pg suiv</kbd> : Pull-down. <kbd>Début</kbd> et <kbd>Fin</kbd> : Hold back.</dd>
+    <dt>Aide-foreur</dt><dd><kbd>G</kbd> : lui faire signe.</dd>
+    <dt>Vue libre</dt><dd><kbd>W</kbd>, <kbd>S</kbd> et les flèches font marcher. Prenez les joysticks à la souris.</dd>
+    <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
   </dl>
   <dl id="aide-tactile">
     <dt>Regarder</dt><dd>Glissez un doigt sur l'écran.</dd>
@@ -714,17 +744,35 @@
   <button class="sec btn-accueil">Menu</button>
 </div>
 <div id="ent-carte" hidden><div class="panneau" role="dialog" aria-label="Ligne de la fiche d'entretien"><button class="sec ent-x" id="ent-carte-fermer" aria-label="Fermer">✕</button><div id="ent-carte-contenu"></div></div></div>
-<div id="ent-fiche" hidden><div class="panneau" role="dialog" aria-label="Fiche d'entretien en cours"><div id="ent-fiche-contenu"></div><div class="pied"><button id="ent-fiche-fermer">Fermer</button></div></div></div>
+<div id="ent-fiche" hidden><div class="panneau" role="dialog" aria-label="Fiche d'entretien en cours"><div id="ent-fiche-contenu"></div><div class="pied"><button class="sec" id="ent-fiche-terminer">Terminer la fiche</button><button id="ent-fiche-fermer">Fermer</button></div></div></div>
 <div id="ent-bilan" hidden><div class="panneau" role="dialog" aria-label="Fiche d'entretien corrigée"><div id="ent-bilan-contenu"></div><div class="pied"><button class="sec btn-accueil">Menu</button><button class="sec" id="ent-bilan-zones">Autre zone</button><button id="ent-bilan-rejouer">Recommencer</button></div></div></div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/examples/jsm/utils/BufferGeometryUtils.js":"./vendor/BufferGeometryUtils.js"}}</script>
 <script>
-// Un fichier de code qui n'arrive pas (réseau coupé avant que le jeu soit dans l'appareil) ou un navigateur trop ancien :
-// js/main.js ne tourne pas du tout, et l'écran restait sur « Chargement du chantier… » sans rien dire.
-function codeAbsent() {
-  document.getElementById('charge-txt').textContent = navigator.onLine === false
-    ? 'Pas de réseau, et le jeu n’est pas au complet dans cet appareil. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider ».'
-    : 'Un fichier du jeu n’a pas pu être chargé. Vérifiez le réseau et rechargez la page. Si le message revient, mettez le navigateur à jour.';
+// js/main.js ne tourne pas du tout si un fichier de code n'arrive pas (réseau coupé avant que le jeu soit dans l'appareil), si
+// des fichiers de deux versions se mêlent (mise à jour publiée pendant le chargement) ou si le navigateur est trop ancien :
+// l'écran restait sur « Chargement du chantier… » sans rien dire. Il dit quoi faire, et le bouton remet les fichiers d'accord.
+function codeAbsent(mele) {
+  const $ = id => document.getElementById(id), txt = $('charge-txt'), b = $('charge-recharge'), seul = navigator.onLine === false;
+  $('accueil').hidden = true; $('chargement').hidden = false; $('chargement').classList.remove('fond');
+  txt.textContent = seul ? 'Pas de réseau, et le jeu n’est pas au complet dans cet appareil. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider ».'
+    : (mele ? 'Le jeu n’a pas démarré : une mise à jour est sans doute arrivée pendant le chargement.' : 'Un fichier du jeu n’a pas pu être chargé. Vérifiez le réseau.') + ' Touchez « Recharger le jeu ». Si le message revient, mettez le navigateur à jour.';
+  b.hidden = false;
+  b.onclick = async () => {
+    b.disabled = true;
+    if (navigator.onLine !== false) {
+      txt.textContent = 'Mise à jour des fichiers du jeu…';
+      try {   // le jeu gardé dans l'appareil prend d'abord la nouvelle version, au complet (sw.js)
+        const sw = await navigator.serviceWorker?.getRegistration(); await sw?.update(); const w = sw?.installing;
+        if (w) await new Promise(ok => { w.onstatechange = () => { if (/activated|redundant/.test(w.state)) ok(); }; setTimeout(ok, 120000); });
+      } catch (_) { }
+      // le navigateur peut garder un vieux fichier dix minutes : le code est redemandé au réseau
+      await Promise.all(performance.getEntriesByType('resource').map(r => r.name).filter(u => /\.js(\?|$)/.test(u)).map(u => fetch(u, { cache: 'reload' }).catch(() => { })));
+    }
+    location.reload();
+  };
 }
+// une erreur avant que main.js ait pris la main (celles d'après ont leur propre message : js/demarrage.js)
+addEventListener('error', e => { if (e.target === window && !window.__cubex?.lance && !document.querySelector('#accueil-charge.mal')) codeAbsent(true); });
 </script>
 <script type="module" src="js/main.js" onerror="codeAbsent()"></script>
 </body>

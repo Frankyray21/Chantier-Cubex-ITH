@@ -11,7 +11,7 @@
 const $ = s => document.querySelector(s);
 const garde = (cle, v) => { try { if (v === undefined) return localStorage.getItem(cle); localStorage.setItem(cle, v); } catch (_) { return null; } };
 
-export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) {
+export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, onFenetre }) {
   const corps = document.body;
   corps.classList.toggle('tactile', tactile);
   corps.classList.toggle('cell', cell);
@@ -47,7 +47,8 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   const fenetres = liste([['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-carte', '#ent-carte-fermer'], ['#ent-fiche', '#ent-fiche-fermer'],
     ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]);
   // panneaux posés à côté de la scène : la visite continue derrière, donc Tab peut en sortir ; le reste est pareil
-  const cotes = liste([['#premiers-pas', '#pp-passer'], ['#info-chariot', '#ch-fermer'], ['#sim-equip', '#sim-equip .se-fermer']]);
+  // (aménager : Échap lâche d'abord l'équipement choisi, puis ferme le panneau)
+  const cotes = liste([['#amenager', () => (visible($('#am-sel')) ? '#am-desel' : '#am-fermer')], ['#premiers-pas', '#pp-passer'], ['#info-chariot', '#ch-fermer'], ['#sim-equip', '#sim-equip .se-fermer']]);
   const enHaut = l => { for (let i = l.length - 1; i >= 0; i--) if (visible(l[i].f)) return l[i]; return null; }, dessus = () => enHaut(fenetres);
   for (const x of [...fenetres, ...cotes]) {
     const p = x.f.classList.contains('panneau') ? x.f : x.f.querySelector('.panneau'); if (!p) continue;
@@ -55,6 +56,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     let avant = null, ouverte = visible(x.f);
     new MutationObserver(() => {
       const o = visible(x.f); if (o === ouverte) return; ouverte = o;
+      if (o && fenetres.includes(x)) onFenetre?.();
       if (o) { avant = document.activeElement; if (!x.f.contains(avant)) { p.scrollTop = 0; p.focus({ preventScroll: true }); } }
       else { const a = document.activeElement; if (avant && avant !== document.body && visible(avant) && (!a || a === document.body || x.f.contains(a))) avant.focus({ preventScroll: true }); avant = null; }
     }).observe(x.f, { attributes: true, attributeFilter: ['hidden'] });
@@ -63,7 +65,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     if (e.key !== 'Tab' && e.key !== 'Escape') return;
     const x = dessus() || (e.key === 'Escape' ? enHaut(cotes) : null); if (!x) return;
     if (e.key === 'Escape') {   // une seule fenêtre à la fois : les autres écouteurs d'Échap n'en ferment pas une deuxième
-      if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(x.ferme).click(); }
+      if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(typeof x.ferme === 'function' ? x.ferme() : x.ferme).click(); }
       return;
     }
     const l = [...x.f.querySelectorAll('button, select, input, summary, a[href], [tabindex]')].filter(b => !b.disabled && b.tabIndex >= 0 && visible(b));
@@ -72,12 +74,22 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     if (e.shiftKey ? i <= 0 : i < 0 || i === l.length - 1) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
   }, true);
 
+  // une fenêtre est ouverte par-dessus le jeu : celles d'ici, et celles que les autres modules posent (bilan du pilotage)
+  const fenetreOuverte = () => [...document.querySelectorAll('[aria-modal="true"]')].some(visible);
+
   // manette de jeu : A ou B ferme la fenêtre du dessus. Vrai si une fenêtre est ouverte (l'appui ne va pas à la scène).
   ctl.onFenetre = () => { const x = dessus(); if (x?.ferme) $(x.ferme).click(); return !!x; };
 
   // ---------- aide des touches (H, ou bouton « ? ») ----------
   const aide = $('#aide-touches');
-  const ouvreAide = () => { ctl.libere(); aide.hidden = false; };
+  const ouvreAide = () => {
+    // l'aide de ce qu'on a en main : aux commandes de la Cubex, les touches sont celles de la console
+    const con = jeu.mode === 'pilote';
+    $('#aide-titre').textContent = con ? 'Commandes de la console, au clavier' : 'Commandes';
+    $('#aide-console').hidden = !con; $('#aide-ordi').hidden = con || tactile; $('#aide-tactile').hidden = con || !tactile;
+    $('#btn-premiers-pas').hidden = !modesLibres.has(jeu.mode);   // ces cartes ne tiennent qu'en visite et en repérage
+    ctl.libere(); aide.hidden = false;
+  };
   const fermeAide = () => { aide.hidden = true; };
   $('#aide-fermer').onclick = fermeAide;
   aide.addEventListener('click', e => { if (e.target === aide) fermeAide(); });
@@ -87,7 +99,6 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     if (e.code === 'KeyH' && !e.repeat && accueilVisible() === false) { aide.hidden ? ouvreAide() : fermeAide(); }
     else if (e.code === 'KeyF' && !e.repeat && !accueilVisible() && !tactile) basculePleinEcran();
   });
-  $('#aide-ordi').hidden = tactile; $('#aide-tactile').hidden = !tactile;
 
   // ---------- plein écran ----------
   const pePossible = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -171,5 +182,5 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   // ---------- manette de jeu branchée : on le dit une fois ----------
   ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche.', 4200);
 
-  return { basculePleinEcran, vibre };
+  return { basculePleinEcran, vibre, fenetreOuverte };
 }

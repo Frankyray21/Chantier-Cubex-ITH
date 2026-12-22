@@ -20,7 +20,7 @@ import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
 import { installeDemarrage } from './demarrage.js';
-import { installePerteContexte } from './contexte.js';
+import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
 
@@ -31,7 +31,7 @@ const params = new URLSearchParams(location.search);
 // (v71) le menu est affiché dès maintenant, pendant le chargement (demarrage.js) : l'activité qu'on y touche est retenue
 // et démarre dès que le chantier est prêt
 const dem = installeDemarrage();
-// piloter après un cycle de tiges commencé : la page a été rechargée exprès (piloter()), l'activité demandée est retenue
+// chantier neuf demandé (repart()) : la page a été rechargée exprès, l'activité demandée est retenue
 try { const d = sessionStorage.getItem('cubex-depart'); if (d) { sessionStorage.removeItem('cubex-depart'); document.getElementById(d)?.click(); } } catch (_) { }
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
 // forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
@@ -51,8 +51,26 @@ const mobile = qualite ? qualite === 'mobile' || legere
 // (v59) effets de l'appareil (ombres, nombre de roches et de gouttes, distance de rendu) : allégés sur tablette et dans
 // l'appli Android ; les textures, elles, restent en pleine résolution en qualité max (adapteTextures reçoit « mobile »).
 const tablette = mobile || apk;
+// Version Unreal : une autre page, jamais gardée avec le jeu. Le lien est au menu dès le chargement, et regarde si elle
+// répond avant d'y aller : sans réseau, un toucher fermait la partie sur la page d'erreur du navigateur.
+const lienUnreal = $('#lien-unreal');
+if (lienUnreal) {
+  // (v56) elle pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
+  if (mobile) lienUnreal.textContent = 'Version Unreal (ordinateur, 390 Mo)';
+  // (v57) appli Android : elle n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
+  if (apk) { lienUnreal.href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; lienUnreal.textContent = 'Version Unreal (en ligne, ordinateur)'; }
+  lienUnreal.addEventListener('click', async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // autre onglet : la partie reste ouverte
+    e.preventDefault();
+    const repond = navigator.onLine !== false && await fetch(lienUnreal.href, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout?.(8000) }).then(r => r.ok || r.type === 'opaque', () => false);
+    if (repond) location.href = lienUnreal.href;
+    else Jeu.prototype.toast.call({}, 'La version Unreal a besoin du réseau : elle n\'est pas gardée dans l\'appareil. Votre partie reste ouverte.', 5000);
+  });
+}
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
+// écran gardé allumé en activité, pendant le chargement et un téléchargement (l'appli Android le fait déjà elle-même)
+if (!apk) installeVeille({ verrou: navigator.wakeLock, doc: document, occupe: () => $('#accueil').hidden || !window.__cubex?.pret || horsLigne.occupe });
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
 catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours
@@ -96,8 +114,18 @@ const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('forma
 // première ouverture dans cet appareil : le poids est dit dès le début (données cellulaires) ; ensuite, plus rien à reprendre.
 // Il compte les fichiers chargés au lancement (essais/manifeste.test.mjs le compare à la liste).
 const POIDS_MO = 63; let titreCharge = 'Chargement du chantier…';
-if (!apk && window.caches && !deja()) caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href)
-  .then(r => { if (!r) titreCharge = `Premier chargement (${POIDS_MO} Mo)…`; }).catch(() => { });
+const modelesLa = () => (window.caches ? caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href).then(r => !!r, () => false) : Promise.resolve(false));
+// Sur données cellulaires (ou économie de données demandée à l'appareil), rien ne part avant un oui, ou le retour du Wi-Fi ;
+// ailleurs, et quand l'appareil ne dit pas sur quel réseau il est, le chargement part tout seul comme avant.
+async function accordDonnees() {
+  if (apk || deja() || await modelesLa()) return;
+  titreCharge = `Premier chargement (${POIDS_MO} Mo)…`;
+  const reseau = navigator.connection, compte = () => reseau?.type === 'cellular' || !!reseau?.saveData;
+  if (!compte()) return;
+  const q = dem.demande(`Premier chargement : ${POIDS_MO} Mo, sur vos données cellulaires. En Wi-Fi, il partira tout seul.`, `Charger maintenant (${POIDS_MO} Mo)`);
+  const change = () => { if (!compte()) q.accepte(); }; reseau.addEventListener?.('change', change);
+  await q.reponse; reseau.removeEventListener?.('change', change);
+}
 function deja() { try { return !!localStorage.getItem('cubex-deja-charge'); } catch (_) { return false; } }
 ch.onProgres = (n, t, nom) => dem.progres(`${titreCharge} ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
@@ -211,8 +239,10 @@ function prepareRenduDirect() {
 }
 
 (async () => {
+  window.__cubex.lance = true;   // à partir d'ici, une erreur a son message dans le menu (catch plus bas)
   const [dangers, etapes, ficheEntretien] = await Promise.all(['donnees/dangers_ith004.json', 'donnees/etapes_mise_en_place.json', 'donnees/entretien_mensuel.json'].map(u => fetch(u).then(r => r.json())));
   ch.pointsEntretien = ficheEntretien.points;   // (v76) repères des pièces de la fiche d'entretien, pris avant la fusion du décor
+  await accordDonnees();
   await ch.construit();
   // (v77) les calculs gardés sont tous faits : la séance est vérifiée puis confirmée (ou effacée) pendant que le reste
   // du lancement continue ; rien n'attend après elle
@@ -308,8 +338,8 @@ function prepareRenduDirect() {
   // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige,
   // et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
   const empechement = p => {
-    if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Équipements ».';
-    if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Équipements ».';
+    if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Aménager ».';
+    if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Aménager ».';
     return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
   // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
@@ -397,11 +427,24 @@ function prepareRenduDirect() {
   }
 
   // ---------- boutons ----------
-  const visite = (transport) => {
-    if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) {
-      jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Rechargez la page pour partir en transport.', 4200);
+  // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
+  // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (dans les 10 s) recharge la page et mène
+  // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
+  const neuf = { id: null, fin: 0 };
+  const repart = async (id, nom, suite = '') => {
+    if (neuf.id !== id || performance.now() > neuf.fin) {
+      neuf.id = id; neuf.fin = performance.now() + 10000;
+      jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
       return;
     }
+    neuf.id = null;
+    // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
+    if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
+    try { sessionStorage.setItem('cubex-depart', id); } catch (_) { }
+    location.reload();
+  };
+  const visite = (transport) => {
+    if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
     $('#hud-visite .pastille').textContent = transport ? 'Visite libre : Cubex en position de transport' : 'Visite libre : chantier conforme';
     jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
   };
@@ -437,18 +480,14 @@ function prepareRenduDirect() {
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
-  let neuf = 0;   // jusqu'à quand un second toucher sur « Piloter » recharge la page
   const piloter = (transport) => {
     if (!pil) return;
+    const [depart, nom, autre] = transport ? ['btn-piloter-transport', 'Mât couché', 'Train dans le trou'] : ['btn-piloter-forage', 'Train dans le trou', 'Mât couché'];
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
-    if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
-    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole). On le dit, et un
-    // second toucher recharge la page et mène à la console (l'appli Android n'a pas de bouton pour recharger)
-    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) {
-      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', transport ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); return; }
-      neuf = performance.now() + 10000;
-      jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Touchez encore « Piloter » pour repartir d\'un chantier neuf.', 8000); return;
-    }
+    // console déjà prise dans l'autre état : on reste au menu (il rouvrait l'ancien état, comme si le départ était accepté)
+    if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) { repart(depart, nom, `Pour continuer, touchez « ${autre} ». `); return; }
+    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole)
+    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) { repart(depart, nom); return; }
     if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
@@ -459,18 +498,16 @@ function prepareRenduDirect() {
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
-  // (v56) la version Unreal pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
-  if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
-  // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
-  if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
   if (params.get('cam')) { window.__cam = params.get('cam').split(',').map(Number); $('#accueil').hidden = true; }
   if (params.get('partie')) { jeu.demarreReperer(params.get('partie').split(',')); }
 
   // (v62) interface selon l'appareil : souris verrouillée, touche E, aide H, plein écran, vibration, premiers pas, texte
-  window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell,
+  // une fenêtre qui s'ouvre (aide H, plan) relâche tout, et les touches ne vont plus à la foreuse ni à la marche derrière elle
+  const ui = window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell, onFenetre: () => { ctl.touches.clear(); pil?.console.oublieTouches(); },
     tactile: apk || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) });
+  ctl.occupe = ui.fenetreOuverte; if (pil) pil.console.occupee = ui.fenetreOuverte;
 
   // (v64) son d'ambiance spatial (suit l'état des machines) et plan du chantier
   const sons = installeSons({ ch, camera, ctl, eq, arro }); window.__cubex.sons = sons;
