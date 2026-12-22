@@ -3,6 +3,7 @@
 // et doit finir sans faute ; les verrouillages de sécurité (cadenas, sectionneur, arrêt d'urgence) sont vérifiés.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { MACHINES, R55, BOOSTER, etapeCourante, majEnv } from '../js/equipements/machines.js';
 
 const neuf = () => Object.fromEntries(MACHINES.map(M => [M.id, M.etat0()]));
@@ -112,11 +113,11 @@ test('R-55 : la courroie ne se vérifie que compresseur cadenassé, et le scéna
   const E = neuf(), s = E.r55, S = R55.scenarios[0];
   assert.ok(!R55.agir(s, 'v_courroie', {}).refus); s.verifs = {};         // au départ : cadenas posé, sectionneur ouvert
   R55.agir(s, 'cadenas', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /posez votre cadenas/);
-  R55.agir(s, 'sect', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /ouvrez le sectionneur \(OFF\) et posez votre cadenas/);
+  R55.agir(s, 'sect', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /mettez le sectionneur à OFF et posez votre cadenas/);
   assert.ok(!s.verifs.courroie && !s.tour, 'une vérification refusée ne compte pas');
   // arrêté sans cadenas : le scénario commence par couper et cadenasser, puis se joue jusqu'au bout sans faute ni refus
   const titres = S.etapes.filter(e => !e.fait(s, {})).map(e => e.titre);
-  assert.deepEqual(titres.slice(0, 2), ['Ouvrir le sectionneur (OFF)', 'Poser votre cadenas']);
+  assert.deepEqual(titres.slice(0, 2), ['Mettre le sectionneur à OFF', 'Poser votre cadenas']);
   assert.deepEqual(joue(E, R55, S), []); assert.equal(s.moteur, 'marche');
   // la courroie vérifiée, retirer son cadenas pour démarrer ne ramène pas ces deux étapes (démonstration du surcompresseur)
   assert.ok(S.etapes.slice(0, 2).every(e => e.fait(s, {})));
@@ -145,4 +146,67 @@ test('purge : la démonstration ne fait qu\'un geste, puis attend 0 psi (panne e
     // purge refermée avant 0 psi : on revient à « Ouvrir la purge » au lieu d'attendre pour rien
     const iP = S.etapes.findIndex(e => e.cmd === 'purge'); s.purge = 0; s.p = 40; assert.equal(etapeCourante(S, iP + 1, s, env), iP);
   }
+});
+
+test('vérifications : refusées en marche, sans cadenas ou sous pression, sur les deux machines ; le scénario coupe et vide d\'abord', () => {
+  for (const [M, i] of [[R55, 0], [BOOSTER, 0]]) {
+    const E = neuf(), env = {}, s = E[M.id], S = M.scenarios[i], V = ['v_huile', 'v_boyaux', ...(M === R55 ? ['v_courroie'] : [])];
+    joue(E, M, S, env); s.verifs = {}; assert.ok(s.p >= 100);
+    for (const v of V) assert.match(M.agir(s, v, env).refus, /^Moteur en marche/, v);
+    M.agir(s, 'arret', env); for (const v of V) assert.match(M.agir(s, v, env).refus, /^Pas cadenassé/, v);
+    M.agir(s, 'sect', env); M.agir(s, 'cadenas', env); assert.match(M.agir(s, 'v_boyaux', env).refus, /psi : videz l'air/); assert.deepEqual(s.verifs, {});
+    // machine arrêtée, encore sous pression, sans cadenas : le scénario « Démarrer » se joue sans refus ni faute
+    M.agir(s, 'cadenas', env); M.agir(s, 'sect', env);
+    assert.deepEqual(joue(E, M, S, env), []); assert.equal(s.moteur, 'marche');
+  }
+});
+
+test('sectionneur : on dit « à ON » ou « à OFF », jamais « ouvrir » ou « fermer » (la fiche CUBEX dit « fermer » pour couper)', () => {
+  const textes = []; const lis = x => { if (typeof x === 'string') textes.push(x); else if (typeof x === 'function') textes.push(...[...String(x).matchAll(/'((?:[^'\\\\]|\\\\.)*)'|`((?:[^`\\\\]|\\\\.)*)`/g)].map(m => m[1] ?? m[2])); else if (x && typeof x === 'object') Object.values(x).forEach(lis); };
+  lis(MACHINES); const E = neuf(), s = E.r55; textes.push(R55.agir(s, 'sect', {}).refus); R55.agir(s, 'cadenas', {}); textes.push(R55.agir(s, 'demarrer', {}).refus); R55.agir(s, 'sect', {}); textes.push(R55.agir(s, 'cadenas', {}).refus);
+  const L = textes.filter(t => /sectionneur/i.test(t)); assert.ok(L.length >= 8, `${L.length} textes`);
+  for (const t of L) assert.doesNotMatch(t, /(ouvr|ferm)[a-zé]* (le |un )?sectionneur|sectionneur( 1000 V)?( est)? (ouvert|fermé)/i, t);
+});
+
+// ---------- panneau (js/equipements/simulateur.js), page réduite à ce qu'il touche ----------
+class El {
+  constructor(t) { this.tagName = t; this.children = []; this.dataset = {}; this.style = { setProperty() { } }; this.q = new Map(); this.textContent = ''; const C = this.C = new Set(); this.classList = { add: c => C.add(c), remove: c => C.delete(c), toggle: (c, v) => { if (v ?? !C.has(c)) C.add(c); else C.delete(c); }, contains: c => C.has(c) }; }
+  appendChild(c) { this.children.push(c); return c; } append(...c) { this.children.push(...c); } replaceChildren(...c) { this.children = c; } remove() { } setAttribute() { } addEventListener() { }
+  querySelector(s) { if (!this.q.has(s)) this.q.set(s, new El(s)); return this.q.get(s); } querySelectorAll() { return []; } getBoundingClientRect() { return { width: 100, height: 20, left: 0, top: 0, right: 100, bottom: 20 }; } scrollIntoView() { }
+  tous() { return this.children.flatMap(c => [c, ...(c.tous?.() || [])]); }
+}
+globalThis.document = { createElement: t => new El(t), body: new El('body'), getElementById: () => null };
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() { } }, configurable: true });
+Object.assign(globalThis, { innerWidth: 1200, matchMedia: () => ({ matches: false }) });
+register('./carte-import.mjs', import.meta.url);
+const THREE = await import('../vendor/three.module.min.js'), { installeEquipements } = await import('../js/equipements/simulateur.js');
+function panneau(presents = () => true) {
+  const dits = [], g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(2, 1, 1)));
+  const E = installeEquipements({ pilote: null }, { place() { }, maj() { } }, { presents: t => presents(t) ? [{ racine: g }] : [] }, { toast: t => dits.push(t), onMenu() { }, majOmbres() { } });
+  const p = document.body.children.findLast(c => c.id === 'sim-equip'), avance = s => { for (let i = 0; i < s * 20; i++) E.maj(0.05, true); };
+  const cercles = () => p.querySelector('.se-groupes').tous().filter(b => b.C.has('cible')).map(b => b.dataset.cmd), bouton = t => p.querySelector('.se-scen').tous().find(b => b.textContent === t);
+  return { E, dits, avance, cercles, bouton, p };
+}
+
+test('surcompresseur : R-55 rangé, le scénario « Démarrer » est grisé et dit quoi remettre', () => {
+  const { E, dits, p } = panneau(t => t !== 'r55'); E.ouvre('surcompresseur');
+  const [demarre, arrete] = p.querySelector('.se-scen').tous().filter(b => b.className?.includes('se-scenario'));
+  assert.equal(demarre.disabled, true); assert.ok(!arrete.disabled); assert.match(demarre.tous().map(e => e.textContent).join(' '), /Il faut le Compresseur R-55, et il est rangé/);
+  E.lance('booster-demarrer', false); assert.equal(E.scenario, null); assert.match(dits.at(-1), /remettez-le d'abord/);
+});
+
+test('« Jouer » : aucun bouton entouré tant qu\'on n\'a ni fait d\'erreur ni demandé ; un geste pendant l\'attente compte', () => {
+  const { E, avance, cercles, bouton } = panneau(); E.ouvre('r55'); E.lance('r55-demarrer', false); avance(0.3);
+  assert.deepEqual(cercles(), []);
+  E.action('demarrer'); assert.deepEqual(cercles(), ['v_huile'], 'après une erreur');          // essai de démarrage : hors de l'ordre
+  E.action('v_huile'); avance(0.2); assert.deepEqual(cercles(), [], 'étape suivante : plus rien');
+  bouton('Montrer le bouton').onclick(); assert.deepEqual(cercles(), ['v_courroie'], 'sur demande');
+  for (const c of ['v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(0.2); }
+  avance(5); const S = E.scenario; assert.ok(S.def.etapes[S.i].attente); assert.ok(E.etats.r55.p < 95);
+  E.action('sortie'); assert.match(S.fautes.at(-1).texte, /^Vanne de sortie ouverte à \d+ psi : attendez au moins 100 psi/);
+  // arrêté pendant l'attente : on revient à « Démarrer » au lieu d'attendre pour rien
+  E.action('sortie'); avance(4); E.action('arret'); avance(0.2); assert.equal(S.def.etapes[S.i].titre, 'Démarrer');
+  E.action('demarrer'); avance(30); E.action('sortie'); avance(4); assert.equal(S.fini, true); assert.ok(S.resultat.score < 100, `${S.resultat.score}`);
+  // panne : arrêter pendant « Surveiller la température » reste un bon geste
+  E.lance('r55-panne', false); avance(1); const n = E.scenario.fautes.length; E.action('arret'); assert.equal(E.scenario.fautes.length, n);
 });

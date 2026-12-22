@@ -112,7 +112,9 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       if (b.textContent !== t) b.textContent = t;
       const on = c.on ? !!c.on(s) : c.fait ? !!c.fait(s) : false;
       b.classList.toggle('on', on);
-      b.classList.toggle('cible', !!etape && etape.cmd === id && scen.M === M && !demo);
+      // « Jouer » : le bouton ne s'entoure qu'après une erreur à cette étape, ou sur demande (il l'était toujours : on
+      // finissait à 100 / 100 sans rien lire)
+      b.classList.toggle('cible', !!etape && etape.cmd === id && scen.M === M && !demo && scen.montre === scen.i);
       b.setAttribute('aria-pressed', on);
     }
   }
@@ -143,26 +145,31 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       const bs = el('div', 'se-pied');
       const bd = el('button', demo ? '' : 'sec', demo ? '⏸ Reprendre les commandes' : '▶ Démonstration');
       bd.onclick = () => demo ? arreteDemo('Vous avez les commandes.') : demarreDemo(); bs.appendChild(bd);
+      if (e?.cmd && scen.M === M && !demo && scen.montre !== scen.i) { const bb = el('button', 'sec', 'Montrer le bouton'); bb.onclick = () => { scen.montre = scen.i; majScen(); majUI(true); boutons.get(e.cmd)?.b.scrollIntoView?.({ block: 'nearest' }); }; bs.appendChild(bb); }
       if (scen.M !== M) { const bm = el('button', 'sec', 'Aller à la machine'); bm.onclick = () => choisit(scen.M, true); bs.appendChild(bm); }
       const ba = el('button', 'sec', 'Abandonner'); ba.onclick = () => { arreteDemo(); scen.def.fin?.(etats[scen.M.id]); scen = null; majScen(); majUI(true); }; bs.appendChild(ba);
       d.appendChild(bs); z.appendChild(d); return;
     }
     const d = el('div', 'se-liste'); d.appendChild(el('span', 'se-lib', 'Scénarios'));
     for (const S of M.scenarios) {
-      const b = el('button', 'sec se-scenario'); const best = scores[S.id];
-      b.appendChild(el('b', '', S.titre)); b.appendChild(el('small', '', S.but + (best !== undefined ? ` Meilleur score : ${best}.` : '')));
+      const b = el('button', 'sec se-scenario'), best = scores[S.id], N = present(M) ? manque(S) : null;
+      b.appendChild(el('b', '', S.titre)); b.appendChild(el('small', '', N ? ilManque(N) : S.but + (best !== undefined ? ` Meilleur score : ${best}.` : '')));
       const go = el('span', 'se-depart');
       const jouer = el('button', '', 'Jouer'), voir = el('button', 'sec', '▶ Démonstration');
       jouer.onclick = e => { e.stopPropagation(); lance(M, S, false); }; voir.onclick = e => { e.stopPropagation(); lance(M, S, true); };
       go.append(jouer, voir); b.appendChild(go); b.onclick = () => lance(M, S, false);
-      if (!present(M)) b.disabled = jouer.disabled = voir.disabled = true;
+      if (!present(M) || N) b.disabled = jouer.disabled = voir.disabled = true;
       d.appendChild(b);
     }
     z.appendChild(d);
   }
 
+  // machine dont un scénario a besoin et qui est rangée (le R-55 pour démarrer le surcompresseur) : il restait bloqué sans le dire
+  const manque = S => S.etapes.map(e => e.equipement && parId[e.equipement]).find(N => N && !present(N)) || null;
+  const ilManque = N => `Il faut le ${N.nom}, et il est rangé : remettez-le d'abord avec « Aménager la place de travail ».`;
   function lance(M, S, enDemo) {
-    const s = etats[M.id];
+    const s = etats[M.id], N = manque(S);
+    if (N) { toast(ilManque(N), 4600); return; }
     if (!S.depart(s)) { toast(S.departTxt, 3600); return; }
     if (S.id.endsWith('-demarrer')) s.verifs = {};   // une vérification se refait à chaque démarrage
     s.tour = false; s.signale = false; s.essai = false;
@@ -207,9 +214,11 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (scen && !scen.fini && scen.M === M) {
       if (r.faute) faute(r.faute);
       const i = scen.def.interdit?.find(x => x.cmd === id); if (i && !r.refus) faute({ g: i.g, texte: i.texte });
-      // un geste qui change la machine hors de l'ordre de la procédure : remarque (sans danger direct)
-      if (!r.refus && etape && etape.cmd && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute)
-        faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » avant « ${etape.titre} ».` });
+      // un geste qui change la machine hors de l'ordre de la procédure : remarque (sans danger direct) ; pendant une attente
+      // aussi, sauf ce que l'étape permet (arrêter un compresseur qui chauffe) et l'arrêt d'urgence, jamais compté
+      const horsOrdre = !r.refus && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
+      if (horsOrdre) faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».` });
+      if (r.refus || r.faute || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
     if (r.faute && scen && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
     majUI(true); avanceScen();
