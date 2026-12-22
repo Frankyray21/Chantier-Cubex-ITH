@@ -3,7 +3,16 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
-## Logique et textes du jeu (ronde suivante)
+## Rondes d'améliorations (v80)
+
+- Console de pilotage : au téléphone et à la tablette, touches de 44 points au moins et textes de 12 à 14 points ; la
+  touche demandée est cerclée de bleu ; un message d'alarme reste jusqu'à ce qu'on touche l'écran.
+- Scène : boyaux qui ne se croisent plus et tiennent à leurs raccords, whip checks aux raccords des machines, câble 600 V à
+  plus de 1,3 m du sol, dangers D03, D08, D09, D10, D17 et D20 fidèles à leur fiche, éclats du forage de moins de 5 mm.
+- Premier chargement : 62,6 Mo au lieu de 76,5 (images communes aux travailleurs rangées une seule fois, pièces jamais
+  affichées retirées des modèles ; géométrie, matières et images identiques).
+
+### Logique et textes du jeu
 
 - Piloter : « Que faire ? » fait fermer l'air, l'eau et la pompe à eau avant d'envoyer l'aide-foreur, et ne demande plus un
   geste impossible ; un train lâché se reprend juste avant l'erreur ; but affiché et bilan (gestes, fautes, bon geste, règle).
@@ -95,7 +104,7 @@ tablette lente simulée.
 - **Pas gardé** : la construction de la Cubex et la fusion du décor (elles font des objets three.js qu'il faudrait
   reconstruire de toute façon), le pointage, les normales, le relief, la préparation de l'arrosage et de la saleté,
   l'usure des pièces de détail.
-- **Mesure** : la case « Mesure » du menu affiche une ligne de plus, par exemple « calculs du lancement : 4 relus ».
+- **Mesure** : la case « Images par seconde » du menu affiche une ligne de plus, par exemple « calculs du lancement : 4 relus ».
   `window.__cubex.calculs` (`fin`, `etat`, `ligne`) sert aux bancs.
 - **La preuve** : `outils/mesure/empreinte-scene.cjs <port> <profil> <sortie> 200 '' 3` fait trois visites de suite
   dans le même navigateur (par http://localhost, service worker compris). Les empreintes de la v76 et celles de la v77
@@ -392,6 +401,13 @@ processeur de l'appareil ; le temps de téléchargement, lui, ne change pas.
 Suite du plan « expérience, réalisme, appareils » : deuxième passe sur l'interface, écran par écran. Les 22 écrans du
 jeu ont été capturés sur un téléphone à l'horizontale (658 × 320 points), le même à la verticale et une tablette, puis
 relus un à un. Rien ne change dans la scène ni dans l'image : seulement ce qui se pose par-dessus.
+
+**Depuis la version 80, la console ne rapetisse plus.** Touches et textes gardent leur taille (44 points au moins au doigt ;
+textes de 12 points au moins, 14 sur tablette) et c'est la disposition qui change avec l'écran (`formeConsole`,
+`js/console-echelle.js`) : deux moitiés sous les pouces au téléphone couché, une colonne au téléphone droit, claviers l'un
+sous l'autre ou côte à côte sur tablette et ordinateur. La consigne nomme chaque touche par ce qui est écrit dessus
+(`nommeTouches`), et la vue montre la coche à la table, ses slips compris, dans ce que la console laisse libre (`placeTable`, `visee`). Un message
+bref ne couvre ni cette table ni la consigne. Les réductions en pour cent citées ci-dessous sont celles de la version 71.
 
 - **Console de pilotage sur téléphone** (`js/console.js`, `js/console-echelle.js`). À l'horizontale, la console IP67
   était réduite à 54 % (touches de 37 × 16 points) et la consigne « Que faire ? » se posait sur elle. La consigne tient
@@ -916,10 +932,13 @@ soupape 150 psi ; booster 300–350 psi, soupape 380 psi, arrêt sous 45 psi d'e
 arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4.
 
 **Hors ligne** : `sw.js` (service worker) garde chaque fichier du jeu chargé en ligne. Le bouton « Hors ligne : télécharger
-et valider » de l'accueil télécharge tout le reste (≈ 92 Mo, sans la version Unreal ni quatre modèles archivés) et valide chaque fichier par son
+et valider » de l'accueil télécharge tout le reste (≈ 77 Mo, sans la version Unreal ni quatre modèles archivés) et valide chaque fichier par son
 empreinte SHA-256 (`hors-ligne.json`). À une nouvelle version, seuls les fichiers changés sont retéléchargés. Dans l'appli
 Android, tout est déjà dans l'APK : « Valider » relit les fichiers de l'appli.
 **Avant chaque publication** : `node outils/manifeste-hors-ligne.mjs` (le workflow de l'APK échoue si la liste n'est pas à jour).
+Après l'ajout ou la reprise d'un modèle, `node outils/allege-modeles.mjs` d'abord : il sort de `modeles/` les pièces que
+le jeu ne montre pas (gardées dans `archive/`) et les données qu'aucun shader ne lit, et range dans `modeles/images/` les
+images communes à plusieurs modèles, sans rien recompresser. L'essai `essais/modeles-legers.test.mjs` échoue si on l'oublie.
 
 ## Tablette et téléphone (v56)
 

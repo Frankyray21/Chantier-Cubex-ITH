@@ -1,4 +1,4 @@
-// mesure.js : (v68) fluidité mesurée à l'écran, à la demande (accueil : « Mesure », ou ?mesure=1 dans l'adresse).
+// mesure.js : (v68) fluidité mesurée à l'écran, à la demande (accueil, réglages : « Images par seconde », ou ?mesure=1 dans l'adresse).
 // Les essais du jeu se font sur une émulation, sans vraie carte graphique. Ces quatre lignes disent ce que donne le
 // jeu sur l'appareil qu'on a en main : images par seconde (et la plus longue image de la dernière demi-seconde),
 // netteté choisie par le régulateur (cadence.js) et celle de l'écran, qualité, appels de dessin et triangles par image

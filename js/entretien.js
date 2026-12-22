@@ -94,6 +94,16 @@ export function resoutReperes(ch, points) {
   return sortie;
 }
 
+/**
+ * Nom d'un repère à l'écran : à droite de son disque ; s'il dépassait le bord, du côté où il y a le plus de place, sur
+ * plusieurs lignes au besoin. x : milieu du disque ; W : largeur de l'écran ; long : longueur du nom sur une ligne.
+ */
+export function placeNom(x, W, long) {
+  const droite = W - x - 26, gauche = x - 26, retourne = droite < long && gauche > droite;   // disque, écart et marge : 26 points
+  const max = Math.max(80, Math.floor(retourne ? gauche : droite));
+  return { gauche: retourne, max, lignes: Math.ceil(long / max) };
+}
+
 export class Entretien {
   constructor(ch, ctl, { camera, toast, fiche, onMenu }) {
     Object.assign(this, { ch, ctl, camera, toast, fiche, onMenu });
@@ -219,15 +229,20 @@ export class Entretien {
       m.vu = s.z < 1 && Math.abs(s.x) < 1.1 && Math.abs(s.y) < 1.1 && m.d < 16;
       m.ecran.set((s.x + 1) / 2 * W, (1 - s.y) / 2 * H + m.decale * 34);   // 34 : les deux étiquettes tiennent l'une sous l'autre
       m.el.style.display = m.vu ? '' : 'none';
-      if (m.vu) m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)`;
+      if (!m.vu) continue;
+      const n = m.place = placeNom(m.ecran.x, W, m.largeur), nom = m.el.lastElementChild;
+      m.el.classList.toggle('gauche', n.gauche); m.el.classList.toggle('plie', n.lignes > 1);
+      if (nom.style.maxWidth !== n.max + 'px') nom.style.maxWidth = n.max + 'px';
+      m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)${n.gauche ? ' translateX(calc(30px - 100%))' : ''}`;
     }
     // étiquettes : la plus proche d'abord ; une étiquette qui en chevaucherait une autre ne garde que son numéro
     const poses = [];
     for (const m of this.marques.filter(m => m.vu).sort((a, b) => a.d - b.d)) {
-      const r = { x0: m.ecran.x - 16, x1: m.ecran.x + 22 + m.largeur, y0: m.ecran.y - 16, y1: m.ecran.y + 16 };
+      const { gauche, max, lignes } = m.place, l = Math.min(max, m.largeur), h = Math.max(16, 8 * lignes + 4);
+      const r = { x0: m.ecran.x - (gauche ? 22 + l : 16), x1: m.ecran.x + (gauche ? 16 : 22 + l), y0: m.ecran.y - h, y1: m.ecran.y + h };
       const libre = m.d < 9 && !poses.some(q => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
       m.el.classList.toggle('loin', !libre);
-      poses.push(libre ? r : { x0: r.x0, x1: r.x0 + 32, y0: r.y0, y1: r.y1 });
+      poses.push(libre ? r : { x0: m.ecran.x - 16, x1: m.ecran.x + 16, y0: m.ecran.y - 16, y1: m.ecran.y + 16 });
     }
   }
 

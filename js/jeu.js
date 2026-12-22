@@ -6,6 +6,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
 const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
+/** Durée d'un message bref (ms) : celle qu'on demande, jamais moins que le temps de le lire (0,4 s par mot, 3 s au moins). */
+export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------------- mémoire de « Repérer » ----------------
@@ -150,8 +152,9 @@ export class Jeu {
     $('#bilan-contenu').innerHTML = `
       <h2>Bilan de la partie</h2>
       <div class="score"><b>${trouvees.length} / ${p.erreurs.length}</b> erreurs trouvées<br><span>${pts} / ${tot} points selon la gravité · ${p.rates ? `${sans} (1 point de moins chacun)` : 'rien signalé sans raison'} · ${min} min</span></div>
-      ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
-      ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
+      ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
+      ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
+      <p class="aide">${[...new Set(p.erreurs.map(e => e.d.gravite))].sort().reverse().map(g => `Gravité ${g} : ${GRAV[g].toLowerCase()}.`).join(' ')}</p>
       <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>
       <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie. ${enTout < N ? `Dans cet appareil : ${enTout} des ${N} erreurs du jeu déjà trouvées. Les autres sortiront en premier à la prochaine partie.` : `Dans cet appareil, les ${N} erreurs du jeu ont été trouvées.`}</p>`;
     $('#bilan').hidden = false; $('#hud').hidden = true;
@@ -246,9 +249,18 @@ export class Jeu {
   }
 
   // ---------------- utilitaires ----------------
+  // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
+  // quand elle arrive, on regarde la machine, pas le texte
   toast(t, ms = 2600) {
-    const el = $('#toast'); el.textContent = fr(t); el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
-    clearTimeout(this._t); this._t = setTimeout(() => el.hidden = true, ms);
+    t = fr(t);
+    const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
+    clearTimeout(this._t); this._attend?.();
+    this._t = setTimeout(() => {
+      if (!t.startsWith('⚠')) { el.hidden = true; return; }
+      const E = ['pointerdown', 'keydown'], fin = () => { this._attend(); el.hidden = true; };
+      this._attend = () => { for (const e of E) removeEventListener(e, fin, true); this._attend = null; };
+      for (const e of E) addEventListener(e, fin, true);
+    }, dureeMessage(t, ms));
   }
 
   accueil() {

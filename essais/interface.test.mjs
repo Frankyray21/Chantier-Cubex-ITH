@@ -1,69 +1,100 @@
 // Essais de l'interface selon l'appareil (v71) : node --test essais/interface.test.mjs
-//  - taille de la console de pilotage à l'écran (js/console-echelle.js) : téléphone à l'horizontale, tablette, ordinateur,
-//    téléphone à la verticale, encoche ;
+//  - console de pilotage (js/console-echelle.js) : disposition et tailles selon l'écran, inscriptions des touches, consigne ;
 //  - menu pendant le chargement (js/demarrage.js) : l'activité touchée est retenue, annulée d'un second toucher, lancée
 //    une seule fois quand le chantier est prêt ; échec du chargement ; carte graphique qui lâche.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { echelleConsole, hautConsole, sansClavier, visees, LARGE, HAUT_BOITE, BANDE } from '../js/console-echelle.js';
+import { register } from 'node:module';
+import * as THREE from '../vendor/three.module.min.js';
+import { CIBLE, TOUCHES12, formeConsole, inscription, nommeTouches, sansClavier, visee, visees } from '../js/console-echelle.js';
 import { nomActivite, texteAttente, installeDemarrage } from '../js/demarrage.js';
 
-const pres = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol, `${a} ≠ ${b}`);
-// échelle de la version 70, pour comparer
-const v70 = (l, h, tactile) => Math.max(0.42, Math.min(1, (l - 8) / 820, (h * (tactile ? 0.72 : 0.48)) / 430));
+// [largeur, hauteur, tactile, disposition attendue]
+const ECRANS = [
+  [568, 320, 1, 'paysage'], [640, 300, 1, 'paysage'], [658, 320, 1, 'paysage'], [740, 360, 1, 'paysage'], [780, 280, 1, 'paysage'], [800, 360, 1, 'paysage'], [844, 390, 1, 'paysage'], [932, 430, 1, 'paysage'],
+  [320, 658, 1, 'portrait'], [360, 640, 1, 'portrait'], [360, 740, 1, 'portrait'], [390, 844, 1, 'portrait'], [412, 915, 1, 'portrait'], [600, 960, 1, 'portrait'], [480, 480, 1, 'portrait'],
+  [712, 1138, 1, 'haute'], [768, 1024, 1, 'haute'], [800, 1280, 1, 'haute'],
+  [1024, 768, 1, 'large'], [1138, 712, 1, 'large'], [1280, 800, 1, 'large'],
+  [1000, 520, 0, 'large'], [1280, 720, 0, 'large'], [1366, 650, 0, 'large'], [1560, 590, 0, 'large'], [1920, 1080, 0, 'large'],
+];
 
-test('console : téléphone à l\'horizontale, disposition compacte', () => {
-  const a = echelleConsole({ l: 658, h: 320, tactile: true });
-  assert.equal(a.compacte, true); pres(a.k, (320 - BANDE - 8) / HAUT_BOITE);
-  const b = echelleConsole({ l: 800, h: 360, tactile: true });
-  assert.equal(b.compacte, true); pres(b.k, (360 - BANDE - 8) / HAUT_BOITE);
-});
-
-test('console compacte : tient sous la bande, dans la largeur, et plus grande qu\'en version 70', () => {
-  // téléphones à l'horizontale : de 280 points de haut (barres du navigateur) à 430 (grand téléphone en plein écran)
-  for (const [l, h] of [[568, 320], [640, 300], [658, 320], [740, 360], [780, 360], [800, 360], [780, 280], [832, 384], [915, 412], [932, 430]]) {
-    const { k, compacte } = echelleConsole({ l, h, tactile: true });
-    assert.equal(compacte, true, `${l}×${h}`);
-    assert.ok(LARGE * k <= l - 8 + 1e-6, `${l}×${h} : console plus large que l'écran`);
-    assert.ok(BANDE + 4 + HAUT_BOITE * k <= h - 4 + 1e-6, `${l}×${h} : la console passe sous la bande ou sort de l'écran`);
-    assert.ok(k >= 1.2 * v70(l, h, true), `${l}×${h} : ${k.toFixed(3)} contre ${v70(l, h, true).toFixed(3)} en version 70`);
+test('console : une disposition par écran, jamais une réduction (touches et inscriptions gardent leur taille)', () => {
+  for (const [l, h, t, forme] of ECRANS) for (const grand of [false, true]) {
+    const f = formeConsole({ l, h, tactile: !!t, grand }), ou = `${l}×${h}${grand ? ' texte grand' : ''}`;
+    assert.equal(f.forme, forme, ou);
+    // au doigt : chaque touche du clavier 12 fait au moins 44 points ; la version 79 en donnait 18 à 44 (820 points réduits)
+    // (téléphone de 320 points tenu droit : 48 ; ordinateur : la souris n'en demande pas tant, mais elles les font aussi)
+    assert.ok(f.touche >= CIBLE, `${ou} : touche de ${f.touche.toFixed(1)}`);
+    assert.ok(f.joy >= 2 * CIBLE - 4, `${ou} : joystick de ${f.joy.toFixed(0)}`);
+    // lisible : 12 points et plus au téléphone et à l'ordinateur, 14 et plus sur tablette
+    assert.ok(f.texte >= (t && (forme === 'large' || forme === 'haute') ? 14 : 12), `${ou} : texte de ${f.texte}`);
+    assert.equal(!!f.basse, forme === 'large' && h < 700, `${ou} : fenêtre basse`);
+    if (grand) assert.ok(f.texte > formeConsole({ l, h, tactile: !!t }).texte, `${ou} : « Texte : grand » ne change rien`);
   }
 });
 
-test('console : tablette et ordinateur comme avant', () => {
-  const t = echelleConsole({ l: 1138, h: 712, tactile: true });
-  assert.equal(t.compacte, false); assert.equal(t.k, 1);
-  const tp = echelleConsole({ l: 712, h: 1138, tactile: true });
-  assert.equal(tp.compacte, false); pres(tp.k, 704 / LARGE);
-  const o = echelleConsole({ l: 1280, h: 720 });
-  assert.equal(o.compacte, false);
-  // la console avec sa languette (qui garde sa taille à l'écran) tient dans 48 % de la hauteur, comme en version 70
-  pres(hautConsole(o.k, false), 720 * 0.48); pres(o.k, v70(1280, 720, false), 0.004);
-  assert.equal(echelleConsole({ l: 1920, h: 1080 }).k, 1);
-  // écran tactile en fenêtre moyenne : 72 % de la hauteur, languette de 40 points comprise
-  const m = echelleConsole({ l: 1000, h: 520, tactile: true });
-  assert.equal(m.compacte, false); pres(hautConsole(m.k, true), 520 * 0.72); assert.ok(m.k < 1);
+test('vue du pilotage : la coche à la table tombe à la hauteur demandée, à tous les écrans, même vue de côté', () => {
+  const coche = new THREE.Vector3(2.1, 0.9, 0.2);
+  for (const [l, h] of ECRANS) for (const part of [0.36, 0.5, 0.75]) for (const oeil of [new THREE.Vector3(4.3, 1.95, 0.4), new THREE.Vector3(3.6, 2.05, -2.1)]) {
+    const cam = new THREE.PerspectiveCamera(68, l / h, 0.05, 60), v = visee(oeil, new THREE.Vector3(2.0, 1.2, -0.15), coche, part, cam.fov);
+    cam.rotation.order = 'YXZ'; cam.rotation.set(v.tangage, v.lacet, 0); cam.position.copy(oeil); cam.updateMatrixWorld();
+    const y = (1 - coche.clone().project(cam).y) / 2;
+    assert.ok(Math.abs(y - part) * h < 0.5, `${l}×${h} : la coche est à ${Math.round(y * h)} points, ${Math.round(part * h)} demandés`);
+  }
 });
 
-test('console : téléphone à la verticale, jamais plus large que l\'écran', () => {
-  const a = echelleConsole({ l: 320, h: 658, tactile: true });
-  assert.equal(a.compacte, false); pres(a.k, 312 / LARGE);
-  assert.ok(LARGE * a.k <= 320);                    // elle dépassait de 12 points de chaque côté (plancher de 0,42)
-  const b = echelleConsole({ l: 360, h: 780, tactile: true });
-  pres(b.k, 352 / LARGE); assert.ok(LARGE * b.k <= 360);
-  assert.equal(echelleConsole({ l: 240, h: 500, tactile: true }).k, 0.36);   // plancher
+test('console : téléphone à l\'horizontale, les deux moitiés laissent la scène libre entre elles', () => {
+  for (const [l, h, , forme] of ECRANS.filter(e => e[3] === 'paysage')) {
+    const f = formeConsole({ l, h, tactile: true }), milieu = l - 2 * f.cote;
+    assert.ok(milieu >= 0.58 * l, `${l}×${h} : ${milieu} points libres au milieu`);
+    // colonnes : sélecteur ou E-STOP (140 points) au-dessus du joystick et de ses deux décalques, le tout dans la hauteur
+    assert.ok(140 + f.joy + 2 * (1.15 * 12 + 4) + 12 <= h - 8 + 26, `${l}×${h} : colonne trop haute`);
+  }
 });
 
-test('console : petite fenêtre basse d\'ordinateur, et encoche', () => {
-  const f = echelleConsole({ l: 900, h: 450 });
-  assert.equal(f.compacte, true); assert.equal(f.k, 1);
-  const e = echelleConsole({ l: 800, h: 360, tactile: true, marges: { gauche: 40, bas: 16 } });
-  pres(e.k, (360 - BANDE - 8 - 16) / HAUT_BOITE);
-  const g = echelleConsole({ l: 700, h: 400, tactile: true, marges: { gauche: 44, droite: 44 } });
-  pres(g.k, (700 - 8 - 88) / LARGE);                // la largeur limite : l'encoche compte
-  // une fenêtre carrée ou haute n'est jamais compacte
-  assert.equal(echelleConsole({ l: 480, h: 480, tactile: true }).compacte, false);
-  assert.equal(echelleConsole({ l: 400, h: 481, tactile: true }).compacte, false);
+test('console : encoche et barre de gestes comptées', () => {
+  const sans = formeConsole({ l: 800, h: 360, tactile: true }), avec = formeConsole({ l: 800, h: 360, tactile: true, marges: { gauche: 40, bas: 16 } });
+  assert.ok(avec.touche < sans.touche); assert.ok(avec.joy <= sans.joy);
+  assert.equal(formeConsole({ l: 760, h: 1000, tactile: true, marges: { gauche: 40, droite: 40 } }).forme, 'portrait');   // 680 points utiles
+  // une fenêtre carrée ou haute n'est jamais en deux moitiés
+  assert.notEqual(formeConsole({ l: 480, h: 480, tactile: true }).forme, 'paysage');
+  assert.notEqual(formeConsole({ l: 400, h: 481, tactile: true }).forme, 'paysage');
+});
+
+test('inscriptions du clavier 12 : la même fonction que celle que la touche commande (js/pilotage.js)', async () => {
+  register('./carte-import.mjs', import.meta.url);   // « three » : la copie servie avec le jeu
+  const { FONCTIONS } = await import('../js/pilotage.js'), mots = t => t.toLowerCase().split(/[ :]+/).filter(Boolean);
+  for (const mode of ['forage', 'miseEnPlace']) for (let i = 0; i < 6; i++) for (const r of [0, 1]) {
+    const commande = mots(r ? FONCTIONS[mode][i].bas : FONCTIONS[mode][i].haut), [nom, ...actions] = TOUCHES12[mode][i];
+    const ecrit = mots(`${nom} ${actions[r]}`).filter(m => commande.some(c => /[↑↓]/.test(c)) || !/^[↑↓]$/.test(m));   // flèche en plus du mot : seulement sur la touche
+    for (const m of ecrit) assert.ok(commande.includes(m), `${mode}, colonne ${i + 1} : « ${m} » n'est pas dans « ${commande.join(' ')} »`);
+    assert.ok(inscription(mode, i, r).startsWith(nom + ' ') && inscription(mode, i, r).length > nom.length + 1);
+  }
+  assert.equal(inscription('forage', 5, 0), 'Slips fermer'); assert.equal(inscription('miseEnPlace', 5, 1), 'Extension ↓');
+});
+
+test('consigne : les touches sont nommées par leur inscription, plus jamais par leur place', async () => {
+  const cas = [
+    ['fermez les slips (clavier 12, colonne 6 en haut, touche 6).', 'fermez les slips (touche « Slips fermer », ou 6 au clavier).', 'fermez les slips (touche « Slips fermer »).'],
+    ['Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ouvrez les slips (touche « Slips ouvrir », ou Maj+6 au clavier) : le train pend à la tête.', 'Ouvrez les slips (touche « Slips ouvrir ») : le train pend à la tête.'],
+    ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Mât couché. Mode SET-UP : relevez le mât (touche « Mât relever », ou 4 au clavier).', 'Mât couché. Mode SET-UP : relevez le mât (touche « Mât relever »).'],
+    ['Démarrez le groupe hydraulique : bouton vert du clavier 8 (touche 0), joysticks au neutre.', 'Démarrez le groupe hydraulique : touche verte « START » (touche 0), joysticks au neutre.', 'Démarrez le groupe hydraulique : touche verte « START », joysticks au neutre.'],
+    ['Pivot (colonne 5) et glissière (colonne 3) ; stingers (colonnes 1 et 2) appuient le mât.', 'Pivot et glissière ; stingers appuient le mât.', 'Pivot et glissière ; stingers appuient le mât.'],
+    ['Ouvrez l\'air (clavier 12, colonne 1).', 'Ouvrez l\'air.', 'Ouvrez l\'air.'],
+    ['Montez le train de 0,42 m : joystick gauche vers le haut.', 'Montez le train de 0,42 m : joystick gauche vers le haut.', 'Montez le train de 0,42 m : joystick gauche vers le haut.'],
+  ];
+  for (const [t, ordi, doigt] of cas) { assert.equal(nommeTouches(t), ordi); assert.equal(nommeTouches(sansClavier(t)), doigt); }
+  // toutes les phrases de js/piloter.js et de js/pilotage.js qui citent une place : aucune n'en garde
+  const { readFile } = await import('node:fs/promises');
+  let citees = 0;
+  for (const f of ['piloter.js', 'pilotage.js']) {
+    const src = (await readFile(new URL('../js/' + f, import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\\n]|\\.)*)`/g)) {
+      const t = (m[1] ?? m[2]).replace(/\\'/g, '\''); if (!/colonnes? \d|clavier (8|12)/.test(t)) continue; citees++;
+      for (const u of [nommeTouches(t), nommeTouches(sansClavier(t))]) { assert.doesNotMatch(u, /colonnes? \d|clavier (8|12)/, u); assert.doesNotMatch(u, / {2}| [,.)]|\(\)|\( /, u); }
+    }
+  }
+  assert.ok(citees >= 9, `${citees} phrases citent une touche par sa place`);
 });
 
 test('consigne du pilotage sur écran tactile : sans les rappels de clavier', () => {
@@ -114,26 +145,70 @@ test('consignes de js/piloter.js : plus aucun rappel de clavier après passage, 
 // la commande que chaque consigne demande est cerclée sur la console, et son inscription dit bien la même chose
 test('consignes de js/piloter.js : la commande nommée est cerclée sur la console (essai sur toutes)', async () => {
   const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../js/' + f, import.meta.url), 'utf8');
-  const src = await lit('piloter.js'), con = await lit('console.js'), debut = src.indexOf('function conseil()'), corps = src.slice(debut, src.indexOf('// ---------- chaque image', debut)).replace(/^\s*\/\/.*$/gm, '');
-  const C = Function(con.match(/const COURTS = (\{[\s\S]*?\n\});/)[0] + 'return COURTS;')();
+  const src = await lit('piloter.js'), debut = src.indexOf('function conseil()'), corps = src.slice(debut, src.indexOf('// ---------- chaque image', debut)).replace(/^\s*\/\/.*$/gm, '');
   // première phrase de chaque « return [… » : celle que la consigne affiche en gros
   const textes = [...corps.matchAll(/return \[(?:'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g)].map(m => (m[1] ?? m[2]).replace(/\\'/g, '\'').replace(/\$\{d > 0 [^}]*\}(?= le train)/, 'Montez').replace(/\$\{d > 0 [^}]*\}/, 'vers le haut (W)'));
   assert.ok(textes.length >= 20, `${textes.length} consignes lues`);
   let cerclees = 0;
   for (const t of textes) for (const u of [t, sansClavier(t)]) {   // clavier ou écran tactile : même commande
-    const mode = /Mode SET-UP/.test(t) ? 'miseEnPlace' : 'forage', L = visees(u, mode), nomme = /colonne \d en|joystick (gauche|droit)|bouton (rouge|vert)|Continuez la rotation/.test(t);
+    const mode = /Mode SET-UP/.test(t) ? 'miseEnPlace' : 'forage', L = visees(u, mode), nomme = /colonne \d en|joystick (gauche|droit)|bouton (rouge|vert)|Continuez la rotation|coup bref de rotation inverse/.test(t);
     assert.equal(L.length > 0, nomme, t); assert.deepEqual(visees(u, mode), visees(t, mode));
     if (!nomme) continue; cerclees++;
     if (!/bouton (rouge|vert)/.test(t)) assert.deepEqual(visees(u, 'chenilles'), ['mode:' + mode], 'en TRAM, le mode d\'abord : ' + t);
-    for (const x of L) { const [k, i, r] = x.split(':'); if (k !== '12') continue; const dit = C[mode][i][r];
-      const attendu = /slips/.test(t) && +i === 5 && mode === 'forage' ? /^SLIPS/ : /relevez le mât/.test(t) ? /RELEVER/ : /descendez l'extension/.test(t) ? /EXTENSION ↓/ : /avance rapide/.test(t) ? /AVANCE RAPIDE ↓/
-        : /^Fermez l'air/.test(t) ? /^AIR OFF/ : /^Fermez l'eau/.test(t) ? /^EAU OFF/ : /^Arrêtez la pompe à eau/.test(t) ? /^POMPE EAU OFF/ : null;
+    for (const x of L) { const [k, i, r] = x.split(':'); if (k !== '12') continue; const dit = inscription(mode, +i, +r).toUpperCase();
+      const attendu = /slips/.test(t) && +i === 5 && mode === 'forage' ? /^SLIPS/ : /relevez le mât/.test(t) ? /MÂT RELEVER/ : /descendez l'extension/.test(t) ? /EXTENSION ↓/ : /avance rapide/.test(t) ? /AVANCE RAPIDE ↓/
+        : /^Fermez l'air/.test(t) ? /^AIR OFF/ : /^Fermez l'eau/.test(t) ? /^EAU OFF/ : /^Arrêtez la pompe à eau/.test(t) ? /^POMPE À EAU OFF/ : null;
       assert.ok(attendu, 'consigne sans vérification : ' + t); assert.match(dit, attendu, t); }
   }
   assert.ok(cerclees >= 24, `${cerclees} consignes cerclées`);
   assert.deepEqual(visees('Démarrez le groupe hydraulique : bouton vert du clavier 8, joysticks au neutre.', 'chenilles'), ['8:3:0']);
   assert.deepEqual(visees('Saver sub vissé. Ouvrez les slips (colonne 6 en bas) : le train pend à la tête.', 'forage'), ['12:5:1']);
   assert.deepEqual(visees('Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', 'forage'), []);
+});
+
+test('message bref : le temps de le lire, et une faute attend qu\'on touche', async t => {
+  register('./carte-import.mjs', import.meta.url);
+  const { Jeu, dureeMessage } = await import('../js/jeu.js');
+  assert.equal(dureeMessage('Groupe hydraulique en marche.', 1800), 3000);                       // 3 s au moins
+  assert.equal(dureeMessage('Sortez de la zone du mât : personne à moins de 1,5 m.', 2600), 4800);  // 12 mots (« : » n'en est pas un)
+  assert.equal(dureeMessage('Bref.', 7000), 7000);                                              // jamais moins que demandé
+  const el = { hidden: true, textContent: '', classList: { add() { }, remove() { } } }, ecoutes = new Map();
+  const avant = [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener];
+  globalThis.document = { querySelector: () => el };
+  globalThis.addEventListener = (e, f) => ecoutes.set(e, f); globalThis.removeEventListener = e => ecoutes.delete(e);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const jeu = Object.create(Jeu.prototype);
+  jeu.toast('Groupe hydraulique arrêté.', 1800); t.mock.timers.tick(2900); assert.equal(el.hidden, false); t.mock.timers.tick(200); assert.equal(el.hidden, true);
+  const faute = '⚠ Forage sans eau : poussière de silice. Ouvrez l\'eau.';   // 8 mots : 3,2 s
+  jeu.toast(faute, 1000); t.mock.timers.tick(3000); assert.equal(ecoutes.size, 0);   // pas encore lue : un toucher ne l'efface pas
+  t.mock.timers.tick(600000); assert.equal(el.hidden, false, 'une faute disparaît toute seule');
+  ecoutes.get('pointerdown')(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
+  jeu.toast(faute); t.mock.timers.tick(5000); jeu.toast('Tige rangée au rack.');          // un autre message la remplace
+  assert.equal(ecoutes.size, 0); t.mock.timers.tick(3100); assert.equal(el.hidden, true);
+  [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
+});
+
+test('écran de la console : une alarme y tient en une ligne (son titre), la console ne bouge pas sous les doigts', async () => {
+  const { readFile } = await import('node:fs/promises'), src = (await readFile(new URL('../js/pilotage.js', import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+  let n = 0;
+  for (const m of src.matchAll(/alarme\(('[a-z]+')(?: \+ \w+)?, ([^\n]*)/g)) for (const x of m[2].matchAll(/'((?:[^'\\]|\\.){14,})'|`((?:[^`\\]|\\.){14,})`/g)) {
+    const titre = nommeTouches(sansClavier((x[1] ?? x[2]).replace(/\\'/g, '\''))).split(' : ')[0]; n++;
+    assert.ok(titre.length <= 44, `${titre.length} signes : ${titre}`);   // écran de la console sur tablette de 1280 points : 46 signes
+  }
+  assert.ok(n >= 25, `${n} alarmes`);
+});
+
+test('repère d\'entretien : son nom ne sort jamais de l\'écran', async () => {
+  register('./carte-import.mjs', import.meta.url);
+  const { placeNom } = await import('../js/entretien.js');
+  for (const W of [320, 360, 390, 740, 1280]) for (const long of [60, 130, 210, 300]) for (let x = 0; x <= W; x += 5) {
+    const n = placeNom(x, W, long), large = Math.min(n.max, long);
+    // du bord du disque à celui du nom, dans l'écran (sauf un nom de 80 points au moins sur un écran où rien ne tient)
+    if (n.gauche) assert.ok(x - 22 - large >= 0, `${W} : ${x}, ${long}`); else assert.ok(x + 22 + large <= W || n.max === 80, `${W} : ${x}, ${long}`);
+    assert.ok(n.max * n.lignes >= long);
+  }
+  assert.deepEqual(placeNom(100, 1280, 210), { gauche: false, max: 1154, lignes: 1 });       // de la place à droite : comme avant
+  assert.equal(placeNom(330, 360, 210).gauche, true); assert.equal(placeNom(180, 360, 240).lignes, 2);
 });
 
 // ---------- faux éléments de page, juste ce que demarrage.js touche ----------

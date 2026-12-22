@@ -138,7 +138,7 @@
   .score b { font-size: 26px; } .score span { color: var(--doux); font-size: 13.5px; }
   #bilan ul { margin: 0; padding-left: 18px; } #bilan li { margin: 4px 0; }
   .lien { background: none; color: var(--texte); padding: 0; text-decoration: underline; font-weight: 500; text-align: left; }
-  .g { font-size: 12px; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+  .g { font-size: 12px; padding: 1px 6px; border-radius: 6px; font-weight: 700; white-space: nowrap; }
   .g.g3 { background: #7d1f14; } .g.g2 { background: #7a4610; } .g.g1 { background: #4c4f17; }
   .aide { color: var(--doux); font-size: 13px; }
   /* ordonner */
@@ -358,7 +358,7 @@
     .piloter { grid-column: 1 / -1; } .piloter .depart { margin-top: 6px; }
     #accueil .note { display: none; }
     .hl-ligne { margin-top: 8px; gap: 6px; } .hl-ligne button, .hl-ligne select { padding: 6px 8px; font-size: 13px; } #qualite-actuelle { display: none; }
-    /* (v68) les réglages se déplient d'un toucher : l'accueil tient sans défiler, même avec « Mesure » en plus */
+    /* (v68) les réglages se déplient d'un toucher : l'accueil tient sans défiler, même avec « Images par seconde » en plus */
     .regl { gap: 6px; } #btn-reglages { display: inline-block; } #ligne-qualite:not(.ouvert) { display: none; }
   }
   /* (v71) quatre colonnes au lieu de trois : le menu tient sur deux rangées, ce qui laisse en bas la place du lien Unreal
@@ -439,6 +439,8 @@
   .ent-marque i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 14px system-ui, sans-serif; font-style: normal; background: var(--jaune); color: #111; box-shadow: 0 0 0 3px #000, 0 0 14px #f2c23088; }
   .ent-marque.energie i { background: var(--rouge); color: #fff; box-shadow: 0 0 0 3px #000, 0 0 14px #e0503a88; } .ent-marque.energie svg { width: 15px; height: 16px; }
   .ent-marque span { background: #111315e8; border: 1px solid var(--bord); border-radius: 8px; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
+  /* près du bord droit, le nom passe à gauche du disque (js/entretien.js, placeNom) : il sortait de l'écran sur téléphone */
+  .ent-marque.gauche { flex-direction: row-reverse; } .ent-marque.plie span { white-space: normal; line-height: 1.2; }
   .ent-marque.loin span { display: none; } .ent-marque.survol i { transform: scale(1.25); background: #fff; } .ent-marque.survol span { display: block; border-color: var(--jaune); }
   #ent-hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; z-index: 10; flex-wrap: wrap; }
   #ent-hud button { padding: 8px 14px; } #ent-btn-suite.pret { background: var(--jaune); color: #111; border-color: var(--jaune); }
@@ -555,13 +557,13 @@
 <div id="scene"></div>
 <div id="reticule"></div>
 <div id="mesure" hidden aria-hidden="true"></div>
-<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 79 · 2026-12-22</div>
+<div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 80 · 2026-12-22</div>
 
 <div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div></div></div>
 
 <div id="accueil" hidden>
   <div class="panneau">
-    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v79</small></h1>
+    <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v80</small></h1>
     <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><div class="barre"><i></i></div></div>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
@@ -583,7 +585,7 @@
       </select><span id="qualite-actuelle"></span></span>
       <span class="regl"><label for="sel-texte">Texte</label><select id="sel-texte"><option value="normal">Normal</option><option value="grand">Grand</option></select></span>
       <span class="regl"><label for="sel-son">Son</label><select id="sel-son"><option value="oui">Activé</option><option value="non">Coupé</option></select></span>
-      <label class="regl coche" for="chk-mesure" title="Affiche pendant le jeu les images par seconde, la netteté et la puce graphique de cet appareil. Rien n'est envoyé."><input type="checkbox" id="chk-mesure">Mesure</label>
+      <label class="regl coche" for="chk-mesure" title="Affiche pendant le jeu les images par seconde, la netteté et la puce graphique de cet appareil. Rien n'est envoyé."><input type="checkbox" id="chk-mesure">Images par seconde</label>
     </div>
     <p class="note"><span class="note-clavier">Ordinateur : cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. </span>Tablette et téléphone : glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
   </div>
@@ -687,7 +689,7 @@
 <div id="ordonner" hidden>
   <div class="panneau" role="dialog" aria-labelledby="ord-titre">
     <h2 id="ord-titre">Ordonner les étapes de mise en place</h2>
-    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite ; au clavier, Tab puis ↑ ↓). Deux étapes d'un même groupe peuvent s'échanger. Les étapes conditionnelles sont indiquées en orange.</p>
+    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite<span class="note-clavier"> ; au clavier, Tab puis ↑ ↓</span>). « Suspendre le câble » et « Placer les boyaux loin des roches » vont dans l'ordre que vous voulez. Les étapes conditionnelles sont indiquées en orange.</p>
     <div class="defile"><ol id="cartes"></ol></div>
     <p id="ord-resultat" role="status"></p>
     <div class="pied" style="margin:10px 0 0"><button class="sec btn-accueil">Menu</button><button class="sec" id="btn-melanger">Mélanger</button><button id="btn-verifier">Vérifier</button></div>
