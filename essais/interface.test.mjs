@@ -177,6 +177,19 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
 });
 
+test('repère d\'entretien : son nom ne sort jamais de l\'écran', async () => {
+  register('./carte-import.mjs', import.meta.url);
+  const { placeNom } = await import('../js/entretien.js');
+  for (const W of [320, 360, 390, 740, 1280]) for (const long of [60, 130, 210, 300]) for (let x = 0; x <= W; x += 5) {
+    const n = placeNom(x, W, long), large = Math.min(n.max, long);
+    // du bord du disque à celui du nom, dans l'écran (sauf un nom de 80 points au moins sur un écran où rien ne tient)
+    if (n.gauche) assert.ok(x - 22 - large >= 0, `${W} : ${x}, ${long}`); else assert.ok(x + 22 + large <= W || n.max === 80, `${W} : ${x}, ${long}`);
+    assert.ok(n.max * n.lignes >= long);
+  }
+  assert.deepEqual(placeNom(100, 1280, 210), { gauche: false, max: 1154, lignes: 1 });       // de la place à droite : comme avant
+  assert.equal(placeNom(330, 360, 210).gauche, true); assert.equal(placeNom(180, 360, 240).lignes, 2);
+});
+
 // ---------- faux éléments de page, juste ce que demarrage.js touche ----------
 class Faux {
   constructor(nom, attrs = {}) {
