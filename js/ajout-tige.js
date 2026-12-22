@@ -229,6 +229,30 @@ export function commenceAjout(p) {
   };
 }
 
+// ---------- départ au menu ----------
+/**
+ * Bouton « Ajouter une tige » de la tuile « Piloter ». La foreuse garde son état (simulation continue) : quand un autre exercice
+ * ou un cycle de tiges est commencé, le premier toucher le dit, le second (dans les 10 s) repart d'un chantier neuf sur le
+ * départ demandé. L'inverse aussi : « Train dans le trou » ou « Mât couché » touché pendant qu'on ajoute une tige. Le reste
+ * de la tuile garde ses propres règles (main.js).
+ */
+export function installeDepartAjout({ tuile, pilote, empeche, commence, repart, entre, toast, horloge = () => performance.now() }) {
+  const neuf = { id: null, fin: 0 };
+  tuile.addEventListener('click', e => {
+    const b = e.target.closest('button') || tuile.querySelector('#btn-piloter-forage'), ajout = b.id === 'btn-piloter-ajout', p = pilote();
+    if (!ajout && !(p.prend && p.ajout)) return;
+    e.stopImmediatePropagation();
+    const non = empeche(); if (non) { toast(non, 3600); return; }
+    if (p.prend ? ajout !== !!p.ajout : commence()) {
+      if (neuf.id === b.id && horloge() < neuf.fin) { repart(b.id); return; }
+      neuf.id = b.id; neuf.fin = horloge() + 10000;
+      toast(`${p.prend ? 'Un autre exercice est commencé à la console' : 'Le cycle de tiges est commencé'} : la foreuse garde son état. Touchez encore ce bouton pour repartir d'un chantier neuf.`, 8000);
+      return;
+    }
+    entre();
+  }, true);
+}
+
 // ---------- « Que faire ? » (piloter.js l'appelle quand le groupe tourne, sans l'aide au mât ni train échappé) ----------
 /** Rend [consigne, précision] selon l'état de la machine, quel que soit le chemin pris pour y arriver. */
 export function conseilAjout(p) {

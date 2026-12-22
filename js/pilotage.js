@@ -62,8 +62,8 @@ export const FAUTES = [
   [/^Forage sans eau/, 'Forage sans eau : poussière de silice', 'Ouvrez l\'eau avant de forer.'],
   [/^Les slips frappent la tige qui tourne/, 'Slips fermés sur une tige qui tourne', 'Arrêtez la rotation, puis fermez les slips.'],
   [/^Les slips frappent la tige : la coche/, 'Slips fermés à côté de la coche', 'Amenez la coche à la table, puis fermez les slips.'],
-  [/^Slips fermés sur le train vissé/, 'Avance forcée, slips fermés', 'Ouvrez les slips avant de monter ou de descendre le train.'],
   [/^Rotation inverse : la tige se dévisse/, 'Rotation inverse au lieu de visser la tige', 'Pour serrer une tige : rotation avant, joystick droit vers le haut.'],
+  [/^Slips fermés sur le train vissé/, 'Avance forcée, slips fermés', 'Ouvrez les slips avant de monter ou de descendre le train.'],
   [/la machine s'arrête là/, 'Rotation gardée après la casse du joint', 'Relâchez dès que le joint casse : l\'aide-foreur finit de dévisser à la main.'],
   [/^Train de tiges dans le/, 'Mât commandé avec le train de tiges dans le trou', 'Réglez le mât avant de forer, ou sortez d\'abord toutes les tiges.'],
   [/^Pied du mât au sol/, 'Mât couché avec le pied au sol', 'Remontez l\'extension avant de coucher le mât.'],
@@ -231,6 +231,7 @@ export class Pilotage {
 
   // ---------- alarmes ----------
   alarme(cle, texte, grave = false) {
+    if (cle === 'main' && this.ajout && !(texte = this.ajout.devisse(this.tiges.length - 1))) return;   // ici, la machine dévisse la tête jusqu'au bout
     if (this.actives.has(cle)) return;
     this.actives.set(cle, texte);
     this.alarmes.unshift({ t: this.temps, texte, grave });
@@ -495,23 +496,27 @@ export class Pilotage {
         let j = null;   // index de joint (dans joints) ou 'saver'
         for (let i = bas; i < top; i++) if (gTete.includes(i + 1) && this.joints[i].e > 0) { j = i; break; }
         if (j === null) j = 'saver';
-        // tige posée sur celle des slips, rotation avant : le saver sub se serre d'abord, puis le joint du bas s'engage
-        const visse = repose && tours > 0;
-        if (visse) j = gTete.slice(0, -1).find(i => this.joints[i].e < TOURS) ?? (this.saver.e < TOURS ? 'saver' : bas);
+        // tige ajoutée, posée sur celle des slips, rotation avant : le saver sub se serre d'abord, puis le joint du bas s'engage
+        if (this.ajout && repose && tours > 0) {
+          const suite = () => gTete.slice(0, -1).find(i => this.joints[i].e < TOURS) ?? (this.saver.e < TOURS ? 'saver' : bas);
+          j = suite(); const K = j === 'saver' ? this.saver : this.joints[j];
+          if (j !== bas && K.e + tours >= TOURS) {   // celui-ci est serré à fond : le couple passe au joint suivant
+            tours -= TOURS - K.e; K.e = TOURS; K.serre = true; K.casse = false; if (j === 'saver') s.dx = this.dxDe(this.haut(top), TOURS);
+            j = suite();
+          }
+        }
         const J = j === 'saver' ? this.saver : this.joints[j];
         if (tours < 0) {   // rotation inverse : le joint casse puis se dévisse
           const avant = J.e;
           J.e = Math.max(0, J.e + tours);
           if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; J.serre = false; this.evenement(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
-          const trop = j === 'saver' && TOURS - J.e > 1.5 && (this.ajout ? this.ajout.devisse(top) : 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.');
-          if (trop) { main = true; this.alarme('main', trop); }
+          if (j === 'saver' && TOURS - J.e > 1.5) { main = true; this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.'); }
           if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.evenement(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
           s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
         } else {           // rotation avant : le joint se resserre, puis la tête cale
           J.e = Math.min(TOURS, J.e + tours);
-          if (visse && j === 'saver') s.dx = this.dxDe(this.haut(top), J.e);   // l'avance suit le filet : la tige reste posée
-          if (J.e >= TOURS) J.serre = true;
-          if (J.e >= TOURS && !visse) { serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
+          if (repose && j === 'saver') s.dx = this.dxDe(this.haut(top), J.e);   // l'avance suit le filet : la tige reste posée
+          if (J.e >= TOURS) { J.serre = serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
           J.casse = J.casse && J.e < TOURS;
         }
         // les tiges au-dessus du joint tournent avec la tête

@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { Pilotage } = await import('../js/pilotage.js');
-const { commenceAjout, conseilAjout, tigeDuRack, ETAPES_AJOUT, MESSAGES_AJOUT } = await import('../js/ajout-tige.js');
+const { installeDepartAjout, commenceAjout, conseilAjout, tigeDuRack, ETAPES_AJOUT, MESSAGES_AJOUT } = await import('../js/ajout-tige.js');
 const { visees } = await import('../js/console-echelle.js');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
@@ -169,11 +169,12 @@ test('rotation inverse au lieu de visser : dit tout de suite, faute au bilan, la
   suis(p, () => p.avancement().atteint); assert.deepEqual(fautes(p), ['Rotation inverse au lieu de visser la tige']);
 });
 
-test('reforer sans eau : la faute est au bilan, la foration compte quand même', () => {
+test('reforer sans eau : la faute est au bilan, et l\'exercice se finit une fois l\'eau ouverte', () => {
   const { p } = monte(); suis(p, () => p.partie.gestes.jointsSerres === 1 && p.tenue < 0 && p.s.tables >= 0.95);
   tient(p, 'slips:bas', 0.3); tient(p, 'air:haut', 0.1); assert.match(conseilAjout(p)[0], /^Ouvrez l'eau/);
   p.cmd.joyD = 1; joue(p, 12); lache(p); joue(p, 1);
-  assert.deepEqual(fautes(p), ['Forage sans eau : poussière de silice']); assert.equal(p.avancement().fait, 4);
+  assert.deepEqual(fautes(p), ['Forage sans eau : poussière de silice']);
+  p.demarre(); suis(p, () => p.avancement().atteint && p.s.eau); assert.equal(p.bilan().fautes, 1);
 });
 
 test('retour au menu pendant que l\'aide travaille : la tige est au mât, l\'aide à sa place, rien en double', () => {
@@ -193,7 +194,29 @@ test('rack vide de tiges à prendre : dit, sans impasse muette', () => {
 test('menu, « Que faire ? » et bilan : le départ existe, et « Mât couché » mène à la suite', async () => {
   const lis = f => readFile(new URL('../' + f, import.meta.url), 'utf8'), [html, main, pil] = await Promise.all(['index.html', 'js/main.js', 'js/piloter.js'].map(lis));
   assert.match(html, /<button id="btn-piloter-ajout" type="button"[^>]*>Ajouter une tige<\/button>/);
-  assert.match(main, /\$\('#btn-piloter-ajout'\)\.onclick/);
+  assert.match(main, /installeDepartAjout\(\{ tuile: \$\('#btn-piloter'\)/);
   assert.match(pil, /if \(p\.ajout\) return conseilAjout\(p\);/);
   assert.match(pil, /Suite : le marteau et la bit, puis les tiges/); assert.match(pil, /btnSuite\.hidden = !\(b\.mat && b\.atteint\)/);
+});
+
+test('départ au menu : l\'exercice s\'ouvre ; un autre exercice ou un cycle commencé demande un second toucher, qui repart à neuf', () => {
+  const etat = { prend: false, ajout: null }, dit = [], repart = []; let ecoute, ouvre = 0, t = 0, cycle = false, la = true;
+  const forage = { id: 'btn-piloter-forage' };
+  installeDepartAjout({ tuile: { addEventListener: (n, f, capture) => { assert.equal(n, 'click'); assert.equal(capture, true); ecoute = f; }, querySelector: () => forage },
+    pilote: () => etat, empeche: () => la ? null : 'La foreuse est retirée', commence: () => cycle, repart: id => repart.push(id), entre: () => ouvre++, toast: m => dit.push(m), horloge: () => t });
+  /** Touche un bouton de la tuile (null : la tuile elle-même) ; vrai si le départ d'origine n'est pas dérangé. */
+  const touche = id => { let arrete = false; ecoute({ target: { closest: () => id && { id } }, stopImmediatePropagation: () => { arrete = true; } }); return !arrete; };
+  // chantier neuf : les deux départs d'origine ne sont pas touchés, le nouveau s'ouvre
+  assert.ok(touche('btn-piloter-forage')); assert.ok(touche('btn-piloter-transport')); assert.ok(touche(null)); assert.equal(ouvre, 0);
+  assert.ok(!touche('btn-piloter-ajout')); assert.equal(ouvre, 1);
+  // foreuse retirée, puis cycle de tiges commencé : le message, puis le second toucher ; trop tard, le message revient
+  la = false; touche('btn-piloter-ajout'); assert.match(dit.pop(), /retirée/); la = true; cycle = true;
+  touche('btn-piloter-ajout'); assert.match(dit.pop(), /cycle de tiges est commencé/); t = 10001; touche('btn-piloter-ajout'); assert.equal(dit.length, 1); assert.deepEqual(repart, []);
+  t += 9000; touche('btn-piloter-ajout'); assert.deepEqual(repart, ['btn-piloter-ajout']); cycle = false;
+  // autre exercice à la console, puis l'inverse : on ajoute une tige, et on touche un autre départ ou la tuile
+  etat.prend = true; t += 20000; dit.length = 0; touche('btn-piloter-ajout'); assert.match(dit.pop(), /autre exercice est commencé/);
+  etat.ajout = {}; touche('btn-piloter-ajout'); assert.equal(ouvre, 2, 'même exercice : la console reprend');
+  for (const id of ['btn-piloter-transport', null]) { t += 20000; repart.length = 0; assert.ok(!touche(id)); assert.match(dit.pop(), /autre exercice/); touche(id); assert.deepEqual(repart, [id || 'btn-piloter-forage']); }
+  // deux boutons différents touchés de suite : chacun demande son second toucher
+  t += 20000; repart.length = 0; touche('btn-piloter-transport'); touche(null); assert.deepEqual(repart, []); assert.equal(ouvre, 2);
 });
