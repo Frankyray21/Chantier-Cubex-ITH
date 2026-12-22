@@ -502,6 +502,9 @@
     #ordonner .defile { grid-area: 3 / 1 / 5 / 2; } #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; margin: 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding-inline: 10px; }
     #ord-resultat { grid-area: 4 / 2; font-size: 13px; line-height: 1.35; overflow: auto; }
     #plan .panneau { padding: 8px 14px; } #plan .aide { margin: 2px 0 4px; }
+    /* équipements : le panneau défile d'un bloc sous son titre, comme l'aménagement (deux listes de moins de 90 points) */
+    #sim-equip { overflow-y: auto; overscroll-behavior: contain; } #sim-equip > * { flex: none; } .se-liste, .se-defile { max-height: none; overflow: visible; }
+    #se-bulle { transform: none !important; transition: none; left: max(10px, env(safe-area-inset-left)); top: 10px; max-width: calc(48vw - 24px); }
     /* le message bref se posait au centre de l'écran, sur ce qu'on vise ; panneau à droite : il reste à sa gauche */
     body:not(.pilote) #toast { top: calc(62px + env(safe-area-inset-top)); bottom: auto; }
     body:is(.sim-equip, .amenager) #toast { top: 88px; right: min(390px, 53vw); max-width: calc(47vw / var(--zoom) - 16px); }
@@ -514,6 +517,21 @@
     #cartes { gap: 5px; } .carte { padding: 7px 8px; gap: 8px; font-size: 14px; line-height: 1.3; } .carte .poignee { margin: -7px -8px -7px 0; width: 44px; }
   }
   @media (max-width: 600px), (max-height: 480px) { #ordonner .sous:has(~ #ord-resultat:not(:empty)) { display: none; } }
+  /* téléphone à la verticale : pendant un scénario, le panneau défile d'un bloc (il restait 65 à 110 points aux commandes) ;
+     la bulle de la démonstration va dans la scène (près du doigt, elle couvrait « Reprendre les commandes ») */
+  @media (max-width: 700px) and (min-height: 481px) {
+    #sim-equip:has(.se-encours, .se-bilan) { overflow-y: auto; overscroll-behavior: contain; } #sim-equip:has(.se-encours, .se-bilan) > * { flex: none; }
+    #sim-equip:has(.se-encours, .se-bilan) .se-defile { overflow: visible; }
+    #se-bulle { transform: none !important; transition: none; left: 10px; top: auto; bottom: calc(56dvh + 170px + env(safe-area-inset-bottom)); }
+  }
+  /* … le titre et l'étape en cours restent en vue */
+  @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
+    #sim-equip { scroll-padding: 210px 0 12px; }
+    .se-tete { position: sticky; top: -10px; z-index: 2; margin: -10px -10px 0; padding: 10px 10px 4px; background: #1c1f22; border-radius: 14px 14px 0 0; }
+    .se-scen:has(.se-encours) { position: sticky; top: 48px; z-index: 1; background: #1c1f22; }
+  }
+  /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
+  @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }
 </style>
 </head>
 <body>
