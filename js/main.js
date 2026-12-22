@@ -20,7 +20,7 @@ import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
 import { installeDemarrage } from './demarrage.js';
-import { installePerteContexte } from './contexte.js';
+import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
 
@@ -69,6 +69,8 @@ if (lienUnreal) {
 }
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
+// écran gardé allumé en activité, pendant le chargement et un téléchargement (l'appli Android le fait déjà elle-même)
+if (!apk) installeVeille({ verrou: navigator.wakeLock, doc: document, occupe: () => $('#accueil').hidden || !window.__cubex?.pret || horsLigne.occupe });
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
 catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours

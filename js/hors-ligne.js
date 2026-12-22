@@ -164,5 +164,5 @@ export function installeHorsLigne({ apk = false } = {}) {
   bValide.onclick = () => valider();
   addEventListener('online', () => { if (!fen.hidden && !occupe) resume().catch(enPanne); });
   resume().catch(enPanne);
-  return { resume, telecharger, valider, rechargeable };
+  return { resume, telecharger, valider, rechargeable, get occupe() { return occupe; } };
 }
