@@ -42,6 +42,8 @@ android {
 tasks.register('copieSite', Sync) {
     from(racine) {
         include 'index.html', 'hors-ligne.json', 'js/**', 'modeles/**', 'textures/**', 'decals/**', 'donnees/**', 'vendor/**'
+        // modèles que le jeu n'affiche plus : même liste que ARCHIVES dans outils/manifeste-hors-ligne.mjs
+        exclude 'modeles/SM_Marteau_4po.glb', 'modeles/SM_Tige_5_1_2po_5pi_Noire.glb', 'modeles/SM_Tige_5pi_Noire.glb', 'modeles/galerie_hd.glb'
     }
     into "$buildDir/site-assets/site"
 }

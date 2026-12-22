@@ -43,13 +43,15 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
 
   // ---------- fenêtres au clavier : le focus y entre à l'ouverture, Tab n'en sort pas, Échap ferme, et le focus revient
   // au bouton de départ. [fenêtre, bouton qu'Échap actionne] ; la dernière de la liste est au-dessus des autres.
-  const fenetres = [['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-fiche', '#ent-fiche-fermer'],
-    ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]
-    .map(([s, b]) => ({ f: $(s), ferme: b })).filter(x => x.f);
-  const dessus = () => { for (let i = fenetres.length - 1; i >= 0; i--) if (visible(fenetres[i].f)) return fenetres[i]; return null; };
-  for (const x of fenetres) {
-    const p = x.f.querySelector('.panneau'); if (!p) continue;
-    p.tabIndex = -1; p.setAttribute('aria-modal', 'true');
+  const liste = l => l.map(([s, b]) => ({ f: $(s), ferme: b })).filter(x => x.f);
+  const fenetres = liste([['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-carte', '#ent-carte-fermer'], ['#ent-fiche', '#ent-fiche-fermer'],
+    ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]);
+  // panneaux posés à côté de la scène : la visite continue derrière, donc Tab peut en sortir ; le reste est pareil
+  const cotes = liste([['#premiers-pas', '#pp-passer'], ['#info-chariot', '#ch-fermer'], ['#sim-equip', '#sim-equip .se-fermer']]);
+  const enHaut = l => { for (let i = l.length - 1; i >= 0; i--) if (visible(l[i].f)) return l[i]; return null; }, dessus = () => enHaut(fenetres);
+  for (const x of [...fenetres, ...cotes]) {
+    const p = x.f.classList.contains('panneau') ? x.f : x.f.querySelector('.panneau'); if (!p) continue;
+    p.tabIndex = -1; if (fenetres.includes(x)) p.setAttribute('aria-modal', 'true');
     let avant = null, ouverte = visible(x.f);
     new MutationObserver(() => {
       const o = visible(x.f); if (o === ouverte) return; ouverte = o;
@@ -59,7 +61,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   }
   addEventListener('keydown', e => {
     if (e.key !== 'Tab' && e.key !== 'Escape') return;
-    const x = dessus(); if (!x) return;
+    const x = dessus() || (e.key === 'Escape' ? enHaut(cotes) : null); if (!x) return;
     if (e.key === 'Escape') {   // une seule fenêtre à la fois : les autres écouteurs d'Échap n'en ferment pas une deuxième
       if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(x.ferme).click(); }
       return;
@@ -69,6 +71,9 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     const i = l.indexOf(document.activeElement);
     if (e.shiftKey ? i <= 0 : i < 0 || i === l.length - 1) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
   }, true);
+
+  // manette de jeu : A ou B ferme la fenêtre du dessus. Vrai si une fenêtre est ouverte (l'appui ne va pas à la scène).
+  ctl.onFenetre = () => { const x = dessus(); if (x?.ferme) $(x.ferme).click(); return !!x; };
 
   // ---------- aide des touches (H, ou bouton « ? ») ----------
   const aide = $('#aide-touches');
@@ -164,7 +169,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   if (btnPP) btnPP.onclick = () => { garde('cubex-premiers-pas', ''); try { localStorage.removeItem('cubex-premiers-pas'); } catch (_) { } fermeAide(); n = 0; montreEtape(); pp.hidden = false; };
 
   // ---------- manette de jeu branchée : on le dit une fois ----------
-  ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir.', 4200);
+  ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche.', 4200);
 
   return { basculePleinEcran, vibre };
 }

@@ -2,6 +2,7 @@
 // « Hors ligne » de l'accueil : télécharger tout le jeu dans l'appareil, puis valider que chaque fichier est complet
 // (empreinte SHA-256 comparée à hors-ligne.json). Dans l'appli Android, tout est déjà dans l'appli : on valide seulement.
 const CACHE = 'cubex-site', MANIFESTE = 'hors-ligne.json', ETAT = '__etat-hors-ligne';
+const ATTENTE = 'cubex-site-telechargement';   // fichiers d'une nouvelle version pris par la page, pas encore en service
 const base = new URL('./', location.href).href;
 const cle = f => base + f;
 const Mo = o => (o / 1e6).toLocaleString('fr-CA', { maximumFractionDigits: 1 }) + ' Mo';
@@ -25,6 +26,8 @@ export function installeHorsLigne({ apk = false } = {}) {
     return manifeste;
   }
   const lisEtat = async () => { if (!('caches' in window)) return null; const r = await caches.open(CACHE).then(c => c.match(cle(ETAT))); return r ? r.json().catch(() => null) : null; };
+  // empreintes des fichiers que l'appareil a gardés, selon la liste rangée avec eux : le jeu publié peut être plus récent
+  const lisGardes = async cache => new Map((await cache.match(cle(MANIFESTE)).then(r => (r ? r.json() : null)).catch(() => null))?.fichiers?.map(x => [x.f, x.h]) || []);
   const ecrit = (t, cls) => { etat.textContent = t; etat.className = cls || ''; };
   const progres = p => { barre.style.width = (100 * p).toFixed(1) + '%'; };
 
@@ -37,12 +40,14 @@ export function installeHorsLigne({ apk = false } = {}) {
     }
     if (!swPossible) { ecrit('Ce navigateur ne permet pas le jeu hors ligne (service worker indisponible).', 'mal'); bTele.disabled = bValide.disabled = true; badge.textContent = 'Hors ligne : impossible ici'; badge.className = 'non'; return; }
     const cache = await caches.open(CACHE), cles = new Set((await cache.keys()).map(r => r.url.split('?')[0]));
-    const presents = m.fichiers.filter(x => cles.has(cle(x.f)));
+    // un fichier d'une version précédente n'est pas compté : la fenêtre disait « tous les fichiers sont dans l'appareil »
+    const gardes = await lisGardes(cache), presents = m.fichiers.filter(x => cles.has(cle(x.f)) && (gardes.get(x.f) ?? x.h) === x.h);
     const oct = presents.reduce((s, x) => s + x.o, 0), e = await lisEtat();
     const complet = presents.length === m.nombre;
     bTele.textContent = complet ? 'Tout retélécharger' : `Télécharger le jeu (${Mo(m.octets - oct)})`;
     if (complet && e?.valide === m.empreinte) ecrit(`✓ Prêt hors ligne : version ${m.version}, ${m.nombre} fichiers (${Mo(m.octets)}) dans l'appareil, validés.`, 'bien');
     else if (complet) ecrit(`Version ${m.version} : les ${m.nombre} fichiers sont dans l'appareil (${Mo(m.octets)}). Touchez « Valider » pour vérifier qu'aucun n'est abîmé.`);
+    else if (m.fichiers.every(x => cles.has(cle(x.f)))) ecrit(`Nouvelle version ${m.version} : ${m.nombre - presents.length} fichiers à prendre (${Mo(m.octets - oct)}). Téléchargez-les avant de descendre sous terre. Sans eux, la version déjà dans l'appareil marche encore.`);
     else ecrit(`Version ${m.version} : ${presents.length} fichiers sur ${m.nombre} dans l'appareil (${Mo(oct)} sur ${Mo(m.octets)}). Téléchargez le reste avant de descendre sous terre.`, presents.length ? '' : 'mal');
     badge.textContent = complet && e?.valide === m.empreinte ? `✓ Hors ligne : v${m.version} validée` : complet ? 'Hors ligne : à valider' : 'Hors ligne : à télécharger';
     badge.className = complet && e?.valide === m.empreinte ? 'ok' : 'non';
@@ -53,14 +58,17 @@ export function installeHorsLigne({ apk = false } = {}) {
 
   async function telecharger(tout = false) {
     if (occupe) return; occupe = true; bTele.disabled = bValide.disabled = true; detail.replaceChildren();
+    let m = null, plein = false; const notePlein = e => { if (e?.name === 'QuotaExceededError') plein = true; };
     try {
-      const m = await lisManifeste(); if (!m) throw new Error('liste introuvable');
+      m = await lisManifeste(); if (!m) throw new Error('liste introuvable');
       if (!navigator.onLine) throw new Error('pas de réseau');
       try { await navigator.storage?.persist?.(); } catch (_) { }
       const cache = await caches.open(CACHE), cles = new Set((await cache.keys()).map(r => r.url.split('?')[0]));
       // un fichier gardé d'une version précédente (la liste vient de changer) est à reprendre lui aussi
-      const vieux = await cache.match(cle(MANIFESTE)).then(r => (r ? r.json() : null)).catch(() => null);
-      const garde = new Map((vieux?.fichiers || []).map(x => [x.f, x.h])), perime = x => garde.has(x.f) && garde.get(x.f) !== x.h;
+      const garde = await lisGardes(cache), perime = x => cles.has(cle(x.f)) && garde.has(x.f) && garde.get(x.f) !== x.h;
+      // Il ne remplace l'ancien qu'une fois tout téléchargé (même règle que sw.js) : une coupure en route laissait un
+      // mélange de deux versions, alors que l'ancienne marchait encore sous terre.
+      await caches.delete(ATTENTE); const attente = await caches.open(ATTENTE);
       const a = tout ? m.fichiers : m.fichiers.filter(x => !cles.has(cle(x.f)) || perime(x));
       const total = a.reduce((s, x) => s + x.o, 0) || 1; let fait = 0; const rates = [];
       ecrit(`Téléchargement de ${a.length} fichiers (${Mo(total)})…`);
@@ -70,18 +78,22 @@ export function installeHorsLigne({ apk = false } = {}) {
           if (!r.ok) throw new Error(r.status);
           const buf = await r.arrayBuffer();
           if (await empreinte(buf) !== x.h) throw new Error('contenu différent de la liste');
-          await cache.put(cle(x.f), new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } }));
-        } catch (e) { rates.push(x.f + ' : ' + e.message); }
+          await (perime(x) ? attente : cache).put(cle(x.f), new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } }));
+        } catch (e) { notePlein(e); rates.push(x.f + ' : ' + e.message); }
         fait += x.o; progres(fait / total); ecrit(`Téléchargement… ${Mo(fait)} sur ${Mo(total)}`);
       });
+      if (rates.length) { montreListe('Fichiers non téléchargés', rates); throw new Error(`${rates.length} fichiers non téléchargés`); }
+      for (const x of a) if (perime(x)) await cache.put(cle(x.f), await attente.match(cle(x.f)));
       await cache.put(cle(MANIFESTE), new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/json' } }));
       navigator.serviceWorker?.controller?.postMessage('oublie-liste');
-      if (rates.length) { montreListe('Fichiers non téléchargés', rates); throw new Error(`${rates.length} fichiers non téléchargés`); }
       await cache.put(cle(ETAT), new Response(JSON.stringify({ complet: true, version: m.version, empreinte: m.empreinte, quand: new Date().toISOString() })));
       await valider();
       return;
-    } catch (e) { ecrit('Téléchargement interrompu : ' + e.message + '. Reconnectez-vous et touchez de nouveau « Télécharger ».', 'mal'); }
-    finally { occupe = false; bTele.disabled = bValide.disabled = false; }
+    } catch (e) {
+      notePlein(e);
+      ecrit(plein ? `L'appareil n'a plus assez de place : le jeu complet prend ${Mo(m.octets)}. Libérez de l'espace (photos, vidéos, applis), puis touchez de nouveau « Télécharger ».`
+        : 'Téléchargement interrompu : ' + e.message + '. Reconnectez-vous et touchez de nouveau « Télécharger ».', 'mal');
+    } finally { caches.delete(ATTENTE).catch(() => { }); occupe = false; bTele.disabled = bValide.disabled = false; }
   }
 
   async function valider() {
@@ -89,15 +101,18 @@ export function installeHorsLigne({ apk = false } = {}) {
     try {
       const m = await lisManifeste(); if (!m) throw new Error('liste introuvable');
       const cache = apk ? null : await caches.open(CACHE);
-      let lu = 0, ok = 0; const manque = [], abime = [];
+      const gardes = cache ? await lisGardes(cache) : new Map();
+      let lu = 0, ok = 0; const manque = [], abime = [], anciens = [];
       await parallele(m.fichiers, 3, async x => {
         let buf = null;
         if (apk) { try { const r = await fetch(x.f, { cache: 'no-store' }); if (r.ok) buf = await r.arrayBuffer(); } catch (_) { } }
         else { const r = await cache.match(cle(x.f)); if (r) buf = await r.arrayBuffer(); }
-        if (!buf) manque.push(x.f); else if (await empreinte(buf) !== x.h) abime.push(x.f); else ok++;
-        lu += x.o; progres(lu / m.octets); ecrit(`Validation… ${ok + manque.length + abime.length} / ${m.nombre} fichiers`);
+        const h = buf && await empreinte(buf);
+        // fichier entier, mais de la version que l'appareil avait déjà : on le garde (le jeu marche encore avec lui)
+        if (!buf) manque.push(x.f); else if (h === x.h) ok++; else if (h === gardes.get(x.f)) anciens.push(x.f); else abime.push(x.f);
+        lu += x.o; progres(lu / m.octets); ecrit(`Validation… ${ok + manque.length + abime.length + anciens.length} / ${m.nombre} fichiers`);
       });
-      if (!manque.length && !abime.length) {
+      if (!manque.length && !abime.length && !anciens.length) {
         if (!apk) { const e = await lisEtat() || {}; await cache.put(cle(ETAT), new Response(JSON.stringify({ ...e, complet: true, valide: m.empreinte, version: m.version, quand: new Date().toISOString() }))); }
         progres(1);
       } else {
@@ -108,7 +123,8 @@ export function installeHorsLigne({ apk = false } = {}) {
         }
       }
       await resume();
-      if (manque.length || abime.length) ecrit(`✗ Validation : ${ok} fichiers bons sur ${m.nombre}. ${navigator.onLine ? 'Touchez « Télécharger » pour compléter.' : 'Reconnectez-vous pour compléter.'}`, 'mal');
+      if (anciens.length && !manque.length && !abime.length) ecrit(`Nouvelle version ${m.version} publiée : ${anciens.length} fichiers ont changé. ${navigator.onLine ? 'Touchez « Télécharger » pour la prendre.' : 'Reconnectez-vous pour la prendre.'} D'ici là, la version déjà dans l'appareil marche sans réseau.`);
+      else if (manque.length || abime.length) ecrit(`✗ Validation : ${ok} fichiers bons sur ${m.nombre}. ${navigator.onLine ? 'Touchez « Télécharger » pour compléter.' : 'Reconnectez-vous pour compléter.'}`, 'mal');
       else ecrit(`✓ Validé : les ${m.nombre} fichiers de la version ${m.version} (${Mo(m.octets)}) sont complets${apk ? ' dans l\'appli' : ' dans l\'appareil'}. Le jeu marche sans réseau.`, 'bien');
     } catch (e) { ecrit('Validation impossible : ' + e.message, 'mal'); }
     finally { if (!deja) occupe = false; bTele.disabled = bValide.disabled = false; }

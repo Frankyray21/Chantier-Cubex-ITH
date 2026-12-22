@@ -60,3 +60,13 @@ P15125-MRI, F18 réf. 4). Elle n'est pas dans le manuel : retirée de la scène.
 - Liste dans le code : `noms` et `suiveurs` de `detailsCubex()` (`js/scene.js`). Pour la remettre : recopier le
   fichier dans `modeles/`, rajouter son nom aux deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`.
 - Restent : la tête de rotation du modèle pieces-3d (carter, moteurs, joint tournant), la lampe DEL et les boyaux du mât.
+
+## Modèles gardés dans le dépôt, plus téléchargés par le jeu (2026-12-22)
+
+`modeles/SM_Marteau_4po.glb`, `modeles/SM_Tige_5_1_2po_5pi_Noire.glb`, `modeles/SM_Tige_5pi_Noire.glb` et
+`modeles/galerie_hd.glb` ne sont plus nommés nulle part dans le jeu. Les fichiers restent à leur place, mais ils ne sont
+plus dans la liste hors ligne ni dans l'APK (0,9 Mo de moins à télécharger).
+
+- Listes : `ARCHIVES` dans `outils/manifeste-hors-ligne.mjs` et `exclude` dans `android/app/build.gradle`.
+- Pour en remettre un en scène : enlever son nom des deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`
+  (`essais/manifeste.test.mjs` le rappelle).

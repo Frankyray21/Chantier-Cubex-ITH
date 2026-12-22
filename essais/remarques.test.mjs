@@ -1,0 +1,72 @@
+// Essais : ce que le jeu dit quand un geste libre est dangereux (js/arrosage.js, js/amenagement.js).
+//  1) arroser : le jet sur une personne, sur le câble 600 V ou sur un compresseur électrique ;
+//  2) aménager : une personne posée à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ;
+//  3) visite : « Dévisser la tige » ou « Replier le mât » avec quelqu'un dans cette zone, le joueur compris ;
+//  4) visite : la règle qu'un objet de sécurité dit quand on le touche (js/regles.js) vient bien des fiches.
+//   node --test essais/remarques.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('./carte-import.mjs', import.meta.url);
+const THREE = await import('../vendor/three.module.min.js');
+const { Arrosage } = await import('../js/arrosage.js');
+const { Amenagement, presDuMat } = await import('../js/amenagement.js');
+
+const bloc = (x, y, z, lx, ly, lz) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz)); m.position.set(x, y, z); g.add(m); g.updateMatrixWorld(true); return g; };
+const personne = (x, z) => { const o = new THREE.Group(); o.position.set(x, 0, z); return o; };
+
+test('jet : une personne, le câble ou un compresseur font réagir le jeu ; la foreuse et le sol, non', () => {
+  const dits = [], aide = personne(9, 1), cable = bloc(10, 2.05, -2.6, 4, 0.17, 0.08);
+  const r55 = { type: 'r55', racine: bloc(14, 1, 0.6, 5, 2, 2) }, cubex = { type: 'cubex', racine: bloc(4, 1, -0.4, 5, 2, 2) };
+  const A = Object.assign(Object.create(Arrosage.prototype), { temps: 0, toast: t => dits.push(t), ch: { foreur: personne(4, 2), aide, acteurs: { cable_600v: { objet: cable } }, equipements: [cubex, r55] } });
+  assert.equal(A._interdit(9.2, 1.3, 1.1), 'personne'); assert.equal(A._interdit(9.2, 0.02, 1.1), null, 'le sol à ses pieds'); assert.equal(A._interdit(9.8, 1.3, 1.1), null);
+  assert.equal(A._interdit(10.5, 2.1, -2.58), 'cable'); assert.equal(A._interdit(10.5, 1.6, -2.6), null, 'la paroi, plus bas');
+  assert.equal(A._interdit(11.6, 1, 0.6), 'machine'); assert.equal(A._interdit(6.4, 1, -0.4), null, 'la foreuse se lave');
+  // jet tenu 20 s sur l'aide : la remarque revient toutes les 8 s, pas à chaque image
+  for (let i = 0; i < 1200; i++) { A.temps += 1 / 60; A._surveille(9.1, 1.2, 1); }
+  assert.equal(dits.length, 3); assert.match(dits[0], /personne/);
+  r55.racine.visible = false; assert.equal(A._interdit(11.6, 1, 0.6), null, 'machine rangée');
+  aide.visible = false; assert.equal(A._interdit(9.2, 1.3, 1.1), null, 'aide rangé');
+});
+
+test('aménager : la distance au mât est dite, avec la règle, quand on place une personne ou la foreuse', () => {
+  let dit = null; const e = (type, x, z) => ({ id: type, type, racine: personne(x, z) });
+  const aide = e('aide', 6.25, 0.5), foreur = e('foreur', 3.85, 2.15), cubex = e('cubex', 4, 0), bidon = e('bidon', 6.25, 0);
+  for (const x of [aide, foreur, cubex, bidon]) x.racine.parent = {};
+  // comme dans le jeu : l'axe des tiges est 60 cm devant le repère du mât
+  const am = Object.assign(Object.create(Amenagement.prototype), { ch: { mat: new THREE.Vector3(6.25, 0, -0.38), animCubex: { axe: () => new THREE.Vector3(6.85, 1.1, -0.4) }, equipements: [aide, foreur, cubex, bidon] }, toast: t => { dit = t; } });
+  am.distances(aide); assert.match(dit, /^Aide-foreur à 0,9 m du mât : trop près\..*1,5 m.*PRO-OP-ITH-004, point 15/);
+  aide.racine.position.z = 1.1; am.distances(aide); assert.match(dit, /à moins de 1,5 m du mât : trop près/, '1,48 m ne se lit pas « 1,5 m »');
+  aide.racine.position.z = 2; dit = null; am.distances(aide, false); assert.equal(dit, null, 'à l\'ajout, rien si la place est bonne'); am.distances(aide); assert.match(dit, /^Aide-foreur à 2,4 m du mât : c'est correct/);
+  aide.racine.position.set(8, 0, -0.4); am.distances(aide); assert.match(dit, /^Aide-foreur à 1,2 m du mât : trop près/, 'mesuré depuis les tiges, pas depuis l\'arrière du mât (1,75 m)');
+  aide.racine.position.set(6.25, 0, 2);
+  dit = null; am.distances(bidon); assert.equal(dit, null, 'un bidon n\'est pas une personne'); am.distances(cubex); assert.equal(dit, null);
+  aide.racine.position.set(6.25, 0, 0); am.distances(cubex); assert.match(dit, /^Aide-foreur à 0,4 m/, 'la foreuse posée sur quelqu\'un');
+  dit = null; cubex.racine.visible = false; am.distances(aide); assert.equal(dit, null, 'pas de mât, pas de distance');
+});
+
+test('zone du mât : le joueur compte comme les deux travailleurs, et le mât couché sur tout son trajet', () => {
+  const mat = new THREE.Vector3(6.25, 0, -0.38), ch = { mat, aide: personne(12.15, 0), foreur: personne(3.85, 2.15) }, loin = new THREE.Vector3(24.4, 1.7, 0.4);
+  assert.equal(presDuMat(ch, mat.clone(), loin), null);
+  assert.equal(presDuMat(ch, mat.clone(), new THREE.Vector3(6.25, 1.7, 0.02)), 'Vous êtes', 'joueur à 0,40 m du trou');
+  assert.equal(presDuMat(ch, mat.clone(), new THREE.Vector3(6.25, 1.7, 1.2)), null, 'joueur à 1,58 m');
+  const couche = new THREE.Vector3(3.2, 1.8, -0.38);   // mât couché vers l'arrière : son joint est loin du trou
+  assert.equal(presDuMat(ch, couche, new THREE.Vector3(6.6, 1.7, 0.5)), 'Vous êtes', 'le mât va se relever ici'); assert.equal(presDuMat(ch, couche, loin), null, 'le foreur à sa console ne gêne pas');
+  ch.aide.position.set(6.2, 0, 0.4); assert.equal(presDuMat(ch, mat.clone(), loin), 'L\'aide-foreur est'); ch.aide.visible = false; assert.equal(presDuMat(ch, mat.clone(), loin), null);
+  ch.foreur.position.set(5.2, 0, -0.38); assert.equal(presDuMat({ aide: ch.aide, foreur: ch.foreur }, mat.clone(), loin), 'Le foreur est');
+});
+
+test('règle d\'un objet touché en visite : l\'objet existe, la procédure et le point cités sont ceux des fiches', async () => {
+  const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../' + f, import.meta.url), 'utf8');
+  const { REGLES } = await import('../js/regles.js'), { SCENARIOS } = await import('../js/dangers.js'), scene = await lit('js/scene.js');
+  const D = JSON.parse(await lit('donnees/dangers_ith004.json')), fiches = Object.fromEntries((D.dangers || D).map(d => [d.id, d]));
+  for (const [id, t] of Object.entries(REGLES)) {
+    assert.ok(scene.includes(`acteur('${id}'`), id + ' : objet inconnu'); assert.ok(t.length <= 160, `${id} : ${t.length} caractères`);
+    // fiches où cet objet est en cause (cibles ou pièces déplacées) : l'une d'elles porte la règle citée
+    const siennes = Object.entries(SCENARIOS).filter(([, s]) => [...s.cibles, ...s.modifie].includes(id)).map(([d]) => fiches[d]);
+    const texte = JSON.stringify(id === 'crochets_plastique' ? [fiches.D03] : siennes); assert.ok(texte.length > 10, id + ' : aucune fiche');
+    const proc = t.match(/PRO-OP-ITH-\d+/); if (proc) assert.ok(texte.includes(proc[0]), `${id} : ${proc[0]} absent de ses fiches`); else assert.match(texte, /cadenassage foreuse CUBEX|STANDARD D'INSTALLATION/);
+    for (const n of (t.match(/points? ([\d et]+)\)/)?.[1].match(/\d+/g) || [])) assert.ok((id === 'crochets_plastique' ? [fiches.D03] : siennes).some(f => new RegExp(`(^|\\D)${n}(\\D|$)`).test(f.regle.point)), `${id} : point ${n} absent de ses fiches`);
+  }
+});

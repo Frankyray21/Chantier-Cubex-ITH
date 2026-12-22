@@ -171,8 +171,17 @@ test('mise à jour, jeu pas téléchargé au complet : ce que l\'appareil avait 
   assert.equal('modeles/b.glb' in c, false);                                      // jamais demandé : pas téléchargé d'office
 });
 
-test('première installation : rien n\'est téléchargé d\'office', async () => {
+// La page et le code (moins de 4 Mo) : sans eux, une deuxième visite sans réseau tombait sur la page d'erreur du navigateur.
+test('première installation : la page et le code sont gardés, aucun modèle n\'est téléchargé d\'office', async () => {
   const S = fausseMiseAJour({ ancien: V77, nouveau: V78, enCache: [] });
-  await S.installe(); assert.deepEqual(S.demandes, []);
-  assert.deepEqual(Object.keys(await S.contenu()), ['hors-ligne.json']);
+  await S.installe(); assert.deepEqual(S.demandes.sort(), ['index.html', 'js/main.js', 'js/neuf.js']);
+  const c = await S.contenu(); assert.deepEqual(Object.keys(c).sort(), ['hors-ligne.json', 'index.html', 'js/main.js', 'js/neuf.js']);
+  assert.equal(c['index.html'], 'page 78'); assert.equal(S.actif, true);
+});
+
+test('première installation, réseau qui lâche ou fichier douteux : elle se fait quand même, sans fichier faux', async () => {
+  const S = fausseMiseAJour({ ancien: V77, nouveau: V78, enCache: [] }); S.coupeApres = 1;
+  await S.installe(); assert.equal(S.actif, true); assert.equal(JSON.parse((await S.contenu())['hors-ligne.json']).version, 78);
+  const T = fausseMiseAJour({ ancien: V77, nouveau: V78, enCache: [] }); T.abime = 'js/main.js';
+  await T.installe(); assert.equal('js/main.js' in await T.contenu(), false); assert.equal((await T.contenu())['index.html'], 'page 78');
 });

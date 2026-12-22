@@ -3,6 +3,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { hauteurSol } from './sol.js';
 
+// jusqu'où (m) le point (x, z) est entré dans l'emprise b d'une machine, élargie de r (épaules) : 0 ou moins, il est dehors
+const _q = new THREE.Vector3();
+const enfonce = (b, x, z, r) => { if (!b.actif) return 0; _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z) + r; };
+
 export class Controles {
   constructor(camera, dom, ch) {
     this.cam = camera; this.dom = dom; this.ch = ch;
@@ -90,13 +94,17 @@ export class Controles {
     const r = { av: 0, co: 0, vite: false };
     const pads = navigator.getGamepads?.(); if (!pads) return r;
     const g = [...pads].find(p => p && p.connected && p.axes.length >= 4); if (!g) return r;
+    // A et B, une fois par appui, lus même quand une fiche arrête la visite : avec une fenêtre ouverte, ils la ferment
+    // (onFenetre, interface.js) ; sinon A agit sur l'objet visé
+    const a = !!g.buttons[0]?.pressed, b = !!g.buttons[1]?.pressed, A = a && !this._aPrec, B = b && !this._bPrec;
+    this._aPrec = a; this._bPrec = b;
+    if ((A || B) && this.onFenetre?.()) return r;
+    if (!this.actif || !this.marche) return r;
     const mz = v => Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85;
     r.co = mz(g.axes[0]); r.av = -mz(g.axes[1]);
     this.lacet -= mz(g.axes[2]) * dt * 2.4; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - mz(g.axes[3]) * dt * 1.8));
     r.vite = (g.buttons[7]?.value || 0) > 0.5 || !!g.buttons[10]?.pressed;
-    const a = !!g.buttons[0]?.pressed;
-    if (a && !this._aPrec) this.onChoix?.(innerWidth / 2, innerHeight / 2);
-    this._aPrec = a;
+    if (A) this.onChoix?.(innerWidth / 2, innerHeight / 2);
     if (!this._padVu) { this._padVu = true; this.onManetteJeu?.(g.id); }
     return r;
   }
@@ -109,15 +117,17 @@ export class Controles {
     const B = this.bornes; n.x = Math.min(B.xmax, Math.max(B.xmin, n.x)); n.z = Math.min(B.zmax, Math.max(B.zmin, n.z));
     // glisse le long des machines : on refuse séparément chaque axe qui entre dans une boîte
     // emprises orientées des machines (solides.js) ; 0,2 m = demi-largeur d'épaules
-    const dedans = (x, z) => this.ch.solides.some(b => b.touche(x, z, 0.2));
-    // déjà dans une boîte (une machine posée sur le visiteur, aménagement) : on le laisse en sortir
-    const libre = dedans(p.x, p.z);
-    if (libre || !dedans(n.x, p.z)) p.x = n.x;
-    if (libre || !dedans(p.x, n.z)) p.z = n.z;
+    // Déjà dans une boîte (une machine posée sur le visiteur, aménagement) : on le laisse en sortir, jamais s'enfoncer
+    // davantage. Avant, une fois dans une boîte, il traversait toutes les machines du chantier d'un bout à l'autre.
+    const fond = (x, z) => { let m = 0; for (const b of this.ch.solides) m = Math.max(m, enfonce(b, x, z, 0.2)); return m; };
+    if (fond(n.x, p.z) <= fond(p.x, p.z) + 1e-6) p.x = n.x;
+    if (fond(p.x, n.z) <= fond(p.x, p.z) + 1e-6) p.z = n.z;
   }
 
   maj(dt) {
     const T = this.touches;
+    // (v64) manette de jeu (Xbox, PlayStation…) : stick gauche marcher, stick droit regarder, A agir, gâchette droite vite
+    const m = this.manetteJeu(dt);
     if (this.actif && this.marche) {
       let av = 0, co = 0, tour = 0;
       if (T.has('KeyW') || T.has('KeyZ') || T.has('ArrowUp')) av += 1;
@@ -127,12 +137,13 @@ export class Controles {
       if (T.has('ArrowLeft')) tour += 1;
       if (T.has('ArrowRight')) tour -= 1;
       av += this.mv.y; co += this.mv.x;
-      // (v64) manette de jeu (Xbox, PlayStation…) : stick gauche marcher, stick droit regarder, A agir, gâchette droite vite
-      const m = this.manetteJeu(dt); av += m.av; co += m.co; if (m.vite) T.add('_vite'); else T.delete('_vite');
+      av += m.av; co += m.co; if (m.vite) T.add('_vite'); else T.delete('_vite');
       this.lacet += tour * dt * 1.6;
       // (v61) Maj : marcher vite (1,8 ×)
       const v = this.vitesse * (T.has('ShiftLeft') || T.has('ShiftRight') || T.has('_vite') ? 1.8 : 1);
-      if (av || co) this.avance(av * v * dt, co * v * dt);
+      // en diagonale, ou clavier et manette ensemble : pas plus vite que tout droit
+      const l = Math.max(1, Math.hypot(av, co));
+      if (av || co) this.avance(av / l * v * dt, co / l * v * dt);
     }
     // (v37) le visiteur suit le dénivelé du sol : il monte sur les tas de déblais et descend dans les creux (lissé)
     const hs = hauteurSol(this.cam.position.x, this.cam.position.z);

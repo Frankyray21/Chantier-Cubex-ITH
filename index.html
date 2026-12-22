@@ -111,6 +111,7 @@
   /* message bref */
   #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
   #toast.anim { animation: monte .3s ease-out; }
+  #accueil:not([hidden]) ~ #toast { z-index: 25; pointer-events: none; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
   @media (max-width: 600px) { body:has(#commande-cubex:not([hidden])) #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }
@@ -156,7 +157,7 @@
   .carte.tenue { opacity: .25; }
   .carte.fantome { position: fixed; z-index: 30; pointer-events: none; box-shadow: 0 10px 30px #000c; border-color: var(--jaune); }
   .carte.juste { border-color: var(--vert); background: #1d2b21; } .carte.juste .rang { background: var(--vert); color: #06140a; }
-  .carte.faux { border-color: var(--rouge); background: #2e1c19; } .carte.faux .rang { background: var(--rouge); }
+  .carte.faux { border-color: var(--rouge); background: #2e1c19; } .carte.faux .rang { background: #b0301f; }
   #ord-resultat { min-height: 22px; margin: 10px 0 0; }
   /* manette tactile */
   #manette { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%; background: #111315cc; border: 2px solid #ffffff55; z-index: 11; touch-action: none; }
@@ -418,14 +419,15 @@
   #plan-liste i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--jaune); color: #111; font-size: 12px; font-weight: 700; flex: none; }
   .btn-plan svg { display: block; }
   .pl-cible { fill: transparent; cursor: pointer; }
-  /* (v71) écran tactile : aucune cible sous 40 points de haut (boutons de la barre du haut, du menu, des panneaux) */
+  /* (v71) écran tactile : aucune cible sous 44 points de haut, doigt ganté compris (barre du haut, menu, panneaux, entretien) */
   @media (pointer: coarse) {
-    #hud button, #hud-visite button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .piloter .depart button,
-    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel,
-    #commande-cubex button, #commande-arrosage button, .pp-pied button, .pl-tete button, #plan-liste button, .pied button, #info-chariot button { min-height: 40px; }
-    .btn-icone { min-width: 44px; } #am-desel { min-width: 40px; }
+    #hud button, #hud-visite button, #ent-hud button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .coche, .piloter .depart button,
+    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel, #am-flottant,
+    #commande-cubex button, #commande-arrosage button, .pp-pied button, .pl-tete button, #plan-liste button, .pied button, #info-chariot button,
+    #fiche-contenu button, #ent-carte button, .carte .poignee { min-height: 44px; }
+    .btn-icone, #am-desel, .ent-x { min-width: 44px; }
     .note-clavier { display: none; }
-    #bilan .lien { padding-block: 10px; }
+    #bilan .lien { padding-block: 11px; }
   }
   /* téléphone très étroit (320 points, ou affichage agrandi) : la barre de la visite tient encore sur une rangée */
   @media (max-width: 350px) { #hud, #hud-visite { left: 6px; right: 6px; gap: 5px; } #hud-visite button, #hud button { padding: 7px 7px; font-size: 14px; } .btn-icone { min-width: 40px; } }
@@ -475,16 +477,77 @@
   .ent-entete dl { display: grid; grid-template-columns: auto auto; gap: 2px 10px; margin: 0; font-size: 13px; } .ent-entete dt { color: var(--doux); }
   .ent-alerte { background: #2e1c19; border: 1px solid #7d3a2c; border-radius: 8px; padding: 8px 10px; }
   @media (max-width: 600px) {
-    #ent-carte { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; max-height: 70dvh; }
+    /* la hauteur se borne sur la fiche elle-même : 100 % d'un parent sans hauteur fixe ne bornait rien, et « Continuer » sortait de l'écran sans défiler */
+    #ent-carte { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; } #ent-carte .panneau { max-height: calc(70dvh / var(--zoom)); overscroll-behavior: contain; }
     #ent-zones { grid-template-columns: 1fr; } #ent-hud .pastille:first-child, #ent-btn-terminer { display: none; } #ent-hud button { padding: 7px 10px; } #ent-hud .espace { display: none; }
     .ent-table th:nth-child(2), .ent-table td:nth-child(2) { display: none; } .ent-table td.c { width: 34px; }
   }
-  body:has(#ent-choix:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
+  body:has(#ent-choix:not([hidden]), #ent-carte:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
   /* (v76) huit activités au menu : il tient encore sans défiler sur les petits téléphones (descriptions retirées
      à la verticale sous 680 points de haut ; à l'horizontale, cinq colonnes et « Piloter » sur trois) */
   @media (max-width: 600px) and (max-height: 680px) { .choix small { display: none !important; } .choix > button, .choix > .piloter { min-height: 44px; }
     .piloter .depart { flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; } }
   @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(5, 1fr); grid-auto-flow: dense; } .piloter { grid-column: span 3; } }
+  /* petits écrans : rien de couvert, et assez de place pour ce qu'on y fait */
+  @media (max-width: 600px) { body.pilote #version { display: none; } }   /* il se posait sur « Console » repliée */
+  @media (max-height: 480px) and (orientation: landscape) {
+    /* fiche du chariot à droite, comme l'aménagement : à gauche, la manette tactile cachait la consigne de sécurité */
+    #info-chariot { left: auto; right: max(10px, env(safe-area-inset-right)); width: min(340px, 48vw / var(--zoom)); max-height: calc(100dvh / var(--zoom) - 90px - env(safe-area-inset-top)); }
+    body:has(#info-chariot:not([hidden])) #commande-cubex { display: none; }
+    /* entretien : la barre tient sur une rangée ; la carte couvrait « Menu » et la moitié de « Terminer » */
+    #ent-hud { flex-wrap: nowrap; } #ent-hud button { padding: 7px 10px; white-space: nowrap; }
+    #ent-hud .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ent-hud .pastille:first-child { display: none; }
+    /* ordonner : les boutons et le résultat à droite de la liste, qui montre quatre cartes (une ou deux avant, sur vingt) */
+    #ordonner .panneau { display: grid; grid-template: auto auto auto 1fr / 1fr 200px; column-gap: 12px; padding: 10px 14px; }
+    #ordonner h2, #ordonner .sous { grid-column: 1 / -1; } #ordonner .sous { font-size: 12.5px; line-height: 1.3; margin-bottom: 6px; }
+    #ordonner .defile { grid-area: 3 / 1 / 5 / 2; } #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; margin: 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding-inline: 10px; }
+    #ord-resultat { grid-area: 4 / 2; font-size: 13px; line-height: 1.35; overflow: auto; }
+    #plan .panneau { padding: 8px 14px; } #plan .aide { margin: 2px 0 4px; }
+    /* équipements : le panneau défile d'un bloc sous son titre, comme l'aménagement (deux listes de moins de 90 points) */
+    #sim-equip { overflow-y: auto; overscroll-behavior: contain; } #sim-equip > * { flex: none; } .se-liste, .se-defile { max-height: none; overflow: visible; }
+    #se-bulle { transform: none !important; transition: none; left: max(10px, env(safe-area-inset-left)); top: 10px; max-width: calc(48vw - 24px); }
+    /* le message bref se posait au centre de l'écran, sur ce qu'on vise ; panneau à droite : il reste à sa gauche */
+    body:not(.pilote) #toast { top: calc(62px + env(safe-area-inset-top)); bottom: auto; }
+    body:is(.sim-equip, .amenager, :has(#info-chariot:not([hidden]))) #toast { top: 88px; right: min(390px, 53vw); max-width: calc(47vw / var(--zoom) - 16px); }
+  }
+  @media (max-height: 480px) and (max-width: 700px) { #ent-btn-terminer { display: none; } }
+  /* ordonner au téléphone tenu droit : cinq cartes entières au moins (trois avant) ; après « Vérifier », le résultat prend la place du mode d'emploi */
+  @media (max-width: 600px) and (min-height: 481px) {
+    #ordonner { padding: 10px; } #ordonner .panneau { height: calc(100dvh / var(--zoom) - 20px); padding: 12px; } #ordonner h2 { font-size: 18px; line-height: 1.25; }
+    #ordonner .sous { font-size: 13px; line-height: 1.3; margin-bottom: 8px; } #ordonner .pied { flex-wrap: nowrap; } #ordonner .pied button { flex: 1 1 auto; padding-inline: 8px; }
+    #cartes { gap: 5px; } .carte { padding: 7px 8px; gap: 8px; font-size: 14px; line-height: 1.3; } .carte .poignee { margin: -7px -8px -7px 0; width: 44px; }
+  }
+  @media (max-width: 600px), (max-height: 480px) { #ordonner .sous:has(~ #ord-resultat:not(:empty)) { display: none; } }
+  /* téléphone à la verticale : pendant un scénario, le panneau défile d'un bloc (il restait 65 à 110 points aux commandes) ;
+     la bulle de la démonstration va dans la scène (près du doigt, elle couvrait « Reprendre les commandes ») */
+  @media (max-width: 700px) and (min-height: 481px) {
+    #sim-equip:has(.se-encours, .se-bilan) { overflow-y: auto; overscroll-behavior: contain; } #sim-equip:has(.se-encours, .se-bilan) > * { flex: none; }
+    #sim-equip:has(.se-encours, .se-bilan) .se-defile { overflow: visible; }
+    #se-bulle { transform: none !important; transition: none; left: 10px; top: auto; bottom: calc(56dvh + 170px + env(safe-area-inset-bottom)); }
+  }
+  /* téléphone à la verticale : le message bref ne se pose plus sur le catalogue, ni sur la fiche du chariot ou les premiers pas */
+  @media (max-width: 700px) and (min-height: 481px) {
+    body.amenager #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
+    body:has(#info-chariot:not([hidden]), #premiers-pas:not([hidden])) #toast { top: auto; bottom: calc(170px + env(safe-area-inset-bottom)); }
+  }
+  /* … le titre et l'étape en cours restent en vue */
+  @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
+    #sim-equip { scroll-padding: 210px 0 12px; }
+    .se-tete { position: sticky; top: -10px; z-index: 2; margin: -10px -10px 0; padding: 10px 10px 4px; background: #1c1f22; border-radius: 14px 14px 0 0; }
+    .se-scen:has(.se-encours) { position: sticky; top: 48px; z-index: 1; background: #1c1f22; }
+  }
+  /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
+  @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }
+  /* cibles de 44 points : le menu se resserre d'autant pour tenir toujours sans défiler */
+  @media (pointer: coarse) and (max-width: 600px) and (orientation: portrait) { #accueil .panneau { padding: 12px 14px; } .choix { gap: 6px; } .hl-ligne { margin-top: 6px; } .piloter .depart { margin-top: 4px; } }
+  @media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) { #accueil .panneau { padding: 8px 16px; } .choix > button, .choix > .piloter { padding: 7px 10px; } .piloter .depart { margin-top: 5px; } }
+  @media (pointer: coarse) and (max-height: 320px) and (orientation: landscape) { #accueil .panneau { padding: 5px 16px; } }
+  @media (pointer: coarse) and (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 1180px) { .choix button, .piloter { padding: 7px 14px; } }
+  @media (pointer: coarse) and (min-width: 601px) and (min-height: 501px) { body.grand-texte :is(.choix button, .piloter) { padding: 7px 14px; } }
+  @media (pointer: coarse) and (min-width: 860px) and (min-height: 681px) and (max-height: 820px) {
+    #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh / var(--zoom) - 36px); } #accueil p { margin-bottom: 8px; }
+    .choix { gap: 8px; } .choix button, .piloter { padding: 10px 14px; } .hl-ligne { margin-top: 8px; }
+  }
 </style>
 </head>
 <body>
@@ -506,9 +569,9 @@
       <button id="btn-ordonner" class="sec">Ordonner les étapes<small>Remettez les 20 étapes de mise en place dans l'ordre de la procédure.</small></button>
       <button id="btn-visite" class="sec">Visiter librement<small>Le chantier conforme, sans erreur. Prenez le boyau d'arrosage à la paroi pour laver la foreuse et chasser les cuttings du collet.</small></button>
       <button id="btn-amenager" class="sec">Aménager la place de travail<small>Catalogue des équipements : ajoutez-les, glissez-les au sol, tournez-les ou retirez-les.</small></button>
-      <div id="btn-piloter" role="button" tabindex="0" class="piloter"><b>Piloter la Cubex</b><small>Vraies commandes de la console IP67 (manuel, F22) : remontez les tiges, une à une, jusqu'au rack.</small>
+      <div id="btn-piloter" role="button" tabindex="0" class="piloter"><b>Piloter la Cubex</b><small>Console IP67 d'après la photo du manuel (F22) : remontez les tiges, une à une, jusqu'au rack.</small>
         <span class="depart"><button id="btn-piloter-forage" type="button">Train dans le trou</button><button id="btn-piloter-transport" type="button" class="sec">Mât couché<span class="long"> (transport)</span></button></span></div>
-      <button id="btn-equip-sim" class="sec">Simuler les équipements<small>Compresseur R-55 et surcompresseur : vrais panneaux, cadrans, cadenassage, scénarios notés et démonstration guidée.</small></button>
+      <button id="btn-equip-sim" class="sec">Simuler les équipements<small>R-55 et surcompresseur : panneaux, cadenassage, scénarios notés. Pressions d'exemple : suivez la plaque de la machine.</small></button>
       <button id="btn-entretien" class="sec">Entretien mensuel<small>La fiche d'entretien de la Cubex : tournée de la machine, Vérifié ou À faire, pressions à régler, cadenassage.</small></button>
       <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre : la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
     </div>
@@ -528,7 +591,7 @@
 
 <div id="hud" hidden>
   <div class="pastille"><span>Erreurs</span><b id="compte">0 / 5</b><span id="points"></span></div>
-  <div class="pastille"><span>Clics sans erreur</span><b id="rates">0</b></div>
+  <div class="pastille"><span>Clics à côté</span><b id="rates">0</b></div>
   <div class="espace"></div>
   <button id="btn-terminer" class="sec">Terminer</button>
   <span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span>
@@ -581,7 +644,7 @@
     <dt>Boyau</dt><dd><kbd>Espace</kbd> : ouvrir ou fermer l'eau.</dd>
     <dt>Plan</dt><dd><kbd>M</kbd> : plan du chantier, pour aller directement à un poste.</dd>
     <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
-    <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée : stick gauche marcher, stick droit regarder, A agir, gâchette droite plus vite.</dd>
+    <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche, gâchette droite plus vite.</dd>
   </dl>
   <dl id="aide-tactile">
     <dt>Regarder</dt><dd>Glissez un doigt sur l'écran.</dd>

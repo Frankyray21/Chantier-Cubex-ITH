@@ -4,7 +4,8 @@ import './rapide.js';   // (v72) en premier : calculs par sommet de three sans u
 import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
-import { Amenagement } from './amenagement.js';
+import { Amenagement, presDuMat } from './amenagement.js';
+import { REGLES } from './regles.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 import { Arrosage } from './arrosage.js';
@@ -30,6 +31,8 @@ const params = new URLSearchParams(location.search);
 // (v71) le menu est affiché dès maintenant, pendant le chargement (demarrage.js) : l'activité qu'on y touche est retenue
 // et démarre dès que le chantier est prêt
 const dem = installeDemarrage();
+// piloter après un cycle de tiges commencé : la page a été rechargée exprès (piloter()), l'activité demandée est retenue
+try { const d = sessionStorage.getItem('cubex-depart'); if (d) { sessionStorage.removeItem('cubex-depart'); document.getElementById(d)?.click(); } } catch (_) { }
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
 // forçable par ?qualite=mobile|haute ; ?qualite=legere : mobile avec moins de mémoire graphique (repli après un manque)
 // (v57) ?qualite=max : qualité ordinateur complète (textures pleine résolution) et définition d'écran jusqu'à 2× ;
@@ -90,7 +93,13 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 // boyaux du mât) : ouverte pendant que les modèles arrivent ; ?reserve=0 pour comparer sans (tout est recalculé).
 const calculs = params.get('reserve') === '0' ? Promise.resolve(null) : ouvreCalculs({ apk });
 const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats'), reserve: calculs.then(o => o?.reserve || null) }); ch.camera = camera;
-ch.onProgres = (n, t, nom) => dem.progres(`Chargement du chantier… ${n} / ${t}.`, n / Math.max(t, 1));
+// première ouverture dans cet appareil : le poids est dit dès le début (données cellulaires) ; ensuite, plus rien à reprendre.
+// Il compte les fichiers chargés au lancement (essais/manifeste.test.mjs le compare à la liste).
+const POIDS_MO = 76; let titreCharge = 'Chargement du chantier…';
+if (!apk && window.caches && !deja()) caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href)
+  .then(r => { if (!r) titreCharge = `Premier chargement (${POIDS_MO} Mo)…`; }).catch(() => { });
+function deja() { try { return !!localStorage.getItem('cubex-deja-charge'); } catch (_) { return false; } }
+ch.onProgres = (n, t, nom) => dem.progres(`${titreCharge} ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
@@ -105,7 +114,9 @@ window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais
   // Texte et Son
   if (apk) { const e = $('#regl-qualite'); if (e) e.hidden = true; }
   else if (sel) {
-    sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
+    // qualité forcée par l'adresse (repli après un manque de mémoire graphique) : le menu montre celle-là. Il montrait le
+    // choix gardé, « Auto » le plus souvent : choisir « Auto » ne changeait rien et l'appareil restait en économie.
+    sel.value = nomQ[qualite] ? qualite : 'auto';
     $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
     sel.addEventListener('change', () => {
       try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
@@ -250,15 +261,19 @@ function prepareRenduDirect() {
   const zoomB = () => (document.body.classList.contains('grand-texte') ? 1.15 : 1);
   let tailleB = [0, 0];   // taille du bandeau à l'écran, lue quand son texte change
   const montre = (id, point) => {
-    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements')) { bandeau.hidden = true; survol = null; return; }
+    // équipement visé (null : un objet du chantier) : le bandeau le suit quand on le glisse, et s'en va quand on le retire
+    const E = id?.startsWith('equip:') ? am.liste.find(e => e.id === id.slice(6)) : null;
+    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements') || E === undefined || E && !E.racine.visible) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
       : jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(id) ? 'Touchez pour déplacer le chariot'
       : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
+      : id === 'cubex' && jeu.mode === 'visite' && ch.pilote?.prend ? 'Touchez pour : reprendre la console'
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
       : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
-      : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
-    survol = { id, point: point.clone() }; bandeau.hidden = false;
+      : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande'
+      : jeu.mode === 'visite' && REGLES[id] ? 'Touchez pour : lire sa règle' : 'Objet du chantier';
+    if (!survol || survol.id !== id || survol.invite !== invite) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
+    survol = { id, invite, point: point.clone(), racine: E?.racine, local: E ? E.racine.worldToLocal(point.clone()) : null }; bandeau.hidden = false;
   };
   const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
   const viseAm = (x, y) => { const v = am.vise(x, y); return v ? { id: 'equip:' + v.e.id, point: v.point, e: v.e } : null; };
@@ -274,8 +289,10 @@ function prepareRenduDirect() {
     const v = vise(x, y); if (!v) return false;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
-    else if (jeu.mode === 'visite' && v.id === 'cubex') (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)();   // directement sur la foreuse
+    // directement sur la foreuse ; console déjà prise : elle seule la commande, les manœuvres du bouton ne se jouent plus
+    else if (jeu.mode === 'visite' && v.id === 'cubex') { if (ch.pilote?.prend) piloter(); else (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)(); }
     else if (jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(v.id)) chariot.ouvre();   // directement sur le chariot
+    else if (jeu.mode === 'visite' && REGLES[v.id]) jeu.toast(REGLES[v.id], 7000);   // objet de sécurité : sa règle
     return true;
   };
 
@@ -293,12 +310,10 @@ function prepareRenduDirect() {
   const empechement = p => {
     if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Équipements ».';
     if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Équipements ».';
-    if (!p.aide) {
-      const A = ac.axe(), proche = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(A.clone().setY(0)) < 1.5);
-      if (proche) return `${proche[1]} est à moins de 1,5 m du mât : déplacez-le avant de lancer « ${p.bouton} ».`;
-    }
-    return null;
+    return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
+  // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
+  const zoneDuMat = avant => { const q = presDuMat(ch, ac.axe(), camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };
   function lanceDevissage() {
     const p = ac?.prochaine(); if (!p || jeu.mode !== 'visite') return;
     const e = empechement(p); if (e) { jeu.toast(e, 4200); return; }
@@ -316,8 +331,7 @@ function prepareRenduDirect() {
   if (!rc) btnRepli.hidden = true;
   function lanceRepli() {
     if (!rc || ac?.enCours()) return;
-    const pres = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(ac.axe().setY(0)) < 1.5);
-    if (pres) { jeu.toast(`${pres[1]} est à moins de 1,5 m du mât : déplacez-le avant de bouger le mât.`, 4200); return; }
+    const pres = zoneDuMat('avant de bouger le mât'); if (pres) { jeu.toast(pres, 4200); return; }
     if (!rc.lance()) return;
     jeu.toast(rc.replie() && rc.etape() === rc.ETAPES[0] ? 'Le foreur relève le mât ; personne à moins de 1,5 m du mât.'
       : 'Le foreur replie le mât pour le transport ; personne à moins de 1,5 m du mât.', 3200);
@@ -422,10 +436,18 @@ function prepareRenduDirect() {
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
+  let neuf = 0;   // jusqu'à quand un second toucher sur « Piloter » recharge la page
   const piloter = (transport) => {
     if (!pil) return;
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
+    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole). On le dit, et un
+    // second toucher recharge la page et mène à la console (l'appli Android n'a pas de bouton pour recharger)
+    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) {
+      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', transport ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); return; }
+      neuf = performance.now() + 10000;
+      jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Touchez encore « Piloter » pour repartir d\'un chantier neuf.', 8000); return;
+    }
     if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
@@ -478,6 +500,8 @@ function prepareRenduDirect() {
     sons.maj(dt);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
+    // l'invite et sa place suivent l'état : manœuvre lancée ou finie, mode changé, équipement glissé ou retiré
+    if (survol && !bandeau.hidden) montre(survol.id, survol.local ? survol.local.applyMatrix4(survol.racine.matrixWorld) : survol.point);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;
@@ -527,6 +551,13 @@ function prepareRenduDirect() {
   }
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
+  try { localStorage.setItem('cubex-deja-charge', '1'); } catch (_) { }
   // (v71) le fond noir s'en va ; l'activité touchée pendant le chargement démarre
   try { dem.pret(); } catch (e) { console.error(e); }
-})().catch(e => { console.error(e); dem.erreur(`Erreur de chargement (${e.message}). Rechargez la page.`); });
+})().catch(e => {
+  console.error(e);
+  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien, on dit quoi faire
+  const reseau = navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message));
+  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider » avant de descendre sous terre.'
+    : `Erreur de chargement (${e.message}). Rechargez la page.`);
+});

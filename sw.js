@@ -1,6 +1,6 @@
 // sw.js (v60) : jeu hors ligne. Sert les fichiers du jeu depuis le cache « cubex-site » (sous terre, sans réseau).
 // La liste des fichiers et leurs empreintes viennent de hors-ligne.json (outils/manifeste-hors-ligne.mjs).
-// - Tout fichier du jeu chargé en ligne est gardé dans le cache.
+// - Tout fichier du jeu chargé en ligne est gardé dans le cache ; la page et le code le sont dès la première visite.
 // - Le bouton « Hors ligne » de l'accueil (js/hors-ligne.js) télécharge tout le reste et valide chaque fichier.
 // - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont remplacés dans le cache, tous d'un coup
 //   une fois téléchargés et vérifiés. Hors réseau ou réseau coupé en route, l'ancienne version reste en service, entière.
@@ -18,6 +18,15 @@ const RESERVE = 'cubex-site-maj';         // fichiers d'une mise à jour en cour
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const empreinteDe = async buf => hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 24);   // comme js/hors-ligne.js
 
+// un fichier du jeu demandé au réseau, rendu seulement si son contenu est bien celui de la liste (empreinte h)
+async function prend(f, h, url = cle(f) + '?hl=' + h, cache = 'no-store') {
+  const r = await fetch(url, { cache });
+  if (!r.ok) throw new Error(f + ' : ' + r.status);
+  const buf = await r.arrayBuffer();
+  if (await empreinteDe(buf) !== h) throw new Error(f + ' : contenu différent de la liste');
+  return new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
+}
+
 // Mise à jour en deux temps. 1) Tout ce qu'il faut est téléchargé à part (RESERVE) et vérifié ; « cubex-site » n'est pas
 // touché : si le réseau lâche en route (on descend sous terre), l'ancienne version reste entière et marche encore.
 // 2) Une fois tout là, sans plus rien demander au réseau, les fichiers changés sont remplacés et la liste en dernier.
@@ -34,18 +43,19 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   // jeu téléchargé au complet : tous les fichiers changés. Sinon, ceux que l'appareil avait déjà et ceux qui viennent
   // d'être ajoutés au jeu : ce qui marchait sans réseau grâce aux visites passées marche encore après la mise à jour.
   const aPrendre = changes.filter(f => etat?.complet || present.has(f) || (!avant.has(f) && present.has('index.html')));
+  // La page et le code (3,5 Mo sur 92) sont toujours gardés, dès la première visite : sans réseau, le jeu s'ouvre et dit ce
+  // qu'il lui manque. Rien n'était gardé à cette première visite (le service worker arrive après la page), et la suivante,
+  // sous terre, tombait sur la page d'erreur du navigateur. La page vient de les charger : ils sont repris du cache du
+  // navigateur s'ils y sont (empreinte vérifiée), du réseau sinon. S'ils n'arrivent pas, l'installation se fait quand même.
+  const coeur = [...apres.keys()].filter(f => /^(index\.html$|js\/|vendor\/|donnees\/)/.test(f) && !present.has(f) && !aPrendre.includes(f));
   await caches.delete(RESERVE);
   try {
     const reserve = await caches.open(RESERVE);
     let i = 0;
     const suivant = async () => {
       while (i < aPrendre.length) {
-        const f = aPrendre[i++], h = apres.get(f);
-        const r = await fetch(cle(f) + '?hl=' + h, { cache: 'no-store' });
-        if (!r.ok) throw new Error(f + ' : ' + r.status);
-        const buf = await r.arrayBuffer();
-        if (await empreinteDe(buf) !== h) throw new Error(f + ' : contenu différent de la liste');
-        await reserve.put(cle(f), new Response(buf, { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } }));
+        const f = aPrendre[i++];
+        await reserve.put(cle(f), await prend(f, apres.get(f)));
       }
     };
     await Promise.all([suivant(), suivant(), suivant(), suivant()]);
@@ -63,6 +73,7 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     await cache.put(cle(ETAT), new Response(JSON.stringify({ ...etat, valide, version: neuf.version, empreinte: neuf.empreinte, maj: changes.length })));
   } else if (etat) await cache.put(cle(ETAT), new Response(JSON.stringify({ ...etat, complet: false })));
   await cache.put(cle(MANIFESTE), new Response(JSON.stringify(neuf), { headers: { 'Content-Type': 'application/json' } }));
+  await Promise.all(coeur.map(f => prend(f, apres.get(f), cle(f), 'force-cache').catch(() => prend(f, apres.get(f))).then(r => cache.put(cle(f), r)).catch(() => { })));
   await self.skipWaiting();
 })()));
 

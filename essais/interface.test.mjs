@@ -5,7 +5,7 @@
 //    une seule fois quand le chantier est prêt ; échec du chargement ; carte graphique qui lâche.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { echelleConsole, hautConsole, sansClavier, LARGE, HAUT_BOITE, BANDE } from '../js/console-echelle.js';
+import { echelleConsole, hautConsole, sansClavier, visees, LARGE, HAUT_BOITE, BANDE } from '../js/console-echelle.js';
 import { nomActivite, texteAttente, installeDemarrage } from '../js/demarrage.js';
 
 const pres = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol, `${a} ≠ ${b}`);
@@ -109,6 +109,30 @@ test('consignes de js/piloter.js : plus aucun rappel de clavier après passage, 
     if (r !== t) retouches++;
   }
   assert.ok(retouches >= 10, `${retouches} consignes retouchées`);
+});
+
+// la commande que chaque consigne demande est cerclée sur la console, et son inscription dit bien la même chose
+test('consignes de js/piloter.js : la commande nommée est cerclée sur la console (essai sur toutes)', async () => {
+  const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../js/' + f, import.meta.url), 'utf8');
+  const src = await lit('piloter.js'), con = await lit('console.js'), debut = src.indexOf('function conseil()'), corps = src.slice(debut, src.indexOf('// ---------- chaque image', debut)).replace(/^\s*\/\/.*$/gm, '');
+  const C = Function(con.match(/const COURTS = (\{[\s\S]*?\n\});/)[0] + 'return COURTS;')();
+  // première phrase de chaque « return [… » : celle que la consigne affiche en gros
+  const textes = [...corps.matchAll(/return \[(?:'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g)].map(m => (m[1] ?? m[2]).replace(/\\'/g, '\'').replace(/\$\{d > 0 [^}]*\}(?= le train)/, 'Montez').replace(/\$\{d > 0 [^}]*\}/, 'vers le haut (W)'));
+  assert.ok(textes.length >= 20, `${textes.length} consignes lues`);
+  let cerclees = 0;
+  for (const t of textes) for (const u of [t, sansClavier(t)]) {   // clavier ou écran tactile : même commande
+    const mode = /Mode SET-UP/.test(t) ? 'miseEnPlace' : 'forage', L = visees(u, mode), nomme = /colonne \d en|joystick (gauche|droit)|bouton (rouge|vert)|Continuez la rotation/.test(t);
+    assert.equal(L.length > 0, nomme, t); assert.deepEqual(visees(u, mode), visees(t, mode));
+    if (!nomme) continue; cerclees++;
+    if (!/bouton (rouge|vert)/.test(t)) assert.deepEqual(visees(u, 'chenilles'), ['mode:' + mode], 'en TRAM, le mode d\'abord : ' + t);
+    for (const x of L) { const [k, i, r] = x.split(':'); if (k !== '12') continue; const dit = C[mode][i][r];
+      const attendu = /slips/.test(t) && +i === 5 && mode === 'forage' ? /^SLIPS/ : /relevez le mât/.test(t) ? /RELEVER/ : /descendez l'extension/.test(t) ? /EXTENSION ↓/ : /avance rapide/.test(t) ? /AVANCE RAPIDE ↓/ : null;
+      assert.ok(attendu, 'consigne sans vérification : ' + t); assert.match(dit, attendu, t); }
+  }
+  assert.ok(cerclees >= 24, `${cerclees} consignes cerclées`);
+  assert.deepEqual(visees('Démarrez le groupe hydraulique : bouton vert du clavier 8, joysticks au neutre.', 'chenilles'), ['8:3:0']);
+  assert.deepEqual(visees('Saver sub vissé. Ouvrez les slips (colonne 6 en bas) : le train pend à la tête.', 'forage'), ['12:5:1']);
+  assert.deepEqual(visees('Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', 'forage'), []);
 });
 
 // ---------- faux éléments de page, juste ce que demarrage.js touche ----------

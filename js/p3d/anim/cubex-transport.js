@@ -29,7 +29,7 @@ export const BASCULE_TRANSPORT = Math.PI / 2;
 export const ETAPES = [
   { t: 0, d: 3, titre: 'Position de transport', texte: 'Mât couché vers l\'arrière sur le toit, pied remonté. La tête de rotation est sur le dessus, du côté avant.' },
   { t: 3, d: 9, titre: 'Relever le mât', texte: 'Les deux vérins de bascule sortent et poussent les leviers calés sur le tourillon : l\'actionneur rotatif et le mât pivotent de 90° jusqu\'à la verticale.' },
-  { t: 12, d: 6, titre: 'Descendre le pied au sol', texte: 'Le vérin d\'avance d\'extension fait glisser le mât sur la plaque F17 : le pied descend d\'environ 60 cm et s\'appuie au sol.' },
+  { t: 12, d: 6, titre: 'Descendre le pied au sol', texte: 'Le vérin d\'avance d\'extension fait glisser le mât sur sa plaque : le pied descend d\'environ 60 cm et s\'appuie au sol.' },
   { t: 18, d: 3, titre: 'Prêt à forer', texte: 'Mât debout, pied au sol. L\'actionneur rotatif peut maintenant incliner le mât pour l\'angle du trou.' },
   { t: 21, d: 6, titre: 'Remonter le pied', texte: 'Pour le transport, le vérin d\'extension remonte d\'abord le mât sur sa plaque : le pied quitte le sol pour ne pas le toucher en pivotant.' },
   { t: 27, d: 9, titre: 'Coucher le mât sur le toit', texte: 'Les vérins de bascule rentrent : le mât pivote vers l\'arrière et se couche au-dessus du toit, pied vers l\'avant.' },

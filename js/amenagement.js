@@ -60,6 +60,18 @@ export function boite(o, b = new THREE.Box3()) {
   v(o); return b;
 }
 
+// Distance au sol (m) entre un point et le mât. Le mât va de l'axe des tiges (axe) à son repère (ch.mat) : 60 cm d'épaisseur
+// debout, et tout son trajet quand il est couché.
+export function ecartMat(ch, p, axe = ch.animCubex?.axe() || ch.mat) {
+  const B = ch.mat || axe, dx = B.x - axe.x, dz = B.z - axe.z, l2 = dx * dx + dz * dz || 1;
+  const t = Math.min(1, Math.max(0, ((p.x - axe.x) * dx + (p.z - axe.z) * dz) / l2)); return Math.hypot(p.x - axe.x - t * dx, p.z - axe.z - t * dz);
+}
+// première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), le joueur d'abord ; null : personne
+export function presDuMat(ch, axe, joueur) {
+  const la = p => ecartMat(ch, p, axe) < 1.5;
+  return la(joueur) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
+}
+
 // Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : pivot ± 165°, portée 1,9 m télescope rentré,
 // 119 po (3,02 m) sorti. pivot = axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
 // Tracé au sol sans texte, couleurs de sécurité : rouge = toujours atteint par le bras (télescope rentré),
@@ -228,7 +240,7 @@ export class Amenagement {
     this.panneau = $('#amenager'); this.zoneSel = $('#am-sel'); this.zoneCat = $('#am-catalogue');
     $('#am-gauche').onclick = () => this.tourne(15);
     $('#am-droite').onclick = () => this.tourne(-15);
-    $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); } };
+    $('#am-devant').onclick = () => { if (this.sel) { this.poseDevant(this.sel); this.fin(); this.distances(this.sel); } };
     $('#am-retirer').onclick = () => this.retire(this.sel);
     this.flottant = $('#am-flottant'); this.flottant.onclick = () => this.retire(this.sel);
     $('#am-desel').onclick = () => this.choisit(null);
@@ -252,7 +264,8 @@ export class Amenagement {
   }
 
   majCatalogue() {
-    const z = this.zoneCat; z.replaceChildren();
+    // la liste est refaite : le focus du clavier revient au même bouton (il repartait en haut de la page à chaque ajout)
+    const z = this.zoneCat, a = document.activeElement, tenu = z.contains(a) ? a.dataset.k : null; z.replaceChildren();
     let cat = null;
     for (const t of CATALOGUE) {
       if (t.cat !== cat) { cat = t.cat; const h = document.createElement('h3'); h.textContent = cat; z.appendChild(h); }
@@ -263,12 +276,14 @@ export class Amenagement {
       nom.firstChild.textContent = t.nom;
       nom.title = n ? 'Choisir cet équipement' : 'Pas dans la scène';
       nom.disabled = !n;
-      nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Amener devant moi ».`, 2600); } };
+      nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Devant moi ».`, 2600); } };
       const aj = document.createElement('button'); aj.className = 'sec am-ajout'; aj.textContent = 'Ajouter';
       aj.disabled = plein;
       aj.title = plein ? (foreuse ? t.note : `Maximum ${t.max} dans la scène`) : 'Ajouter devant vous';
       aj.onclick = () => this.ajoute(t.id);
+      nom.dataset.k = 'nom ' + t.id; aj.dataset.k = 'ajout ' + t.id;
       ligne.append(nom, aj); z.appendChild(ligne);
+      if (tenu === aj.dataset.k || tenu === nom.dataset.k) (tenu === aj.dataset.k && !aj.disabled || nom.disabled ? aj : nom).focus({ preventScroll: true });
     }
   }
 
@@ -293,6 +308,9 @@ export class Amenagement {
     const aDroite = mx.left > 60;
     const xmax = (aDroite ? mx.left : innerWidth) - w - 8, ymax = (aDroite ? innerHeight : mx.top) - h - 8;
     x = Math.max(8, Math.min(xmax, x)); y = Math.max(56, Math.min(ymax, y));
+    // et hors de la manette tactile : sur téléphone il en couvrait le haut
+    const j = document.querySelector('#manette')?.getBoundingClientRect();
+    if (j?.width && x < j.right + 8 && x + w > j.left - 8 && y < j.bottom && y + h > j.top - 8) y = Math.max(56, j.top - h - 8);
     f.style.transform = `translate(${x}px, ${y}px)`;
   }
   majCadre() {
@@ -351,7 +369,7 @@ export class Amenagement {
   }
   lache() {
     const P = this.prise; this.prise = null; this.sol.constant = 0;
-    if (P?.bouge) this.fin(P.e);
+    if (P?.bouge) { this.fin(P.e); this.distances(P.e); }
   }
 
   // décalage qui ramène une boîte entre les parois et dans la longueur de la galerie
@@ -369,7 +387,18 @@ export class Amenagement {
     const r = e.racine, b = boite(r), c = b.getCenter(new THREE.Vector3()); c.y = r.position.y;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RAD);
     r.position.sub(c).applyQuaternion(q).add(c); r.quaternion.premultiply(q);
-    r.updateMatrixWorld(true); this.recale(e); this.fin(e);
+    r.updateMatrixWorld(true); this.recale(e); this.fin(e); this.distances(e, false);
+  }
+
+  // place d'une personne (ou de la foreuse) : la distance au mât est mesurée et dite, avec sa règle. La barricade n'est pas
+  // mesurée : le coffre à outils du chantier est déjà à moins de 3 m du ruban, question posée à François.
+  distances(e, confirme = true) {
+    const gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
+      .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: ecartMat(this.ch, x.racine.position) }));
+    if (!gens.length || !this.presents('cubex').length) return;
+    const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = p.d.toFixed(1).replace('.', ','), regle = '(PRO-OP-ITH-004, point 15)';
+    if (p.d < 1.5) this.toast(`${p.nom} à ${+p.d.toFixed(1) >= 1.5 ? 'moins de 1,5' : m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);
+    else if (confirme && e.type !== 'cubex') this.toast(`${p.nom} à ${m} m du mât : c'est correct. Il faut au moins 1,5 m quand une pièce bouge ${regle}.`, 3600);
   }
 
   // pose l'équipement au sol, devant le visiteur, à la première place libre (sans chevaucher un autre équipement)
@@ -411,13 +440,16 @@ export class Amenagement {
     let e = this.liste.find(x => x.type === type && !x.racine.visible);
     if (e) e.racine.visible = true;
     else {
-      if (this.charge) return; this.charge = true;
+      if (this.charge) { this.toast('Un équipement se charge : attendez qu\'il soit posé.', 2600); return; }
+      this.charge = true;
       try { e = await this.cree(type); } finally { this.charge = false; }
       if (!e) return;
     }
     this.poseDevant(e);
-    this.fin(e); this.choisit(e); this.majCatalogue();
-    this.toast(`${t.nom} ajouté devant vous. Glissez-le pour le placer.`, 2800);
+    // « Terminer » touché pendant le chargement : l'équipement est posé, sans rester choisi (cadre jaune) hors du panneau
+    this.fin(e); if (this.actif) this.choisit(e); this.majCatalogue();
+    this.toast(`${t.nom} ajouté devant vous.${this.actif ? ' Glissez-le pour le placer.' : ''}`, 2800);
+    this.distances(e, false);
   }
 
   async cree(type) {
@@ -546,8 +578,9 @@ export class Amenagement {
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
   origine() {
     for (const e of this.liste.filter(x => x.ajoute)) {
-      e.racine.removeFromParent(); e.solide?.vide();
-      this.liste.splice(this.liste.indexOf(e), 1);
+      e.racine.removeFromParent(); this.liste.splice(this.liste.indexOf(e), 1);
+      // son emprise sort de la liste des obstacles (elle y restait, vide, à chaque remise à l'origine)
+      const k = this.ch.solides.indexOf(e.solide); if (k >= 0) this.ch.solides.splice(k, 1);
     }
     for (const e of this.liste) { e.racine.position.copy(e.origine.p); e.racine.quaternion.copy(e.origine.q); e.racine.visible = true; }
     this.choisit(null); this.fin(); this.majCatalogue();

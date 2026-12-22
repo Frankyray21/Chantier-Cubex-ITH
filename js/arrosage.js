@@ -227,6 +227,14 @@ class Boyau {
   }
 }
 
+// Ce que le jet ne doit pas toucher : le jeu le dit. Le câble a sa règle écrite ; pour une personne ou une machine
+// électrique, aucune procédure du projet n'en parle, donc la remarque n'en cite pas.
+const REMARQUES = {
+  personne: 'Fermez l\'eau : on ne dirige jamais le jet vers une personne.',
+  cable: 'Visez ailleurs : pas d\'eau sur le câble 600 V. Aucun contact avec l\'eau (PRO-OP-ITH-004, point 12).',
+  machine: 'Visez ailleurs : ce compresseur est électrique, on ne l\'arrose pas.',
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
 export class Arrosage {
   constructor(ch, ctl, { camera, renderer, toast, mobile = false } = {}) {
@@ -567,7 +575,7 @@ export class Arrosage {
 
   prend() {
     if (!this.pret || this.tenu) return false;
-    this.tenu = true; this.boyau.reveille(); document.body.classList.add('arrosage'); this._majInterface();
+    this.tenu = true; this._allait = null; this.boyau.reveille(); document.body.classList.add('arrosage'); this._majInterface();
     if (!this._dit) { this._dit = true; this.toast?.('Entre chaque tige, le foreur arrose : il nettoie la foreuse et chasse les cuttings du collet.', 5600); }
     return true;
   }
@@ -630,7 +638,13 @@ export class Arrosage {
     if (this.tenu) {
       // le boyau retient le visiteur au bout de sa longueur
       const A = boyau.ancre, ddx = cam.position.x - A.x, ddz = cam.position.z - A.z, dist = Math.hypot(ddx, ddz), max = L_BOYAU - 1.6;
-      if (dist > max) { cam.position.x = A.x + ddx * max / dist; cam.position.z = A.z + ddz * max / dist; if (this.temps - (this._tendu || -9) > 6) { this._tendu = this.temps; this.toast?.('Le boyau d\'arrosage est tendu : il ne va pas plus loin.', 2600); } }
+      if (dist > max) {
+        // ramené à bout de boyau, sauf si une machine s'y trouve (il se retrouvait dedans) : il revient où le boyau allait encore
+        const x = A.x + ddx * max / dist, z = A.z + ddz * max / dist, libre = !this.ch.solides.some(b => b.touche(x, z, 0.2)), P = this._allait;
+        if (libre || P) { cam.position.x = libre ? x : P.x; cam.position.z = libre ? z : P.z; }
+        if (this.temps - (this._tendu || -9) > 6) { this._tendu = this.temps; this.toast?.('Le boyau d\'arrosage est tendu : il ne va pas plus loin.', 2600); }
+      }
+      (this._allait ||= new THREE.Vector3()).copy(cam.position);
       cam.updateMatrixWorld();
       const o = cam.getWorldPosition(this._a), d = cam.getWorldDirection(this._b);
       // premier obstacle sur le rayon : sol (calcul) ou objet (profondeur lue au centre de l'écran, une image plus tôt)
@@ -669,6 +683,7 @@ export class Arrosage {
       else if (dansZone) { if (sim.ajoute(C.x, C.z, DEBIT * dt, this.salRince, 0.06, 1.2)) this.salRince = 0; this._apport = true; }   // l'eau ruisselle de l'objet jusqu'au sol, au plus près, avec la saleté
     }
     this.couche.jet(C.x, C.z, J.actif ? 1 : 0);
+    if (C.actif && C.objet && C.portee) this._surveille(C.x, C.y, C.z);
     this._egoutte(dt, C);
     // point frappé sur la foreuse, pour le shader (eau blanche en étoile, rideau qui tombe) : il s'éteint vite après le jet
     { const UJ = SALETE_UNIFORMS.uSalJet.value;
@@ -697,6 +712,22 @@ export class Arrosage {
     SALETE_UNIFORMS.uSalTemps.value = this.temps % 3600;
     this._envoieSalete(); this._majRepereSalete();
     this._majIcone(visite);
+  }
+
+  // le jet frappe (x, y, z) : regardé trois fois par seconde, dit une fois toutes les 8 s au plus
+  _surveille(x, y, z) {
+    if (this.temps < (this._surv || 0)) return;
+    const quoi = this._interdit(x, y, z); this._surv = this.temps + (quoi ? 8 : 0.33);
+    if (quoi) this.toast?.(REMARQUES[quoi], 4600);
+  }
+  // personne (à 35 cm de son axe), câble 600 V accroché au mur, compresseur électrique ; null : on peut arroser
+  _interdit(x, y, z) {
+    const { ch } = this, B = this._bte ||= new THREE.Box3(), p = (this._pt ||= new THREE.Vector3()).set(x, y, z);
+    for (const o of [ch.foreur, ch.aide]) if (o?.visible && Math.hypot(x - o.position.x, z - o.position.z) < 0.35 && y > o.position.y + 0.05 && y < o.position.y + 1.95) return 'personne';
+    const cable = ch.acteurs?.cable_600v?.objet;
+    if (cable?.visible && B.setFromObject(cable).expandByScalar(0.08).containsPoint(p)) return 'cable';
+    for (const e of ch.equipements || []) if ((e.type === 'r55' || e.type === 'surcompresseur') && e.racine.visible && B.setFromObject(e.racine).containsPoint(p)) return 'machine';
+    return null;
   }
 
   /**
