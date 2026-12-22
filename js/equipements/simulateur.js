@@ -37,6 +37,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     <div class="se-scen"></div>
     <div class="se-defile">
       <div class="se-cadrans"></div>
+      <p class="aide" style="margin:4px 2px 0">${fr('Valeurs d\'exemple : suivez la plaque de la machine.')}</p>
       <div class="se-voyants"></div>
       <div class="se-groupes"></div>
     </div>`;

@@ -333,3 +333,13 @@ test('« Arrêter et cadenasser » dit que le boyau isolé est encore plein, san
   // aucun texte ne dit OÙ vider le boyau : aucun document ne le montre
   assert.doesNotMatch(texte(X), /purgez (le boyau|à)|robinet|raccord de purge/i);
 });
+
+// JC-A09 : le texte disait « au moins 80 psi », la faute ne comptait que sous 70
+test('surcompresseur : un seul seuil d\'entrée, le même dans l\'étape, le message et la faute ; le panneau ouvert dit que les valeurs sont des exemples', () => {
+  const lire = BOOSTER.scenarios[0].etapes.find(e => /pression d'entrée/.test(e.titre)), dit = +/au moins (\d+) psi/.exec(lire.titre)[1];
+  const faute = pe => { const s = { ...BOOSTER.etat0(), tour: true, cadenas: false, sect: true, entree: 1, pe }; return BOOSTER.agir(s, 'demarrer', { arriveeR55: pe }).faute?.texte; };
+  for (const pe of [0, 69, 71, 75, 79]) { assert.match(faute(pe) || '', new RegExp(`au moins ${dit} psi`), `${pe} psi`); assert.ok(!lire.fait({ pe }), `${pe} psi`); }
+  // au cadran, 79,6 psi se lit « 80 psi » : ni faute, ni attente
+  for (const pe of [79.6, 80, 95]) { assert.equal(faute(pe), undefined, `${pe} psi`); assert.ok(lire.fait({ pe })); }
+  assert.match(panneau().p.innerHTML.replace(/\s/g, ' '), /class="se-cadrans"><\/div> *<p class="aide"[^>]*>Valeurs d'exemple : suivez la plaque de la machine\.<\/p>/);
+});

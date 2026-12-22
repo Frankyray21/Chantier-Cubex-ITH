@@ -13,6 +13,9 @@ const vers = (x, cible, tau, dt) => x + (cible - x) * (1 - Math.exp(-dt / tau));
 const boyau = (s, tire, dt) => s.sortie > 0 ? Math.max(s.p * s.sortie, Math.min(s.ligne, s.p)) : tire ? vers(s.ligne, 0, 0.8, dt) : s.ligne;
 // Ce qui reste sous pression après « Arrêter et cadenasser ». Où vider ces boyaux : aucun document ne le montre, on ne le dit pas.
 const reste = (...L) => (L = L.filter(Boolean)).length ? `Attention : ${L.join(' et ')} ${L.length > 1 ? 'sont encore pleins' : 'est encore plein'} d'air sous pression. Une vanne fermée ne vide rien, et la purge ne vide que la machine. N'y touchez pas avant 0 psi.` : '';
+// Pression d'entrée du surcompresseur avant de démarrer (valeur d'exemple) : la même dans l'étape, le message et la faute, lue
+// comme au cadran. La faute ne comptait que sous 70 psi.
+const SEUIL_BP = 80, assez = psi => Math.round(psi) >= SEUIL_BP;
 
 // ---------------------------------------------------------------- commandes communes (électricité, cadenassage)
 // Cadenassage (SST) : le sectionneur ne se met pas à ON avec un cadenas posé ; un cadenas ne se pose que sectionneur à OFF.
@@ -284,7 +287,7 @@ export const BOOSTER = {
       if (!r.refus && s.moteur === 'demarrage') {
         if (!s.tour) r.faute = r.faute || { g: 1, texte: 'Démarrage sans vérifier l\'huile, les boyaux HP et les câbles anti-fouet.' };
         // l'air qui arrive, pas celui qui reste dans le boyau : vanne d'entrée ou vanne du R-55 fermée, il s'arrête aussitôt
-        if ((s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0) < 70) r.faute = r.faute || { g: 1, texte: 'Démarrage sans air à l\'entrée : le surcompresseur doit être alimenté par le R-55 (au moins 80 psi) avant de démarrer.' };
+        if (!assez(s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0)) r.faute = r.faute || { g: 1, texte: `Démarrage sans assez d'air à l'entrée : le surcompresseur doit être alimenté par le R-55 (au moins ${SEUIL_BP} psi) avant de démarrer.` };
       }
       return r;
     }
@@ -345,7 +348,7 @@ export const BOOSTER = {
         { titre: 'Refermer la purge HP', cmd: 'purge', garde: true, fait: s => s.purge < 0.5, pourquoi: 'Purge ouverte (dernier cadenassage), la pression de service n\'est jamais atteinte.' },
         { titre: 'R-55 en marche, sa vanne de sortie ouverte (au moins 90 psi)', attente: true, equipement: 'r55', garde: true, fait: (s, env) => (env.arriveeR55 ?? 0) >= 90, pourquoi: 'Le surcompresseur ne produit pas d\'air seul : il reçoit celui du R-55.' },
         { titre: 'Ouvrir la vanne d\'entrée BP', cmd: 'entree', garde: true, fait: s => s.entree > 0.5 },
-        { titre: 'Lire la pression d\'entrée : au moins 80 psi', attente: true, fait: s => s.pe >= 80, pourquoi: 'Le cadran Entrée (BP) confirme que l\'air du R-55 arrive.' },
+        { titre: `Lire la pression d'entrée : au moins ${SEUIL_BP} psi`, attente: true, fait: s => assez(s.pe), pourquoi: 'Le cadran Entrée (BP) confirme que l\'air du R-55 arrive.' },
         { titre: 'Retirer votre cadenas', cmd: 'cadenas', garde: true, fait: s => !s.cadenas },
         { titre: 'Mettre le sectionneur 1000 V à ON', cmd: 'sect', garde: true, fait: s => s.sect },
         ...REMISE,
