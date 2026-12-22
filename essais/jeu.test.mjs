@@ -104,3 +104,16 @@ test('fiche : « point » seulement devant un numéro', () => {
   const j = jeu(), ref = id => { j.fiche(dangers.dangers.find(d => d.id === id), true); return /<p class="ref">(.*?)<\/p>/.exec(document.querySelector('#fiche-contenu').innerHTML)[1]; };
   assert.equal(ref('D09'), 'PRO-OP-ITH-004 · point 15'); assert.equal(ref('D11'), 'PRO-OP-ITH-001 · Encadré du début (règles générales)');
 });
+
+test('fiche : elle décrit l\'erreur jouée, et ne renvoie à rien que la personne ne voit pas', () => {
+  const avant = SCENARIOS.D01.applique, desc = () => /<p class="desc">(.*?)<\/p>/.exec(document.querySelector('#fiche-contenu').innerHTML)[1], q = document.querySelectorAll, lien = { dataset: { id: 'D01' } };
+  try {
+    for (const [cibles, dit, tait] of [[undefined, /ruban DANGER.* à 1 m du compresseur R-55/, /bidon/], [['barricade', 'bidon_entree'], /^Un bidon d.*huile est déposé/, /ruban DANGER.* est posé/]]) {
+      SCENARIOS.D01.applique = () => cibles; const j = jeu(); j.demarreReperer(['D01']);
+      j.choix('barricade'); assert.match(desc(), dit); assert.doesNotMatch(desc(), tait);
+      document.querySelectorAll = s => (s === '#bilan .lien' ? [lien] : []); j.bilan(); document.querySelector('#fiche-contenu').innerHTML = ''; lien.onclick();
+      assert.match(desc(), dit, 'relue depuis le bilan'); assert.doesNotMatch(desc(), tait); document.querySelectorAll = q;
+    }
+  } finally { SCENARIOS.D01.applique = avant; document.querySelectorAll = q; }
+  for (const d of dangers.dangers) assert.doesNotMatch([d.description, d.regle.texte, ...(d.regles_complementaires || []), d.question_causerie, d.reponse_attendue].join(' '), /Variante :|ci-dess(ous|us)|ci-contre/, d.id);
+});

@@ -84,7 +84,7 @@ export class Jeu {
     this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     const choisis = ids ? ids.map(id => this.dangers.find(d => d.id === id)) : this.tire(5);
     this.partie = { erreurs: choisis.map(d => ({ d, cibles: SCENARIOS[d.id].cibles.slice(), trouvee: false })), rates: 0, debut: performance.now() };
-    for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) e.cibles = r; }
+    for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) { e.cibles = r; e.d = { ...e.d, description: e.d.description_variante || e.d.description }; } }   // variante jouée : la fiche décrit celle-là
     this.ch.asseoirTravailleurs();   // les travailleurs déplacés par les scénarios reprennent la hauteur du sol
     this.mode = 'reperer'; this.majHud();
     $('#hud').hidden = false; $('#accueil').hidden = true;
@@ -158,7 +158,7 @@ export class Jeu {
       <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>
       <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie. ${enTout < N ? `Dans cet appareil : ${enTout} des ${N} erreurs du jeu déjà trouvées. Les autres sortiront en premier à la prochaine partie.` : `Dans cet appareil, les ${N} erreurs du jeu ont été trouvées.`}</p>`;
     $('#bilan').hidden = false; $('#hud').hidden = true;
-    for (const b of document.querySelectorAll('#bilan .lien')) b.onclick = () => { const d = this.dangers.find(x => x.id === b.dataset.id); $('#bilan').hidden = true; this.fiche(d, p.erreurs.find(e => e.d.id === d.id).trouvee); this.retourBilan = true; };
+    for (const b of document.querySelectorAll('#bilan .lien')) b.onclick = () => { const e = p.erreurs.find(e => e.d.id === b.dataset.id); $('#bilan').hidden = true; this.fiche(e.d, e.trouvee); this.retourBilan = true; };
   }
 
   // ---------------- Ordonner ----------------

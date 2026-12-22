@@ -82,6 +82,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
   p.onEvenement = e => { if (messages[e]) toast(messages[e], 2600); };
 
   let vue = 'operateur';
+  p.visiteur = () => (vue === 'libre' ? camera.position : null);   // à pied : la règle du 1,5 m vaut aussi pour le joueur
   const perdu = () => !!p.avant && p.echappe();   // train tombé dans le trou : le bouton jaune ramène juste avant l'erreur
   const con = new ConsoleIP67(p, {
     toast,
@@ -178,10 +179,15 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
     // le pilotage ne lit pas les compresseurs du chantier : le dire, au lieu de laisser croire qu'on fore sans eux
     const AIR = 'Ici, l\'air haute pression est fourni. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements ».';
     if (p.aideM) { const e = p.etapeAide(); return [`L'aide-foreur travaille à la tige : ne touchez à aucune commande.`, e ? `${e.titre} — ${e.texte}` : '']; }
-    if (s.estop) return ['Arrêt d\'urgence enfoncé. Touchez le bouton rouge (ou Espace) pour le tirer, puis redémarrez le groupe.', ''];
+    if (s.estop) return ['Arrêt d\'urgence enfoncé. Trouvez d\'abord la cause. Le danger réglé, touchez le bouton rouge (ou Espace) pour le tirer, puis redémarrez le groupe.', ''];
+    if (!s.pompe && p.actives.has('eau')) return ['La foreuse s\'est arrêtée toute seule : il n\'y a pas d\'eau. Ouvrez l\'eau (clavier 12, colonne 2 en haut, touche 2), puis redémarrez le groupe.', 'Pourquoi : sans eau, forer fait de la poussière de silice.'];
     if (!s.pompe) return ['Démarrez le groupe hydraulique : bouton vert du clavier 8 (touche 0), joysticks au neutre.', ''];
     if (s.transport || !n) {
-      if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, mât couché, joysticks = chenilles.'];
+      if (s.bascule > 0.02 && !p.matCouche()) return ['Mât à moitié relevé. Mode SET-UP : relevez le mât au complet pour forer (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : couchez-le d\'abord sur le toit (colonne 4 en bas, Maj+4), puis mode TRAM.'];
+      // la foreuse roule câble branché (elle est électrique) : PRO-OP-ITH-004, point 5 (étape E07 et fiche D03)
+      if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, joysticks = chenilles. N\'abîmez pas le câble 600 V : on le déplace au crochet de plastique, jamais avec les mains.'];
+      // stinger bas sorti trop tôt : il touche le sol avant le pied du mât, et l'extension refuse de descendre
+      if (s.extension < 1.19 && s.stingBas > 0.01 && p.jeuSol() - s.stingBas < 0.005) return ['Mât debout. Mode SET-UP : rentrez le stinger bas (clavier 12, colonne 2 en haut, touche 2).', 'Il touche le sol avant le pied du mât. Ensuite, descendez l\'extension.'];
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
       return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', AIR];
     }
@@ -199,11 +205,14 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
     if (O[0] === 'air') return ['Fermez l\'air du marteau avant de travailler au joint : clavier 12, colonne 1 en bas (Maj+1).' + mode, POURQUOI];
     if (O[0] === 'eau') return ['Fermez l\'eau avant de travailler au joint : clavier 12, colonne 2 en bas (Maj+2).' + mode, POURQUOI];
     if (O[0] === 'pompeEau') return ['Arrêtez la pompe à eau avant de travailler au joint : clavier 12, colonne 3 en bas (Maj+3).' + mode, POURQUOI];
+    // les slips frappent une tige qui tourne : la consigne attend qu'elle s'arrête avant de demander de les fermer
+    if (gT && gT.length >= 2 && ten < 0 && Math.abs(s.w) > 0.3 && [top, gT.at(-2)].some(k => Math.abs(X_TABLE - p.haut(k)) <= 0.035))
+      return ['Coche à la table, mais la tige tourne. Mettez la rotation au neutre : lâchez le joystick de rotation.', 'Les slips se ferment seulement sur une tige arrêtée.'];
     // (v44) ordre validé par François : la machine casse d'abord le saver sub, la tige du haut prise dans la table
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];
     if (gT && ten === top && gT.includes(top)) {
-      if (!p.saver.casse && !p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (!p.saver.casse && !p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
       if (!p.saver.casse && p.saver.e < TOURS - 0.01) return ['Le joint du saver sub n\'est pas encore cassé. Gardez la rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce qu\'il casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       if (!p.saver.casse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       return ['Joint du saver sub cassé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi) jusqu\'à la coche suivante.'];
@@ -218,6 +227,9 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
+        if (!p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+        // le geste d'avant est le même : sans cette consigne, la personne gardait la rotation et la tige tournait sans fin
+        if (p.libre) return ['Joint tige sur tige dévissé. Mettez la rotation au neutre : lâchez le joystick de rotation.', 'Ensuite, une autre rotation inverse cassera le joint du saver sub.'];
         return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
@@ -228,6 +240,12 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
       if (ecart > 0.003) return [`Descendez la tête sur la tige prise dans les slips : joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore ${f2(ecart)} m.` + mode, ''];
       return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse (' + TOURS + ' tours).', ''];
+    }
+    // rotation inverse gardée jusqu'au bout : le saver sub est dévissé au complet, la tige du haut est dans la table, seule
+    if (!gT && ten >= 0 && ten === top - 1) {
+      const ecart = p.bout() - (p.haut(top) + TOURS * PAS), SEULE = 'La rotation inverse a duré trop longtemps : la tige du haut ne tient plus à la tête.';
+      if (ecart > 0.003) return [`Saver sub dévissé au complet. Redescendez la tête sur la tige : joystick gauche vers le bas (S). Encore ${f2(ecart)} m.` + mode, SEULE];
+      return ['Tête posée sur la tige. Rotation avant (joystick droit vers le haut, ↑) : le saver sub se revisse (' + TOURS + ' tours).' + mode, SEULE];
     }
     if (gT && ten === top && gT.length === 1) {
       if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];

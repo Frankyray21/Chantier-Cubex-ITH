@@ -7,12 +7,14 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
-const { Pilotage } = await import('../js/pilotage.js');
+const { Pilotage, FONCTIONS } = await import('../js/pilotage.js');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
 const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
 const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
+const { presDuMat } = await import('../js/amenagement.js');
+const { visees } = await import('../js/console-echelle.js');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -47,7 +49,8 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 // « Que faire ? » tel qu'écrit dans js/piloter.js, sans la page (la console demande un écran)
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
-const conseil = (p, ch) => Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();')(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS)[0];
+const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();');
+const conseils = (p, ch) => lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
@@ -152,6 +155,30 @@ test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
   }
 });
 
+test('règle du 1,5 m : le joueur à pied compte, et la distance part du mât comme en visite', () => {
+  const { p, ch, dits } = monte(), axe = ch.animCubex.axe(); ch.mat = new THREE.Vector3(axe.x - 0.6, 0, axe.z);   // le mât, derrière le trou
+  const place = (q, dx, dz) => (q.position || q).set(axe.x + dx, 0, axe.z + dz), moi = new THREE.Vector3(); let aPied = false; p.visiteur = () => (aPied ? moi : null);
+  const loin = () => { place(ch.aide, 6, 0); place(ch.foreur, -3, 2.5); place(moi, 4, 0); }, bouge = () => { const t = p.s.tables, x = p.s.dx; tient(p, 'forage', 'slips:haut', 0.3); const b = Math.abs(p.s.tables - t) + Math.abs(p.s.dx - x) > 1e-3; tient(p, 'forage', 'slips:bas', 2); return b; };
+  loin(); aPied = true; assert.ok(bouge(), 'tout le monde à sa place : la machine obéit'); assert.deepEqual(dits.splice(0), []);
+  place(moi, 0, 0.5); assert.ok(!bouge()); dit(dits, /^Vous êtes à moins de 1,5 m du mât : commande refusée\. Reculez d'abord\.$/);
+  aPied = false; assert.ok(bouge(), 'aux commandes (vue Opérateur), la caméra ne compte pas'); assert.deepEqual(dits.splice(0), []);
+  // le foreur de la fiche D08 : 1,34 m du mât, 1,89 m du trou
+  place(ch.foreur, -0.6 - 1.26, 0.45); assert.ok(!bouge()); dit(dits, /^Le foreur est à moins de 1,5 m du mât : commande refusée\. Déplacez-le/);
+  // même réponse que les boutons de visite (presDuMat, main.js), partout autour du mât
+  aPied = true; for (let x = -4; x <= 4; x += 0.23) for (let z = -3; z <= 3; z += 0.19) for (const q of [moi, ch.aide, ch.foreur]) { loin(); place(q, x, z); assert.equal(p.tropPres(), presDuMat(ch, ch.animCubex.axe(), moi), `${x.toFixed(2)}, ${z.toFixed(2)}`); }
+});
+
+test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les deux suites (forer, rouler)', () => {
+  const { p, ch, dits } = monte({ transport: true }), leve = (vers, sens) => { p.cmd.mode = 'miseEnPlace'; for (let i = 0; i < 4000 && (p.s.bascule - vers) * sens > 0; i++) { p.cmd.boutons.add(sens > 0 ? 'bascule:haut' : 'bascule:bas'); joue(p, 0.02, 0.02); } p.cmd.boutons.clear(); joue(p, 0.2); };
+  // ce que la consigne dit du mât est ce que TRAM en dit, à chaque inclinaison, en montant puis en descendant
+  for (const [d, sens] of [[88, 1], [80, 1], [45, 1], [5, 1], [45, -1], [89, -1]]) {
+    leve(d * Math.PI / 180, sens); const [a, b] = conseils(p, ch); dits.length = 0;
+    p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 0.3; joue(p, 0.1); p.cmd.joyG = p.cmd.joyD = 0; joue(p, 0.2);
+    if (d > 87) { assert.match(a, /^Mât couché\./, `${d}°`); assert.match(b, /mode TRAM.*câble 600 V : .*crochet de plastique, jamais avec les mains/, 'PRO-OP-ITH-004, point 5'); assert.deepEqual(dits, []); continue; }
+    assert.match(a, /^Mât à moitié relevé\..*relevez le mât au complet pour forer/, `${d}°`); assert.match(b, /^Pour déplacer la foreuse : couchez-le d'abord sur le toit/); dit(dits, /^Mât levé : couchez le mât sur le toit/);
+  }
+});
+
 test('slips : ils ne se ferment pas sur une tige qui tourne', () => {
   const { p, dits } = monte();
   p.cmd.mode = 'forage'; p.cmd.joyD = 0.5; joue(p, 1); dits.length = 0;
@@ -166,6 +193,69 @@ test('bout de course : la tête le dit au lieu de s\'arrêter sans raison', () =
   assert.ok(p.s.profondeur > 0.2, 'elle a foré'); dit(dits, /Tête au bas de sa course.*Relâchez l'avance/);
   const f = p.s.fond; joue(p, 5); assert.ok(f - p.s.fond < 0.01, 'le trou ne s\'approfondit plus sans la tête');
   p.cmd.joyD = 0; p.cmd.joyG = 1; joue(p, 40); dit(dits, /Tête en haut de sa course/);
+});
+
+test('Hold Back retient : plus il est haut, moins vite la tête descend et moins elle appuie au fond ; la montée ne change pas', () => {
+  const mesure = holdBack => {
+    const A = monte().p; Object.assign(A.cmd, { mode: 'forage', holdBack, joyG: 1 }); joue(A, 2); const monteV = A.s.v;
+    A.cmd.joyG = -1; joue(A, 1.5); const descendV = -A.s.v;
+    const { p: B } = monte(); Object.assign(B.cmd, { mode: 'forage', holdBack, joyD: 0.6, joyG: -1 }); B.s.air = B.s.eau = true;
+    const f = B.s.fond; joue(B, 8); return { monteV, descendV, fore: f - B.s.fond, appui: B.s.pAvance };
+  };
+  const [bas, milieu, haut] = [0, 0.4, 1].map(mesure);
+  for (const [a, b] of [[bas, milieu], [milieu, haut]]) {
+    assert.ok(b.descendV < a.descendV * 0.9, `descente ${a.descendV} puis ${b.descendV} m/s`); assert.ok(b.descendV > 0.02, 'elle descend encore');
+    assert.ok(b.appui < a.appui - 5 && b.fore < a.fore * 0.9, `appui ${a.appui} puis ${b.appui} bar, ${a.fore} puis ${b.fore} m forés`);
+    presque(b.monteV, a.monteV, 1e-3, 'montée');
+  }
+  // le train entièrement retenu : le marteau ne fore plus, et la console dit pourquoi
+  const { p, dits } = monte(); Object.assign(p.cmd, { mode: 'forage', holdBack: 1, joyD: 0.6 }); p.s.air = p.s.eau = true;
+  const f = p.s.fond; joue(p, 4); assert.equal(p.s.fond, f); dit(dits, /rien ne le pousse.*Montez Pull-Down ou baissez Hold Back/);
+  p.cmd.holdBack = 0.4; joue(p, 4); assert.ok(p.s.fond < f - 0.01); assert.deepEqual(dits, []);
+});
+
+test('eau coupée en forant : la foreuse s\'arrête toute seule, l\'alarme et la consigne disent pourquoi', () => {
+  const { p, ch, dits } = monte(), fore = () => Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }), neutre = () => { p.cmd.joyD = p.cmd.joyG = 0; joue(p, 1); };
+  p.s.air = p.s.eau = true; fore(); joue(p, 3); assert.ok(p.fore && p.s.profondeur > 0.01); assert.deepEqual(dits, []);
+  p.cmd.boutons.add('eau:bas'); joue(p, 0.1); p.cmd.boutons.clear(); const f = p.s.fond; joue(p, 6);
+  assert.equal(p.s.fond, f, 'plus un millimètre foré'); assert.equal(p.s.pompe, false); presque(p.s.w, 0, 1e-3, 'rotation');
+  dit(dits, /^Forage sans eau : la foreuse s'arrête toute seule.*ouvrez l'eau.*redémarrez le groupe/); assert.equal(p.avancement().fautes, 1);
+  assert.match(conseil(p, ch), /arrêtée toute seule : il n'y a pas d'eau\. Ouvrez l'eau.*redémarrez le groupe/);
+  // redémarrée sans ouvrir l'eau : elle s'arrête encore et le redit
+  neutre(); assert.ok(p.demarre()); fore(); joue(p, 2); assert.equal(p.s.fond, f); assert.equal(p.s.pompe, false); dit(dits, /^Forage sans eau/);
+  neutre(); tient(p, 'forage', 'eau:haut', 0.2); assert.match(conseil(p, ch), /^Démarrez le groupe/);
+  assert.ok(p.demarre()); fore(); joue(p, 3); assert.ok(p.fore && p.s.fond < f - 0.01, 'eau ouverte : elle fore'); assert.deepEqual(dits, []);
+});
+
+test('arrêt d\'urgence en forant : seul son message s\'affiche, et il fait chercher la cause ; rien ne pousse à rouvrir l\'air', () => {
+  for (const tenu of [true, false]) {
+    const { p, ch, dits } = monte(); Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }); p.s.air = p.s.eau = true; joue(p, 3); assert.deepEqual(dits, []);
+    p.urgence(true); if (!tenu) p.cmd.joyD = p.cmd.joyG = 0; joue(p, 6);
+    assert.deepEqual(dits.splice(0).map(d => d.t), ['Arrêt d\'urgence : groupe arrêté, air fermé. Trouvez la cause avant de tirer le bouton.']); assert.deepEqual([...p.actives.keys()], ['estop']);
+    assert.match(conseil(p, ch), /^Arrêt d'urgence enfoncé\. Trouvez d'abord la cause.*bouton rouge.*redémarrez le groupe/);
+    // démarrer quand même : refusé, et dit à chaque appui
+    for (let i = 0; i < 2; i++) { assert.equal(p.demarre(), false); dit(dits, /^Arrêt d'urgence enfoncé : trouvez d'abord la cause/); }
+    p.cmd.joyD = p.cmd.joyG = 0; p.urgence(false); joue(p, 1); assert.deepEqual([...p.actives.keys()], []); assert.match(conseil(p, ch), /^Démarrez le groupe/); assert.ok(p.demarre());
+    // air resté fermé, groupe en marche : là, le message sur l'air est utile
+    p.cmd.joyG = -1; joue(p, 2); dit(dits, /^Marteau au fond, air coupé.*Ouvrez l'air/);
+  }
+});
+
+test('rotation inverse gardée après la casse : la consigne et l\'aide-foreur parlent du saver sub, et la suivre jusqu\'au bout suffit', () => {
+  // tige du haut dévissée de celle du dessous, posée dans la table, joint du saver sub encore serré
+  const { p, ch, dits } = monte(), top = p.tiges.length - 1; for (let i = top - 1; i >= 0; i--) p.tiges[i].x = X_JOINT - L_TIGE * (top - i);
+  p.joints[top - 1].e = 0; p.tenue = top - 1; p.s.tables = 0; p.s.dx = p.dxDe(p.haut(top - 1) + TOURS * PAS + L_TIGE, TOURS); p.cmd.mode = 'forage'; joue(p, 0.2);
+  assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/);
+  p.cmd.joyD = -1; joue(p, 10); p.cmd.joyD = 0; joue(p, 1); assert.equal(p.saver.e, 0);
+  assert.equal(dits.filter(d => /^Le joint du saver sub est cassé : relâchez la rotation/.test(d.t)).length, 1); assert.equal(p.avancement().fautes, 1);
+  assert.match(p.envoieAide(), /^Le saver sub n'est vissé à aucune tige : descendez la tête.*rotation avant/);
+  // tête remontée par réflexe : on la fait redescendre ; posée, la rotation avant tenue d'un trait revisse tout
+  p.cmd.joyG = 1; joue(p, 2); p.cmd.joyG = 0; joue(p, 0.5); assert.match(conseil(p, ch), /^Saver sub dévissé au complet\. Redescendez la tête sur la tige/);
+  p.cmd.joyG = -1; joue(p, 4); p.cmd.joyG = 0; joue(p, 0.5); assert.match(conseil(p, ch), /^Tête posée sur la tige\. Rotation avant/);
+  const x = p.tiges[top].x; p.cmd.joyD = 1; joue(p, 3); assert.match(conseil(p, ch), /^Continuez la rotation avant/); presque(p.tiges[top].x, x, 1e-3, 'la tige reste dans la table');
+  joue(p, 6); p.cmd.joyD = 0; joue(p, 1); assert.equal(p.saver.e, TOURS); assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/);
+  p.cmd.joyD = -1; joue(p, 0.7); p.cmd.joyD = 0; joue(p, 1); assert.match(conseil(p, ch), /^Joint du saver cassé\. Relevez la tête/); p.cmd.joyG = 0.5; joue(p, 3); p.cmd.joyG = 0; joue(p, 1);
+  assert.equal(p.aidePeut(), null); assert.match(conseil(p, ch), /Faites signe à l'aide-foreur/);
 });
 
 test('train échappé hors de portée de la tête : le pilotage le sait', () => {
@@ -264,13 +354,13 @@ test('train perdu : le jeu dit pourquoi et ramène juste avant l\'erreur ; train
   assert.ok(p.saver.e >= TOURS - 0.05, 'vissé');
 });
 
-test('rotation : « serré à fond » et « la machine s\'arrête là » se disent une fois par essai, puis s\'effacent', () => {
+test('rotation : « serré à fond » et « le joint est cassé » se disent une fois par essai, puis s\'effacent', () => {
   const { p, dits } = monte(), tourne = (sens, fini) => { p.cmd.joyD = sens; for (let i = 0; i < 400 && !fini(); i++) p.pas(0.05); p.cmd.joyD = 0; joue(p, 2); return dits.splice(0).map(d => d.t); };
   tient(p, 'forage', 'slips:haut', 1.6); dits.length = 0;
   let n = 0; const deuxSecondes = () => ++n > 40;
   assert.deepEqual(tourne(1, deuxSecondes).map(t => t.slice(0, 19)), ['Joint serré à fond ']); assert.equal(p.alarmes.length, 1, 'le journal garde les autres alarmes');
   for (let k = 0; k < 2; k++) {
-    assert.equal(tourne(-1, () => p.saver.e < 4.5).filter(t => /la machine s'arrête là/.test(t)).length, 1, `essai ${k + 1}`);
+    assert.equal(tourne(-1, () => p.saver.e < 4.5).filter(t => /^Le joint du saver sub est cassé : relâchez la rotation/.test(t)).length, 1, `essai ${k + 1}`);
     assert.equal(p.actives.size, 0, 'rotation relâchée : plus rien à l\'écran');
     tourne(1, () => p.saver.serre);
   }
@@ -302,4 +392,75 @@ test('bilan du pilotage : le but, les gestes réussis et les fautes, avec le bon
 
 test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {
   assert.equal(typeof (await import('../js/piloter.js')).installePilotage, 'function');
+});
+
+// ---------- quelqu'un qui ne sait rien : il lit la consigne et touche ce qu'elle cercle, jusqu'à ce qu'elle change ----------
+const lache = p => { p.cmd.joyG = p.cmd.joyD = 0; p.cmd.boutons.clear(); }, fautes = p => [...p.partie.fautes].map(([f, n]) => `${n} × ${f.titre}`);
+// l'aide-foreur sans sa marche (elle demande tout le chantier) : mêmes refus, même effet
+const aideVite = (p, ch) => { p.envoieAide = () => { const r = p.aidePeut(); if (r) return r; p.aideM = { tige: p.tiges.at(-1), t: 0, M: { DUREE: 2, ETAPES: [{ t: 0, titre: 'L\'aide', texte: '' }, { t: 1, titre: 'L\'aide', texte: '' }], poser() { }, fin: { dx: p.s.dx, ang: p.s.ang } } }; ch.rackTiges.userData.prochain++; p.evenement('aide'); return null; }; };
+function suit(p, ch, { arret, avant, max = 400 } = {}) {
+  let t = 0, der = '', depuis = 0; const av = s => { joue(p, s); t += s; };
+  for (; t < max;) {
+    if (arret?.()) return 'fini';
+    const a = conseil(p, ch), n = a.replace(/\d+,\d+/g, 'X'); if (n !== der) { der = n; depuis = t; if (avant?.(n)) { lache(p); av(0.1); der = ''; continue; } } else if (t - depuis > 100) return `bloqué : ${a}`;
+    if (/^Train (échappé|perdu)/.test(a)) { if (!p.avant || !p.reprendAvant()) return `sans retour : ${a}`; av(0.1); continue; }
+    p.cmd.boutons.clear(); let geste = /aide-foreur travaille/.test(a);
+    for (const v of visees(a, p.cmd.mode)) {
+      const [k, i, r] = v.split(':'); geste = true;
+      if (k === 'mode') p.cmd.mode = i; else if (k === '8') { lache(p); av(0.5); p.demarre(); } else if (k === 'estop') p.urgence(false);
+      else if (k === '12') p.cmd.boutons.add(FONCTIONS[p.cmd.mode][+i].id + (+r ? ':bas' : ':haut')); else if (k === 'joyD') p.cmd.joyD = i * 0.8;
+      else if (k === 'joyG') p.cmd.joyG = i * (/ 0,[0-2]\d m/.test(a) ? 0.25 : 1);
+    }
+    if (/au neutre/.test(a)) { lache(p); geste = true; }
+    if (/Faites signe/.test(a)) { lache(p); av(0.5); p.envoieAide(); geste = true; }
+    if (!geste) return `sans geste : ${a}`;
+    av(0.05); const b = conseil(p, ch); if (b !== a && visees(b, p.cmd.mode).join() !== visees(a, p.cmd.mode).join()) lache(p);   // même geste demandé : il ne lâche pas
+  }
+  return `trop long : ${conseil(p, ch)}`;
+}
+
+test('slips ouverts, la tige dévissée pendue seule à la tête : le train est dit échappé, et le bouton le reprend', () => {
+  const { p, ch, dits } = monte(); assert.equal(suit(p, ch, { arret: () => p.aidePeut() === null }), 'fini'); dits.length = 0;
+  tient(p, 'forage', 'slips:bas', 2); dit(dits, /^Train échappé : 1,52 m de chute/);
+  assert.match(conseil(p, ch), /^Train échappé dans le trou.*« Reprendre avant l'erreur »/, 'et non « Train suspendu à la tête »');
+  assert.ok(p.avant && p.echappe(), 'le bouton jaune s\'affiche (perdu, js/piloter.js)'); assert.ok(p.reprendAvant()); joue(p, 0.5);
+  assert.equal(p.aidePeut(), null, 'retour juste avant l\'erreur'); assert.match(conseil(p, ch), /^Tige dégagée/);
+});
+
+test('rotation gardée d\'un joint à l\'autre, ou renversée sans arrêt : rien ne tourne à vide sans que la consigne le dise', () => {
+  const { p, ch } = monte(); p.cmd.joyG = 1; joue(p, 3); lache(p); joue(p, 0.5);   // il monte tout de suite, sans casser le saver sub
+  assert.equal(suit(p, ch, { arret: () => /^Rotation inverse/.test(conseil(p, ch)) }), 'fini');
+  p.cmd.joyD = -0.8; joue(p, 12); assert.ok(!p.saver.casse); assert.match(conseil(p, ch), /^Joint tige sur tige dévissé\. Mettez la rotation au neutre/);
+  lache(p); joue(p, 1); assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/); p.cmd.joyD = -0.8; joue(p, 2); assert.ok(p.saver.casse);
+  joue(p, 12); assert.equal(p.saver.e, 0); p.cmd.joyD = 0.8; joue(p, 12); assert.ok(p.saver.e > 6.9, `d'un sens à l'autre sans arrêt, le saver sub se revisse : ${p.saver.e} tours`);
+});
+
+test('une fausse manœuvre à n\'importe quelle consigne : la consigne ramène au bout, et la suivre ne coûte aucune faute', () => {
+  const tenu = (b, s) => p => { p.cmd.mode = 'forage'; p.cmd.boutons.add(b); joue(p, s); }, joy = (g, d, s) => p => { p.cmd.joyG = g; p.cmd.joyD = d; joue(p, s); };
+  const FAUX = { 'rotation inverse 10 s': joy(0, -1, 10), 'rotation avant 5 s': joy(0, 1, 5), 'monte 4 s': joy(1, 0, 4), 'descend 4 s': joy(-1, 0, 4), 'monte en tournant': joy(0.6, -0.8, 6), 'avance rapide': tenu('rapide:haut', 2), 'recul rapide': tenu('rapide:bas', 2),
+    'ferme les slips': tenu('slips:haut', 2), 'ouvre les slips': tenu('slips:bas', 2), 'ouvre l\'air': tenu('air:haut', 1), 'arrêt d\'urgence': p => { p.urgence(true); joue(p, 1); }, 'chenilles': p => { p.cmd.mode = 'chenilles'; joy(1, 1, 1)(p); }, 'mât': p => { p.cmd.mode = 'miseEnPlace'; p.cmd.boutons.add('bascule:bas'); joue(p, 1); } };
+  // un tour complet : une tige sortie et rangée, le saver sub revissé sur la suivante
+  const partie = (ou, faux) => {
+    const { p, ch } = monte(), vues = []; aideVite(p, ch); let fait = !faux, avant = [];
+    const fin = suit(p, ch, { arret: () => p.partie.gestes.rangee && !p.aideM && p.saver.e >= TOURS, avant: c => { vues.push(c); if (fait || c !== ou) return false; fait = true; faux(p); avant = fautes(p); return true; } });
+    assert.equal(fin, 'fini', `${ou} + ${faux}`); assert.deepEqual(fautes(p), avant, `faute comptée en suivant la consigne, après : ${ou} + ${faux}`); return [...new Set(vues)];
+  };
+  const vues = partie(); assert.ok(vues.length >= 12, `${vues.length} consignes`);
+  for (const ou of vues) for (const f of Object.values(FAUX)) partie(ou, f);
+});
+
+test('départ mât couché : une fausse manœuvre à n\'importe quelle consigne, et la consigne ramène au mât prêt à forer', () => {
+  const tenu = (b, s, mode = 'miseEnPlace') => p => { p.cmd.mode = mode; p.cmd.boutons.add(b); joue(p, s); };
+  const FAUX = [tenu('stingBas:bas', 6), tenu('stingHaut:haut', 6), tenu('bascule:bas', 4), tenu('bascule:haut', 5), tenu('extension:bas', 3), tenu('extension:haut', 3), tenu('pivot:haut', 4), tenu('glissiere:bas', 4), tenu('slips:haut', 2, 'forage'),
+    p => { p.cmd.mode = 'chenilles'; p.cmd.joyG = 1; p.cmd.joyD = -1; joue(p, 2); }, p => { p.urgence(true); joue(p, 1); }, p => { p.arrete(); joue(p, 1); }];
+  const partie = (ou, faux) => {
+    const { p, ch } = monte({ transport: true }), vues = []; let fait = !faux, avant = [];
+    const fin = suit(p, ch, { arret: () => p.avancement().atteint && /^Mât prêt à forer/.test(conseil(p, ch)), avant: c => { vues.push(c); if (fait || c !== ou) return false; fait = true; faux(p); avant = fautes(p); return true; } });
+    assert.equal(fin, 'fini', `${ou} + ${faux}`); assert.deepEqual(fautes(p), avant, `${ou} + ${faux}`); return [...new Set(vues)];
+  };
+  const vues = partie(); assert.equal(vues.length, 3);
+  for (const ou of vues) for (const f of FAUX) partie(ou, f);
+  // le stinger bas sorti trop tôt : la consigne dit de le rentrer, au lieu de redemander l'extension que la machine refuse
+  const { p, ch } = monte({ transport: true }); suit(p, ch, { arret: () => /descendez l'extension/.test(conseil(p, ch)) }); FAUX[0](p); lache(p);
+  tient(p, 'miseEnPlace', 'extension:bas', 14); assert.ok(p.s.extension < EXT_FORAGE - 0.1, 'arrêtée par le stinger'); assert.match(conseil(p, ch), /rentrez le stinger bas \(clavier 12, colonne 2 en haut/);
 });

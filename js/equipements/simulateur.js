@@ -114,12 +114,15 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       b.classList.toggle('on', on);
       // « Jouer » : le bouton ne s'entoure qu'après une erreur à cette étape, ou sur demande (il l'était toujours : on
       // finissait à 100 / 100 sans rien lire)
-      b.classList.toggle('cible', !!etape && etape.cmd === id && scen.M === M && !demo && scen.montre === scen.i);
+      b.classList.toggle('cible', !!etape && aToucher() === id && scen.M === M && !demo && scen.montre === scen.i);
       b.setAttribute('aria-pressed', on);
     }
   }
 
   // ---------------------------------------------------------------- scénarios
+  // bouton à entourer : celui que le dernier refus demande (« posez votre cadenas avant de… »), sinon celui de l'étape. Le
+  // bouton de l'étape restait entouré pendant que la machine le refusait
+  const aToucher = () => scen.suite[0] || scen.def.etapes[scen.i]?.cmd;
   function majScen() {
     const z = $('.se-scen'); z.replaceChildren();
     const M = courant;
@@ -145,7 +148,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       const bs = el('div', 'se-pied');
       const bd = el('button', demo ? '' : 'sec', demo ? '⏸ Reprendre les commandes' : '▶ Démonstration');
       bd.onclick = () => demo ? arreteDemo('Vous avez les commandes.') : demarreDemo(); bs.appendChild(bd);
-      if (e?.cmd && scen.M === M && !demo && scen.montre !== scen.i) { const bb = el('button', 'sec', 'Montrer le bouton'); bb.onclick = () => { scen.montre = scen.i; majScen(); majUI(true); boutons.get(e.cmd)?.b.scrollIntoView?.({ block: 'nearest' }); }; bs.appendChild(bb); }
+      if (aToucher() && scen.M === M && !demo && scen.montre !== scen.i) { const bb = el('button', 'sec', 'Montrer le bouton'); bb.onclick = () => { scen.montre = scen.i; majScen(); majUI(true); boutons.get(aToucher())?.b.scrollIntoView?.({ block: 'nearest' }); }; bs.appendChild(bb); }
       if (scen.M !== M) { const bm = el('button', 'sec', 'Aller à la machine'); bm.onclick = () => choisit(scen.M, true); bs.appendChild(bm); }
       const ba = el('button', 'sec', 'Abandonner'); ba.onclick = () => { arreteDemo(); scen.def.fin?.(etats[scen.M.id]); scen = null; majScen(); majUI(true); }; bs.appendChild(ba);
       d.appendChild(bs); z.appendChild(d); return;
@@ -174,7 +177,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (S.id.endsWith('-demarrer')) s.verifs = {};   // une vérification se refait à chaque démarrage
     s.tour = false; s.signale = false; s.essai = false;
     S.prepare?.(s);
-    scen = { M, def: S, i: 0, fautes: [], fini: false, demo: !!enDemo };
+    scen = { M, def: S, i: 0, fautes: [], demandes: new Set(), suite: [], fini: false, demo: !!enDemo };
     if (enDemo) demarreDemo(); else majScen();
     majUI(true);
   }
@@ -197,7 +200,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       toast(`Scénario terminé : ${score} / 100`, 3000);
       majScen(); return;
     }
-    if (bouge) majScen();
+    if (bouge) { scen.suite = []; majScen(); }
   }
 
   // ---------------------------------------------------------------- actions
@@ -207,20 +210,26 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (!parDemo && demo) arreteDemo('Vous reprenez les commandes.');
     const etape = scen && !scen.fini && scen.M === M ? scen.def.etapes[scen.i] : null;
     // nom du geste avant de le faire : après, « Poser mon cadenas » est devenu « Retirer mon cadenas »
-    const geste = fr(val(boutons.get(id)?.c.libelle, s) || id);
+    const bc = boutons.get(id)?.c, geste = fr(val(bc?.geste || bc?.libelle, s) || id);
+    const juge = scen && !scen.fini && scen.M === M, interdit = juge && scen.def.interdit?.find(x => x.cmd === id && x.si(s));   // vu avant le geste
     const r = M.agir(s, id, env) || {};
-    if (r.refus) { toast(r.refus, 3600); }
+    if (interdit) toast('⚠ ' + interdit.texte, 5200);   // à la place du refus de la machine : « laissez refroidir » apprenait à attendre
+    else if (r.refus) { toast(r.refus, 3600); }
     else if (r.msg) toast(r.msg, 2600);
-    if (scen && !scen.fini && scen.M === M) {
-      if (r.faute) faute(r.faute);
-      const i = scen.def.interdit?.find(x => x.cmd === id); if (i && !r.refus) faute({ g: i.g, texte: i.texte });
+    if (juge) {
+      // un seul geste, une seule faute : le geste interdit passe avant ce que la machine lui reproche
+      if (interdit) faute({ g: interdit.g, texte: interdit.texte }); else if (r.faute) faute(r.faute);
       // un geste qui change la machine hors de l'ordre de la procédure : remarque (sans danger direct) ; pendant une attente
-      // aussi, sauf ce que l'étape permet (arrêter un compresseur qui chauffe) et l'arrêt d'urgence, jamais compté
-      const horsOrdre = !r.refus && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
+      // aussi, sauf ce que l'étape permet (arrêter un compresseur qui chauffe) et l'arrêt d'urgence, jamais compté. Ni un
+      // geste sans effet (« Déjà arrêté »), ni celui qu'un message vient de demander (« Arrêt d'urgence enfoncé : tirez-le »)
+      const demande = scen.demandes.delete(id);
+      const horsOrdre = !r.refus && !r.rien && !demande && !interdit && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
+      if (!interdit) for (const c of r.demande || []) scen.demandes.add(c);
+      scen.suite = r.refus ? (interdit ? [] : [...r.demande || []]) : scen.suite.filter(c => c !== id);
       if (horsOrdre) faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».` });
-      if (r.refus || r.faute || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
+      if (r.refus || r.faute || interdit || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
-    if (r.faute && scen && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
+    if (r.faute && scen && !parDemo && !interdit) toast('⚠ ' + r.faute.texte, 4600);
     majUI(true); avanceScen();
   }
 
