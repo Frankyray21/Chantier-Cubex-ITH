@@ -138,7 +138,7 @@
   .score b { font-size: 26px; } .score span { color: var(--doux); font-size: 13.5px; }
   #bilan ul { margin: 0; padding-left: 18px; } #bilan li { margin: 4px 0; }
   .lien { background: none; color: var(--texte); padding: 0; text-decoration: underline; font-weight: 500; text-align: left; }
-  .g { font-size: 12px; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+  .g { font-size: 12px; padding: 1px 6px; border-radius: 6px; font-weight: 700; white-space: nowrap; }
   .g.g3 { background: #7d1f14; } .g.g2 { background: #7a4610; } .g.g1 { background: #4c4f17; }
   .aide { color: var(--doux); font-size: 13px; }
   /* ordonner */
@@ -358,7 +358,7 @@
     .piloter { grid-column: 1 / -1; } .piloter .depart { margin-top: 6px; }
     #accueil .note { display: none; }
     .hl-ligne { margin-top: 8px; gap: 6px; } .hl-ligne button, .hl-ligne select { padding: 6px 8px; font-size: 13px; } #qualite-actuelle { display: none; }
-    /* (v68) les réglages se déplient d'un toucher : l'accueil tient sans défiler, même avec « Mesure » en plus */
+    /* (v68) les réglages se déplient d'un toucher : l'accueil tient sans défiler, même avec « Images par seconde » en plus */
     .regl { gap: 6px; } #btn-reglages { display: inline-block; } #ligne-qualite:not(.ouvert) { display: none; }
   }
   /* (v71) quatre colonnes au lieu de trois : le menu tient sur deux rangées, ce qui laisse en bas la place du lien Unreal
@@ -585,7 +585,7 @@
       </select><span id="qualite-actuelle"></span></span>
       <span class="regl"><label for="sel-texte">Texte</label><select id="sel-texte"><option value="normal">Normal</option><option value="grand">Grand</option></select></span>
       <span class="regl"><label for="sel-son">Son</label><select id="sel-son"><option value="oui">Activé</option><option value="non">Coupé</option></select></span>
-      <label class="regl coche" for="chk-mesure" title="Affiche pendant le jeu les images par seconde, la netteté et la puce graphique de cet appareil. Rien n'est envoyé."><input type="checkbox" id="chk-mesure">Mesure</label>
+      <label class="regl coche" for="chk-mesure" title="Affiche pendant le jeu les images par seconde, la netteté et la puce graphique de cet appareil. Rien n'est envoyé."><input type="checkbox" id="chk-mesure">Images par seconde</label>
     </div>
     <p class="note"><span class="note-clavier">Ordinateur : cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. </span>Tablette et téléphone : glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
   </div>
@@ -689,7 +689,7 @@
 <div id="ordonner" hidden>
   <div class="panneau" role="dialog" aria-labelledby="ord-titre">
     <h2 id="ord-titre">Ordonner les étapes de mise en place</h2>
-    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite ; au clavier, Tab puis ↑ ↓). Deux étapes d'un même groupe peuvent s'échanger. Les étapes conditionnelles sont indiquées en orange.</p>
+    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite<span class="note-clavier"> ; au clavier, Tab puis ↑ ↓</span>). « Suspendre le câble » et « Placer les boyaux loin des roches » vont dans l'ordre que vous voulez. Les étapes conditionnelles sont indiquées en orange.</p>
     <div class="defile"><ol id="cartes"></ol></div>
     <p id="ord-resultat" role="status"></p>
     <div class="pied" style="margin:10px 0 0"><button class="sec btn-accueil">Menu</button><button class="sec" id="btn-melanger">Mélanger</button><button id="btn-verifier">Vérifier</button></div>

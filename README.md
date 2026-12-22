@@ -81,7 +81,7 @@ tablette lente simulée.
 - **Pas gardé** : la construction de la Cubex et la fusion du décor (elles font des objets three.js qu'il faudrait
   reconstruire de toute façon), le pointage, les normales, le relief, la préparation de l'arrosage et de la saleté,
   l'usure des pièces de détail.
-- **Mesure** : la case « Mesure » du menu affiche une ligne de plus, par exemple « calculs du lancement : 4 relus ».
+- **Mesure** : la case « Images par seconde » du menu affiche une ligne de plus, par exemple « calculs du lancement : 4 relus ».
   `window.__cubex.calculs` (`fin`, `etat`, `ligne`) sert aux bancs.
 - **La preuve** : `outils/mesure/empreinte-scene.cjs <port> <profil> <sortie> 200 '' 3` fait trois visites de suite
   dans le même navigateur (par http://localhost, service worker compris). Les empreintes de la v76 et celles de la v77
