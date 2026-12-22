@@ -3,35 +3,80 @@ import { SCENARIOS, jouable } from './dangers.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
+const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ---------------- mémoire de « Repérer » ----------------
+// erreurs déjà trouvées dans cet appareil, et celles à revoir (manquées depuis) : les autres sortent en premier au tirage
+const CLE_REPERER = 'chantierCubex.reperer.v1';
+const lisReperer = () => {
+  let v = null; try { v = JSON.parse(localStorage.getItem(CLE_REPERER)); } catch (_) { }   // stockage refusé ou abîmé : tout est neuf
+  const L = x => new Set(Array.isArray(x) ? x : []); return { trouvees: L(v?.trouvees), revoir: L(v?.revoir) };
+};
+const ecritReperer = V => { try { localStorage.setItem(CLE_REPERER, JSON.stringify({ trouvees: [...V.trouvees], revoir: [...V.revoir] })); } catch (_) { } };
+
+// ---------------- ordre des étapes ----------------
+// deux étapes d'un même groupe permutable se suivent dans un sens ou dans l'autre
+const peutPreceder = (e, f) => e.ordre < f.ordre || !!e.groupe_permutable && e.groupe_permutable === f.groupe_permutable;
+/**
+ * Cartes à déplacer, le moins possible : celles qui ne sont pas dans la plus longue suite déjà dans l'ordre (une seule
+ * carte déplacée : une seule signalée). Map place → { haut, voisine } : va plus haut, avant `voisine`, ou plus bas, après elle.
+ */
+export function aDeplacer(ordre) {
+  const L = [], de = [];
+  ordre.forEach((e, i) => { L[i] = 1; de[i] = -1; for (let j = 0; j < i; j++) if (peutPreceder(ordre[j], e) && L[j] + 1 > L[i]) { L[i] = L[j] + 1; de[i] = j; } });
+  const bons = []; for (let i = L.indexOf(Math.max(...L)); i >= 0; i = de[i]) bons.unshift(i);
+  const R = new Map();
+  ordre.forEach((e, i) => {
+    if (bons.includes(i)) return;
+    const suivante = bons.find(k => ordre[k].ordre > e.ordre), avant = bons.filter(k => ordre[k].ordre < e.ordre).at(-1);
+    R.set(i, suivante !== undefined && i > suivante ? { haut: true, voisine: ordre[suivante] } : { haut: false, voisine: ordre[avant] });
+  });
+  return R;
+}
+const pointDe = e => /points? \d+( et \d+)?/.exec(e.point)?.[0] || e.point, lePoint = e => (/^points/.test(pointDe(e)) ? 'les ' : 'le ') + pointDe(e);
 
 export class Jeu {
   constructor(ch, ctl, donnees) {
     this.ch = ch; this.ctl = ctl; this.dangers = donnees.dangers.dangers; this.etapes = donnees.etapes.etapes;
-    this.mode = 'visite'; this.partie = null;
+    this.mode = 'visite'; this.partie = null; this.majMenu();
   }
 
   // ---------------- Repérer ----------------
-  // tire n erreurs : au moins 2 de gravité 3 et 1 de gravité 2, jamais deux erreurs sur le même acteur
+  // tire n erreurs : au moins 2 de gravité 3 et 1 de gravité 2, jamais deux erreurs sur le même acteur ; celles que la
+  // personne n'a jamais trouvées, ou manquées depuis, passent devant (il fallait une vingtaine de parties pour voir les vingt)
   tire(n = 5) {
     // erreurs possibles : leurs acteurs doivent être dans la scène (équipement retiré à l'aménagement, mât couché…)
     const possibles = this.dangers.filter(d => jouable(this.ch, d.id));
-    let mieux = [];
-    for (let essai = 0; essai < 200; essai++) {
-      const pris = [], occupes = new Set();
-      for (const d of melange(possibles.slice())) {
-        const sc = SCENARIOS[d.id];
-        if (sc.modifie.some(a => occupes.has(a))) continue;
-        pris.push(d); sc.modifie.forEach(a => occupes.add(a));
-        if (pris.length === n) break;
-      }
-      const g3 = pris.filter(d => d.gravite === 3).length, g2 = pris.filter(d => d.gravite === 2).length;
-      if (pris.length === n && g3 >= 2 && g2 >= 1) return pris;
-      if (pris.length > mieux.length) mieux = pris;
+    const V = lisReperer(), neuve = d => !V.trouvees.has(d.id) || V.revoir.has(d.id), nb = (L, f) => L.filter(f).length;
+    const parfait = n * 100 + 50 + Math.min(n, nb(possibles, neuve));
+    let mieux = [], note = -1;
+    for (let essai = 0; essai < 200 && note < parfait; essai++) {
+      const sac = melange(possibles.slice()).sort((a, b) => neuve(b) - neuve(a)), pris = [], occupes = new Set();
+      const prend = (k, ok) => {
+        for (const d of sac) {
+          if (pris.length >= n || k <= 0) return;
+          const sc = SCENARIOS[d.id]; if (!ok(d) || pris.includes(d) || sc.modifie.some(a => occupes.has(a))) continue;
+          pris.push(d); sc.modifie.forEach(a => occupes.add(a)); k--;
+        }
+      };
+      prend(2, d => d.gravite === 3); prend(1, d => d.gravite === 2); prend(n, () => true);
+      // le plus d'erreurs d'abord, puis les gravités voulues, puis le plus de neuves
+      const g = pris.length * 100 + (nb(pris, d => d.gravite === 3) >= 2 && nb(pris, d => d.gravite === 2) >= 1 ? 50 : 0) + nb(pris, neuve);
+      if (g > note) { note = g; mieux = pris; }
     }
-    return mieux;   // chantier dégarni : moins d'erreurs, ou moins graves, mais toutes trouvables
+    return melange(mieux);   // chantier dégarni : moins d'erreurs, ou moins graves, mais toutes trouvables
   }
+  // menu : combien des vingt erreurs cet appareil a déjà vu trouver (rien avant la première)
+  majMenu() {
+    const b = $('#btn-reperer'), n = this.trouveesEnTout(); if (!b?.querySelector || !n) return;
+    let c = b.querySelector('.reperees');
+    if (!c) { c = document.createElement('span'); c.className = 'reperees'; c.style.cssText = 'margin-left:8px;font-weight:400;font-size:.86em;opacity:.85;white-space:nowrap'; b.insertBefore(c, b.querySelector('small')); }
+    c.textContent = `${n} / ${this.dangers.length} trouvées`;
+  }
+  trouveesEnTout() { const V = lisReperer(); return this.dangers.filter(d => V.trouvees.has(d.id)).length; }
 
   demarreReperer(ids) {
     this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
@@ -55,11 +100,14 @@ export class Jeu {
   choix(id) {
     if (this.mode !== 'reperer' || !this.partie) return;
     const e = this.partie.erreurs.find(e => !e.trouvee && e.cibles.includes(id));
-    if (e) { e.trouvee = true; this.majHud(); this.fiche(e.d, true); return; }
+    if (e) {
+      e.trouvee = true; this.majHud(); this.fiche(e.d, true);
+      const V = lisReperer(); V.trouvees.add(e.d.id); V.revoir.delete(e.d.id); ecritReperer(V); return;
+    }
     const deja = this.partie.erreurs.find(e => e.trouvee && e.cibles.includes(id));
     if (deja) { this.toast('Déjà signalée : ' + deja.d.titre); return; }
     this.partie.rates++; this.majHud();
-    this.toast('Rien d\'anormal ici : ' + (this.ch.acteurs[id]?.nom || 'cet objet'));
+    this.toast(`Rien d'anormal ici : ${this.ch.acteurs[id]?.nom || 'cet objet'} (1 point de moins au bilan)`);
   }
 
   majHud() {
@@ -76,7 +124,7 @@ export class Jeu {
       <div class="fiche-tete g${d.gravite}"><span class="etiq">${trouvee ? 'Erreur trouvée' : 'Erreur manquée'}</span><span class="grav">Gravité ${d.gravite} · ${esc(GRAV[d.gravite])}</span></div>
       <h2>${esc(d.titre)}</h2>
       <p class="desc">${esc(d.description)}</p>
-      <section class="regle"><h3>La règle</h3><p class="ref">${esc(r.procedure)} · point ${esc(r.point)}</p><blockquote>${esc(r.texte)}</blockquote>
+      <section class="regle"><h3>La règle</h3><p class="ref">${esc(r.procedure)} · ${/^\d/.test(r.point) ? 'point ' : ''}${esc(r.point)}</p><blockquote>${esc(r.texte)}</blockquote>
         ${(d.regles_complementaires || []).map(x => `<p class="compl">${esc(x)}</p>`).join('')}</section>
       <section class="causerie"><h3>Question de causerie</h3><p class="q">${esc(d.question_causerie)}</p>
         <button class="sec" id="voir-rep">Voir la réponse attendue</button><p class="rep" hidden>${esc(d.reponse_attendue)}</p></section>`;
@@ -92,17 +140,20 @@ export class Jeu {
   bilan() {
     const p = this.partie; if (!p) return;
     this.mode = 'bilan'; this.ctl.actif = false;
-    const tot = p.erreurs.reduce((s, e) => s + e.d.gravite, 0), pts = p.erreurs.filter(e => e.trouvee).reduce((s, e) => s + e.d.gravite, 0);
+    // chaque objet signalé sans raison enlève un point : toucher à tout donnait la note parfaite
+    const tot = p.erreurs.reduce((s, e) => s + e.d.gravite, 0), pts = Math.max(0, p.erreurs.filter(e => e.trouvee).reduce((s, e) => s + e.d.gravite, 0) - p.rates);
     const manquees = p.erreurs.filter(e => !e.trouvee), trouvees = p.erreurs.filter(e => e.trouvee);
+    const V = lisReperer(); for (const e of manquees) V.revoir.add(e.d.id); ecritReperer(V); this.majMenu();
+    const sans = `${p.rates} objet${p.rates > 1 ? 's' : ''} signalé${p.rates > 1 ? 's' : ''} sans raison`, enTout = this.trouveesEnTout(), N = this.dangers.length;
     const procs = [...new Set(manquees.map(e => e.d.regle.procedure))];
     const min = Math.round((performance.now() - p.debut) / 60000);
     $('#bilan-contenu').innerHTML = `
       <h2>Bilan de la partie</h2>
-      <div class="score"><b>${trouvees.length} / ${p.erreurs.length}</b> erreurs trouvées<br><span>${pts} / ${tot} points pondérés par la gravité · ${p.rates} clic${p.rates > 1 ? 's' : ''} à côté · ${min} min</span></div>
+      <div class="score"><b>${trouvees.length} / ${p.erreurs.length}</b> erreurs trouvées<br><span>${pts} / ${tot} points selon la gravité · ${p.rates ? `${sans} (1 point de moins chacun)` : 'rien signalé sans raison'} · ${min} min</span></div>
       ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
-      <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : 'Aucune : toutes les erreurs ont été trouvées.'}</p>
-      <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie.</p>`;
+      <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>
+      <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie. ${enTout < N ? `Dans cet appareil : ${enTout} des ${N} erreurs du jeu déjà trouvées. Les autres sortiront en premier à la prochaine partie.` : `Dans cet appareil, les ${N} erreurs du jeu ont été trouvées.`}</p>`;
     $('#bilan').hidden = false; $('#hud').hidden = true;
     for (const b of document.querySelectorAll('#bilan .lien')) b.onclick = () => { const d = this.dangers.find(x => x.id === b.dataset.id); $('#bilan').hidden = true; this.fiche(d, p.erreurs.find(e => e.d.id === d.id).trouvee); this.retourBilan = true; };
   }
@@ -111,25 +162,25 @@ export class Jeu {
   demarreOrdonner() {
     this.mode = 'ordonner'; this.ctl.actif = false;
     $('#accueil').hidden = true; $('#ordonner').hidden = false; $('#ord-resultat').textContent = '';
-    this.ordre = melange(this.etapes.slice());
-    this.dessineCartes(false);
+    this.ordre = melange(this.etapes.slice()); this.essais = 0;
+    this.dessineCartes(null);
   }
 
-  dessineCartes(verifie) {
-    const L = $('#cartes'); L.innerHTML = '';
+  // faux : cartes à déplacer (aDeplacer), ou null avant la vérification. Le signe double la couleur ; les trois premières
+  // cartes à déplacer disent où aller et pourquoi, les suivantes seulement dans quel sens.
+  dessineCartes(faux) {
+    const L = $('#cartes'), indices = faux ? [...faux.keys()].slice(0, 3) : []; L.innerHTML = '';
     this.ordre.forEach((e, i) => {
-      const li = document.createElement('li'); li.className = 'carte'; li.dataset.id = e.id;
-      if (verifie) li.classList.add(this.bienPlacee(i) ? 'juste' : 'faux');
+      const li = document.createElement('li'), f = faux?.get(i); li.className = 'carte'; li.dataset.id = e.id;
+      if (faux) li.classList.add(f ? 'faux' : 'juste');
       li.tabIndex = 0;
-      li.innerHTML = `<span class="rang">${i + 1}</span><span class="txt">${esc(e.texte_court)}${e.conditionnelle ? `<em>Conditionnelle : ${esc(e.conditionnelle)}</em>` : ''}${verifie ? `<small>${esc(e.point)}</small>` : ''}</span><span class="poignee" aria-hidden="true"></span>`;
+      const sens = f && (f.haut ? '✕ Plus haut' : '✕ Plus bas'), v = f?.voisine, mot = f?.haut ? 'avant' : 'après';
+      const note = !faux ? '' : !f ? `<small>✓ ${esc(e.point)}</small>` : !indices.includes(i) ? `<small>${sens}.</small>`
+        : `<small>${sens} : ${mot} « ${esc(v.texte_court)} ». Pourquoi : ${pointDe(v) === pointDe(e) ? `les deux sont au ${pointDe(e)}, dans cet ordre` : `${esc(e.point)}, ${mot} ${lePoint(v)}`}.</small>`;
+      li.innerHTML = `<span class="rang">${i + 1}</span><span class="txt">${fr(`${esc(e.texte_court)}${e.conditionnelle ? `<em>Conditionnelle : ${esc(e.conditionnelle)}</em>` : ''}${note}`)}</span><span class="poignee" aria-hidden="true"></span>`;
       L.appendChild(li);
     });
     this.activeGlisser(L);
-  }
-
-  bienPlacee(i) {
-    const e = this.ordre[i], attendu = this.etapes.find(x => x.ordre === i + 1);
-    return e.ordre === i + 1 || (e.groupe_permutable && attendu && attendu.groupe_permutable === e.groupe_permutable);
   }
 
   activeGlisser(L) {
@@ -145,9 +196,13 @@ export class Jeu {
       const b = liste.getBoundingClientRect(), d = y < b.top + 50 ? -9 : y > b.bottom - 50 ? 9 : 0;
       if (d && bouge && tenue) { liste.scrollTop += d; suit(); }
     };
-    const relit = () => {
+    // carte posée : elle seule perd son signe (les couleurs de toutes les cartes s'effaçaient au premier déplacement)
+    const relit = c => {
+      const avant = this.ordre.map(e => e.id).join();
       this.ordre = [...L.children].map(li => this.etapes.find(e => e.id === li.dataset.id));
-      [...L.children].forEach((li, i) => { li.querySelector('.rang').textContent = i + 1; li.classList.remove('juste', 'faux'); });
+      if (this.ordre.map(e => e.id).join() === avant) return;
+      [...L.children].forEach((li, i) => { li.querySelector('.rang').textContent = i + 1; });
+      if (c.classList.contains('juste') || c.classList.contains('faux')) { c.classList.remove('juste', 'faux'); c.querySelector('small')?.remove(); $('#ord-resultat').textContent = 'Carte déplacée. Touchez « Vérifier » quand vous êtes prêt.'; }
     };
     L.onpointerdown = ev => {
       const c = ev.target.closest('.carte'); if (!c || tenue || ev.button > 0) return;   // un second doigt laissait la première carte en double à l'écran
@@ -163,8 +218,8 @@ export class Jeu {
     };
     const fin = () => {
       clearInterval(defile);
-      if (!tenue) return; tenue.classList.remove('tenue'); fantome.remove(); tenue = null;
-      relit();
+      if (!tenue) return; const c = tenue; tenue.classList.remove('tenue'); fantome.remove(); tenue = null;
+      relit(c);
     };
     // clavier : ↑ et ↓ déplacent la carte choisie avec Tab
     L.onkeydown = ev => {
@@ -172,28 +227,33 @@ export class Jeu {
       ev.preventDefault();
       const v = haut ? c.previousElementSibling : c.nextElementSibling; if (!v) return;
       if (haut) L.insertBefore(c, v); else L.insertBefore(v, c);
-      relit(); c.focus(); c.scrollIntoView({ block: 'nearest' });
+      relit(c); c.focus(); c.scrollIntoView({ block: 'nearest' });
     };
     L.onpointerup = fin; L.onpointercancel = fin;
   }
 
   verifieOrdre() {
-    this.dessineCartes(true);
-    const justes = this.ordre.filter((_, i) => this.bienPlacee(i)).length;
-    $('#ord-resultat').innerHTML = `<b>${justes} / ${this.ordre.length}</b> étapes à la bonne place. ${justes === this.ordre.length ? 'Séquence conforme à PRO-OP-ITH-004.' : 'Les cartes rouges sont mal placées ; déplacez-les puis vérifiez de nouveau.'}`;
+    const faux = aDeplacer(this.ordre), N = this.ordre.length, k = faux.size, R = $('#ord-resultat'); this.dessineCartes(faux);
+    R.innerHTML = `<b>${N - k} / ${N}</b> étapes dans le bon ordre. ${!k ? 'Séquence conforme à PRO-OP-ITH-004.'
+      : k === 1 ? 'Une seule carte à déplacer (✕, en rouge) : elle dit où aller.' : `${k} cartes à déplacer (✕, en rouge)${k > 3 ? ' ; les trois premières disent où aller' : ' : elles disent où aller'}.`}`;
+    if (!k || ++this.essais < 3) return;
+    // après trois essais, la réponse est offerte
+    const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'Voir l\'ordre de la procédure'; b.style.cssText = 'display:block;margin-top:8px'; b.onclick = () => this.montreOrdre(); R.append(b);
+  }
+  montreOrdre() {
+    this.ordre = this.etapes.slice().sort((a, b) => a.ordre - b.ordre); this.essais = 0; this.dessineCartes(new Map());
+    $('#ord-resultat').textContent = 'Voici l\'ordre de PRO-OP-ITH-004. « Mélanger » pour réessayer.'; $('#cartes').parentElement.scrollTop = 0;
   }
 
   // ---------------- utilitaires ----------------
   toast(t, ms = 2600) {
-    // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
-    t = String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
-    const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
+    const el = $('#toast'); el.textContent = fr(t); el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
     clearTimeout(this._t); this._t = setTimeout(() => el.hidden = true, ms);
   }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     for (const s of ['#hud', '#fiche', '#bilan', '#ordonner']) $(s).hidden = true;
-    $('#accueil').hidden = false; this.ctl.actif = false;
+    $('#accueil').hidden = false; this.ctl.actif = false; this.majMenu();
   }
 }

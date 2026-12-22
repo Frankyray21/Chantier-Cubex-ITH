@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { tirePartie, aleatoire, enSpec, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe } from '../js/entretien-logique.js';
+import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, remet, enService, finitInspection, bilan, constat, tachesDe, aGarder, reprend, vides } from '../js/entretien-logique.js';
 
 const fiche = JSON.parse(fs.readFileSync(new URL('../donnees/entretien_mensuel.json', import.meta.url)));
 
@@ -80,6 +80,15 @@ test('régler : la vis ramène la lecture dans la spec ; valider hors spec est u
   }
 });
 
+test('régler : zéro n\'est jamais juste, et la pression des Jaw a un minimum avec sa source', () => {
+  const regle = (id, v) => { const t = fiche.taches.find(t => t.id === id), e = { lu: v, valeur: v }; return { ...repond(t, e, null), note: e.reponse.note, t }; };
+  for (const t of fiche.taches.filter(t => t.type === 'regler')) { const v = regle(t.id, 0); assert.equal(v.juste, false, `${t.id} à 0`); assert.match(v.note, /hors spec \(à zéro, rien n'est réglé\)/); }
+  // 1000 PSI au moins, 2000 PSI au plus : PRO-OP-ITH-001 ; la lecture de départ peut être sous le minimum
+  for (const [v, juste, dit] of [[975, false, /trop bas/], [1000, true, null], [2000, true, null], [2025, false, /trop haut/]]) { const r = regle('H18', v); assert.equal(r.juste, juste, `Jaw à ${v}`); if (dit) assert.match(r.note, dit); }
+  const t = fiche.taches.find(t => t.id === 'H18'); assert.match(specDe(t), /^2000 PSI max ; 1.000 PSI au moins \(PRO-OP-ITH-001\)$/); assert.equal(ecartSpec(t.reglage, 1500), '');
+  const rnd = aleatoire(3), L = Array.from({ length: 200 }, () => lecture(t.reglage, true, rnd)); assert.ok(L.some(v => v < 1000) && L.some(v => v > 2000), 'défauts des deux côtés');
+});
+
 test('changer : seul le bon choix fait la ligne ; juste seulement du premier coup', () => {
   const p = tirePartie(fiche, 'tout', aleatoire(5));
   for (const t of p.taches.filter(t => t.type === 'changer')) {
@@ -90,7 +99,21 @@ test('changer : seul le bon choix fait la ligne ; juste seulement du premier cou
   }
 });
 
-test('déroulement : essais en marche, puis énergies dans l\'ordre (essai de démarrage en dernier), puis foreuse arrêtée', () => {
+test('changer : chaque ligne dit à quoi sert la pièce et où le lire ; chaque mauvais choix dit ce que c\'est', () => {
+  const L = fiche.taches.filter(t => t.type === 'changer'); assert.equal(L.length, 9);
+  for (const t of L) {
+    assert.ok(t.sert?.length > 30, `${t.id} : à quoi ça sert`); assert.match(t.lire, /[Ff]iche d'entretien mensuel|[Mm]anuel de pièces P15125-MRI, page F\d\d, repère \d+/, `${t.id} : où le lire`);
+    for (const c of t.choix.slice(1)) assert.ok(t.non?.[c] || fiche.pieces[c], `${t.id} : ${c} sans explication`);
+  }
+  for (const [n, dit] of Object.entries(fiche.pieces)) assert.ok(L.some(t => t.choix.includes(n)) && /page F\d\d, repère|fiche d'entretien mensuel/.test(dit), n);
+});
+
+test('arrêts automatiques (P20) : la ligne et la note disent que seul l\'arrêt sur manque d\'eau est vérifié', () => {
+  const t = fiche.taches.find(t => t.id === 'P20'), e = { defaut: false, reponse: null };
+  assert.match(t.precision, /ne vérifie que l'arrêt sur manque d'eau.*restent à vérifier/); repond(t, e, 'verifie'); assert.ok(e.reponse.juste); assert.match(e.reponse.note, /air et température restent à vérifier/);
+});
+
+test('déroulement : essais en marche, puis l\'électricité d\'abord et l\'essai de démarrage en dernier, puis foreuse arrêtée', () => {
   const p = tirePartie(fiche, 'pneumatique', aleatoire(9));
   assert.equal(p.phase, 'marche');
   assert.ok(restantes(p, 'marche').every(t => t.marche)); assert.ok(restantes(p, 'arret').every(t => !t.marche));
@@ -99,10 +122,18 @@ test('déroulement : essais en marche, puis énergies dans l\'ordre (essai de d�
   // l'eau avant l'électricité : refusé, et rien n'est noté
   const r = cadenasse(fiche, p, fiche.energies[3].id);
   assert.equal(r.raison, 'ordre'); assert.equal(r.avant.id, fiche.energies[0].id); assert.deepEqual(p.energies, {});
-  for (const e of fiche.energies.slice(0, -1)) assert.ok(cadenasse(fiche, p, e.id).ok);
+  // l'électricité faite, la personne choisit l'ordre du reste ; l'essai attend que tout soit coupé
+  assert.ok(cadenasse(fiche, p, 'electricite').ok);
+  for (const id of ['eau', 'air']) assert.ok(cadenasse(fiche, p, id).ok, id);
+  assert.equal(cadenasse(fiche, p, 'essai').avant.id, 'hydraulique'); assert.ok(cadenasse(fiche, p, 'hydraulique').ok);
   assert.equal(cadenasse(fiche, p, 'air').raison, 'deja');
-  assert.equal(p.phase, 'cadenassage');
+  assert.equal(p.phase, 'cadenassage'); assert.equal(p.refus, 3, 'gestes refusés, comptés pour le bilan');
   assert.ok(cadenasse(fiche, p, 'essai').fini); assert.equal(p.phase, 'arret');
+  // remise en service : personne sur la foreuse, puis son cadenas, puis les énergies
+  assert.equal(finitInspection(p), 'remise'); assert.equal(remet(fiche, p, 'energies').avant.id, 'degage'); assert.equal(remet(fiche, p, 'cadenas').avant.id, 'degage');
+  assert.ok(remet(fiche, p, 'degage').ok); assert.equal(remet(fiche, p, 'energies').avant.id, 'cadenas'); assert.ok(!enService(fiche, p));
+  const q = reprend(fiche, JSON.parse(JSON.stringify(aGarder(p)))); assert.equal(q.phase, 'remise'); assert.deepEqual(q.remise, { degage: true });
+  assert.ok(remet(fiche, p, 'cadenas').ok); assert.ok(remet(fiche, p, 'energies').fini); assert.ok(enService(fiche, p)); assert.equal(p.refus, 6);
   // une zone sans essai en marche commence par le cadenassage
   const sans = { ...fiche, taches: fiche.taches.filter(t => !t.marche) };
   assert.equal(tirePartie(sans, 'tram', aleatoire(1)).phase, 'cadenassage');
@@ -156,4 +187,54 @@ test('fuite visible : là pendant la tournée si la ligne est en défaut, retir�
   e.montreDefauts(); assert.equal(vues(), 1); e.p.etats.M11.defaut = false; e.montreDefauts(); assert.equal(vues(), 0);
   e.p.etats.M11.defaut = true; e.montreDefauts(); e.p = null; e.montreDefauts(); assert.equal(vues(), 0);
   for (const id of ['E06', 'M11', 'M16']) assert.match(fiche.taches.find(t => t.id === id).defauts[0].constat, /huile|graisse/i);   // la fiche parle bien d'huile ou de graisse
+});
+
+// ---------- fiche gardée : « Menu » ou « Terminer » au milieu ----------
+test('fiche gardée : reprise à l\'identique, à la première ligne vide ; refusée si la fiche du jeu a changé', () => {
+  const p = tirePartie(fiche, 'tout', aleatoire(21)); let k = 0;
+  for (const t of restantes(p, 'marche').slice(0, 20)) { repond(t, p.etats[t.id], t.type === 'inspecter' ? 'verifie' : t.type === 'changer' ? t.choix[0] : null); if (p.etats[t.id].reponse) k++; }
+  const texte = JSON.stringify(aGarder(p)), q = reprend(fiche, JSON.parse(texte));
+  assert.ok(k >= 15); assert.equal(vides(q), p.taches.length - k); assert.deepEqual(q.etats, p.etats); assert.equal(q.phase, 'marche');
+  assert.equal(restantes(q, 'marche')[0]?.id, restantes(p, 'marche')[0]?.id); assert.ok(texte.length < 60000, `${texte.length} caractères gardés`);
+  // ligne ajoutée au jeu, choix d'une pièce changé, étape inconnue, texte abîmé : fiche neuve plutôt qu'une fiche fausse
+  assert.equal(reprend({ ...fiche, taches: fiche.taches.slice(1) }, JSON.parse(texte)), null);
+  assert.equal(reprend({ ...fiche, taches: fiche.taches.map(t => t.type === 'changer' ? { ...t, choix: [t.choix[0], 'autre', 'encore'] } : t) }, JSON.parse(texte)), null);
+  assert.equal(reprend(fiche, { ...JSON.parse(texte), phase: 'x' }), null); assert.equal(reprend(fiche, null), null); assert.equal(reprend(fiche, {}), null);
+});
+
+test('entretien : « Menu » au milieu garde les réponses ; revenir demande si on reprend ; « Terminer » avec des lignes vides demande avant', () => {
+  // page réduite : chaque élément demandé existe et garde ce qu'on y met
+  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { } });
+  const avant = [globalThis.document, globalThis.localStorage];
+  globalThis.document = { querySelector: s => E[s] ||= el(), querySelectorAll: () => [], createElement: el };
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
+  const $ = s => globalThis.document.querySelector(s);
+  try {
+    const dits = [], neuf = () => new Entretien({ scene: new THREE.Scene(), reperesEntretien: {} }, { actif: true }, { camera: {}, fiche, toast: t => dits.push(t), onMenu() { } });
+    let e = neuf(); e.ouvre(); e.choisitZone('tout');
+    const L = e.p.taches.filter(t => t.marche && t.type === 'inspecter').slice(0, 8);
+    for (const t of L) { repond(t, e.p.etats[t.id], 'verifie'); e.majPhase(false); }
+    // « Terminer » : une question, pas le bilan
+    $('#ent-btn-terminer').onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, new RegExp(`Terminer avec ${e.p.taches.length - 8} lignes sans réponse`));
+    $('#ent-rester').onclick(); e.ferme(); assert.match(dits.at(-1), /^Fiche gardée/);
+    // page rechargée : la zone est « en cours », et on choisit de reprendre
+    e = neuf(); e.ouvre(); assert.match($('#ent-zones').innerHTML, /En cours : 8 lignes sur 76/);
+    e.choisitZone('tout'); assert.equal(e.p, null, 'rien n\'est effacé sans demander'); assert.match($('#ent-zones').innerHTML, /Reprendre la fiche.*Recommencer à neuf/s);
+    $('#ent-reprendre').onclick(); assert.equal(vides(e.p), e.p.taches.length - 8); assert.ok(L.every(t => e.p.etats[t.id].reponse));
+    // « Terminer et corriger » : bilan, et la fiche corrigée ne se reprend plus
+    $('#ent-btn-terminer').onclick(); $('#ent-finir').onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, / \/ 76<\/b>/);
+    dits.length = 0; e.ferme(); assert.deepEqual(dits, []); assert.equal(neuf().gardee('tout'), null);
+    // jusqu'au bout : cadenas posés, lignes faites, puis la remise en service avant la fiche corrigée
+    e = neuf(); e.ouvre(); e.choisitZone('tram'); const suite = $('#ent-btn-suite'), fait = id => { e.carteEnergie(id); $('#ent-cadenasse').onclick(); };
+    if (e.p.phase === 'marche') suite.onclick();
+    fait('air'); assert.match(dits.at(-1), /^Pas encore : d'abord « Électricité 600 V »/); assert.deepEqual(e.p.energies, {});
+    for (const id of ['electricite', 'eau', 'hydraulique', 'air', 'essai']) fait(id);
+    assert.equal(e.p.phase, 'arret'); assert.equal(suite.textContent, 'Remettre en service');
+    for (const t of e.p.taches) repond(t, e.p.etats[t.id], t.type === 'inspecter' ? (e.p.etats[t.id].defaut ? 'afaire' : 'verifie') : t.type === 'changer' ? t.choix[0] : null);
+    suite.onclick(); assert.equal(e.p.phase, 'remise'); assert.equal(suite.textContent, 'Voir la fiche remplie'); assert.match($('#ent-phase').textContent, /^Remise en service · 0 \/ 3$/);
+    // la fiche demandée avec le cadenas encore posé : on le dit avant de corriger
+    suite.onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, /Terminer en laissant votre cadenas sur la foreuse \?/); $('#ent-rester').onclick();
+    fait('cadenas'); assert.match(dits.at(-1), /^Faites d'abord le tour/); for (const id of ['degage', 'cadenas', 'energies']) fait(id);
+    suite.onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, /Cadenassage : Foreuse remise en service\. 2 gestes dans le mauvais ordre\./);
+  } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });

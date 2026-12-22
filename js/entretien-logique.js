@@ -6,9 +6,9 @@
 //   regler    : une lecture au cadran ; la personne tourne la vis jusqu'à la spec puis valide (elle peut valider sans régler).
 //   changer   : la pièce ou le réglage à mettre ; la personne choisit parmi trois, puis la ligne est faite.
 // Déroulement : les tâches « marche » (essais et réglages, foreuse en marche) d'abord, puis le cadenassage des énergies,
-// puis les tâches foreuse arrêtée.
+// puis les tâches foreuse arrêtée, puis la remise en service (son cadenas retiré, les énergies rendues).
 
-export const PHASES = ['marche', 'cadenassage', 'arret'];
+export const PHASES = ['marche', 'cadenassage', 'arret', 'remise'];
 
 // générateur pseudo-aléatoire à graine (mulberry32) : parties rejouables dans les essais
 export function aleatoire(graine = Date.now()) {
@@ -18,13 +18,18 @@ export function aleatoire(graine = Date.now()) {
 
 export const tachesDe = (fiche, zone) => fiche.taches.filter(t => !zone || zone === 'tout' || t.zone === zone);
 
-// une valeur lue est-elle dans la spec ?
+// une valeur lue est-elle dans la spec ? (spec « max » sans minimum connu : à zéro, rien n'est réglé, ce n'est pas juste)
 export function enSpec(r, v) {
   if (r.cible !== undefined) return Math.abs(v - r.cible) <= r.tol + 1e-9;
-  if (r.min !== undefined && v < r.min - 1e-9) return false;
+  if (v < (r.min ?? 0) - 1e-9 || v <= 0) return false;
   if (r.max !== undefined && v > r.max + 1e-9) return false;
   return true;
 }
+
+// spec d'une ligne ; le minimum des Jaw vient de la procédure, pas de la fiche mensuelle : sa source est écrite avec lui
+export const specDe = t => (t.spec === '%' ? 'usure à noter en %' : t.spec || '') + (t.reglage?.sourceMin ? ` ; ${fmt(t.reglage.min)} ${t.reglage.unite} au moins (${t.reglage.sourceMin})` : '');
+// côté où la valeur sort de la spec
+export const ecartSpec = (r, v) => enSpec(r, v) ? '' : v <= 0 ? 'à zéro, rien n\'est réglé' : v < (r.cible ?? r.min ?? 0) ? 'trop bas' : 'trop haut';
 
 const arrondi = (v, pas) => Math.round(v / pas) * pas;
 
@@ -58,8 +63,26 @@ export function tirePartie(fiche, zone, rnd = Math.random) {
     if (t.type === 'changer') { e.choix = t.choix.map(c => [rnd(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]); e.essais = 0; }
     etats[t.id] = e;
   }
-  return { zone: zone || 'tout', taches, etats, energies: {}, phase: taches.some(t => t.marche) ? 'marche' : 'cadenassage' };
+  return { zone: zone || 'tout', taches, etats, energies: {}, remise: {}, refus: 0, phase: taches.some(t => t.marche) ? 'marche' : 'cadenassage' };
 }
+
+// fiche en cours, à garder dans l'appareil (js/entretien.js) : tout, sauf les lignes, qui viennent de la fiche du jeu
+export const aGarder = ({ taches, ...p }) => p;
+// remet une fiche gardée où on l'a laissée ; null si elle ne correspond plus à la fiche du jeu (ligne ajoutée, choix changé)
+export function reprend(fiche, o) {
+  if (!o?.etats || !PHASES.includes(o.phase)) return null;
+  const taches = tachesDe(fiche, o.zone);
+  if (!taches.length || taches.length !== Object.keys(o.etats).length) return null;
+  for (const t of taches) {
+    const e = o.etats[t.id]; if (!e) return null;
+    if (t.type === 'inspecter' && e.defaut && !t.defauts[e.variante]) return null;
+    if (t.type === 'regler' && !Number.isFinite(e.valeur)) return null;
+    if (t.type === 'changer' && (e.choix?.length !== t.choix.length || !t.choix.every(c => e.choix.includes(c)))) return null;
+  }
+  return { ...o, energies: o.energies || {}, remise: o.remise || {}, taches };
+}
+// lignes sans réponse, toutes étapes comprises
+export const vides = p => p.taches.filter(t => !p.etats[t.id].reponse).length;
 
 export const constat = (t, e) => t.type !== 'inspecter' ? null : e.defaut ? t.defauts[e.variante].constat : t.normal;
 
@@ -82,11 +105,11 @@ export function repond(t, e, rep) {
     const ok = enSpec(t.reglage, e.valeur), regle = e.valeur !== e.lu;
     const u = t.reglage.unite;
     const note = regle ? `Lu ${fmt(e.lu)} ${u}, réglé à ${fmt(e.valeur)} ${u}` : `Lu ${fmt(e.lu)} ${u}`;
-    e.reponse = { choix: ok ? 'verifie' : 'afaire', juste: ok, note: ok ? note : note + ' : hors spec' };
-    return { juste: ok, attendu: t.spec, lu: e.lu, valeur: e.valeur };
+    e.reponse = { choix: ok ? 'verifie' : 'afaire', juste: ok, note: ok ? note : `${note} : hors spec (${ecartSpec(t.reglage, e.valeur)})` };
+    return { juste: ok, attendu: specDe(t), lu: e.lu, valeur: e.valeur };
   }
   const attendu = e.defaut ? 'afaire' : 'verifie';
-  e.reponse = { choix: rep, juste: rep === attendu, note: rep === 'afaire' ? (e.defaut ? t.defauts[e.variante].note : 'Signalé sans défaut réel') : '' };
+  e.reponse = { choix: rep, juste: rep === attendu, note: rep === 'afaire' ? (e.defaut ? t.defauts[e.variante].note : 'Signalé sans défaut réel') : t.noteVerifie || '' };
   return { juste: rep === attendu, attendu, note: e.defaut ? t.defauts[e.variante].note : null };
 }
 
@@ -95,19 +118,31 @@ export const fmt = v => (Math.round(v * 10) / 10).toLocaleString('fr-CA');
 export const dePhase = (p, phase) => p.taches.filter(t => phase === 'marche' ? t.marche : !t.marche);
 export const restantes = (p, phase) => dePhase(p, phase).filter(t => !p.etats[t.id].reponse);
 
-// cadenassage : chaque énergie dans l'ordre de la liste, l'essai de démarrage en dernier
+// cadenassage : l'électricité d'abord et l'essai de démarrage en dernier (fiche CUBEX, juillet 2023) ; entre les deux, la
+// personne choisit : aucune source n'ordonne l'air, l'hydraulique et l'eau. Un geste refusé est compté (bilan)
 export function cadenasse(fiche, p, id) {
-  const liste = fiche.energies, i = liste.findIndex(x => x.id === id);
-  if (i < 0) return { ok: false, raison: 'inconnue' };
+  const liste = fiche.energies;
+  if (!liste.some(x => x.id === id)) return { ok: false, raison: 'inconnue' };
   if (p.energies[id]) return { ok: false, raison: 'deja' };
-  if (id === 'essai' && liste.some(x => x.id !== 'essai' && !p.energies[x.id])) return { ok: false, raison: 'essai-trop-tot' };
-  const avant = liste.slice(0, i).find(x => !p.energies[x.id]);
-  if (avant) return { ok: false, raison: 'ordre', avant };
+  const avant = id === 'essai' ? liste.find(x => x.id !== 'essai' && !p.energies[x.id]) : id !== liste[0].id && !p.energies[liste[0].id] ? liste[0] : null;
+  if (avant) { p.refus = (p.refus || 0) + 1; return { ok: false, raison: id === 'essai' ? 'essai-trop-tot' : 'ordre', avant }; }
   p.energies[id] = true;
   const fini = liste.every(x => p.energies[x.id]);
   if (fini) p.phase = 'arret';
   return { ok: true, fini };
 }
+
+// remise en service, entretien fini : personne sur la foreuse, puis son cadenas, puis les énergies
+export function remet(fiche, p, id) {
+  const liste = fiche.remise, i = liste.findIndex(x => x.id === id), faits = p.remise || (p.remise = {});
+  if (i < 0) return { ok: false, raison: 'inconnue' };
+  if (faits[id]) return { ok: false, raison: 'deja' };
+  const avant = liste.slice(0, i).find(x => !faits[x.id]);
+  if (avant) { p.refus = (p.refus || 0) + 1; return { ok: false, raison: 'ordre', avant }; }
+  faits[id] = true; return { ok: true, fini: enService(fiche, p) };
+}
+export const enService = (fiche, p) => fiche.remise.every(x => p.remise?.[x.id]);
+export function finitInspection(p) { if (p.phase === 'arret') p.phase = 'remise'; return p.phase; }
 
 // passe à l'étape suivante quand celle en cours est finie (ou que la personne choisit d'arrêter les essais)
 export function finitEssais(p) { if (p.phase === 'marche') p.phase = 'cadenassage'; return p.phase; }

@@ -386,6 +386,7 @@
         "texte": "Appuyer sur le bouton d'arrêt sur la console ; Appuyer sur l'arrêt d'urgence ; Fermer et cadenasser le disjoncteur à l'aide d'une pince de verrouillage et du cadenas personnel ; Faire essai de démarrage sur la console et sur le panneau de la CUBEX. AUCUN TRAVAILLEUR NE PEUT PASSER AU-DELÀ DU RUBAN JAUNE PENDANT LES TRAVAUX DE CADENASSAGE S'IL N'APPOSE PAS SON CADENAS SUR LA PINCE DE VERROUILLAGE."
       },
       "regles_complementaires": [
+        "« Fermer » le disjoncteur, dans cette fiche, veut dire le mettre à OFF : le courant est coupé.",
         "PRO-OP-ITH-002 étapes 2 et 3 (saver sub) : appliquer la procédure de cadenassage avant d'installer les clés"
       ],
       "objets_scene": [
@@ -396,7 +397,7 @@
       ],
       "gravite": 3,
       "question_causerie": "Le E-STOP est enfoncé : est-ce suffisant pour travailler sur le système hydraulique ?",
-      "reponse_attendue": "Non. Cadenassage simple : arrêt à la console, arrêt d'urgence, disjoncteur fermé et cadenassé avec pince de verrouillage et cadenas personnel, puis essai de démarrage sur la console et sur le panneau de la CUBEX. Chaque travailleur qui passe le ruban jaune pose son cadenas sur la pince (fiche de cadenassage CUBEX)."
+      "reponse_attendue": "Non. Cadenassage simple : arrêt à la console, arrêt d'urgence, disjoncteur à OFF et cadenassé avec pince de verrouillage et cadenas personnel, puis essai de démarrage sur la console et sur le panneau de la CUBEX. Chaque travailleur qui passe le ruban jaune pose son cadenas sur la pince (fiche de cadenassage CUBEX)."
     }
   ]
 }

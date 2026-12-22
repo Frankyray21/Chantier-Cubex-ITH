@@ -75,18 +75,67 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     jointCasse: `Joint tige sur tige cassé : la tête le dévisse (${TOURS} tours).`,
     jointLibre: 'Joint libre : la tige du haut pend au saver sub.',
     saverCasse: 'Joint du saver sub cassé. Relâchez la rotation : l\'aide finira à la main.',
-    saverEngage: 'Le saver sub s\'engage dans la boîte de la tige.',
+    saverEngage: 'La boîte du saver sub coiffe la broche de la tige : elle commence à se visser.',
     rangee: 'Tige rangée au rack. La tige du dessous reste prise dans les slips.',
   };
   p.onEvenement = e => { if (messages[e]) toast(messages[e], 2600); };
 
   let vue = 'operateur';
+  const perdu = () => !!p.avant && p.echappe();   // train tombé dans le trou : le bouton jaune ramène juste avant l'erreur
   const con = new ConsoleIP67(p, {
     toast,
     onVue: v => place(v),
-    onAide: () => { const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200); },
-    onMenu,
+    onAide: () => {
+      if (perdu()) { if (p.reprendAvant()) { majOmbres(); toast('Retour juste avant l\'erreur : le train est repris par les slips.', 3600); } return; }
+      const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200);
+    },
+    onMenu: () => { if (aDire()) montreBilan(); else onMenu(); },
   });
+
+  // ---------- but de la partie et bilan ----------
+  // Le but reste écrit sous la consigne ; le bilan s'ouvre quand il est atteint, puis avec « Menu » s'il y a du nouveau.
+  const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt) e.textContent = txt; return e; };
+  const fr = t => t.replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');   // espaces insécables du français
+  const ligneBut = el('div', 'etat'), fautes = n => n ? `${n} faute${n > 1 ? 's' : ''}` : 'aucune faute';
+  con.conseilEl.append(ligneBut);
+  const quoi = a => a.mat ? 'relever le mât et poser son pied au sol' : a.sur > 1 ? `sortir ${a.sur} tiges` : 'sortir une tige';
+  const cleBilan = () => p.partie ? JSON.stringify([p.partie.gestes, [...p.partie.fautes.values()]]) : '';
+  let dit = '', fini = false, repos = 0;   // dernier bilan montré ; but déjà annoncé ; temps au neutre depuis qu'il est atteint
+  const aDire = () => { const b = p.bilan(); return !!b && (b.gestes.length > 0 || b.fautes > 0) && cleBilan() !== dit; };
+  const fenetre = el('div'), carte = el('div', 'panneau'), contenu = el('div'), pied = el('div', 'pied');
+  fenetre.id = 'pil-bilan'; fenetre.hidden = true; carte.tabIndex = -1;
+  carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-modal', 'true'); carte.setAttribute('aria-label', 'Bilan du pilotage');
+  const btnMenu = el('button', 'sec', 'Menu'), btnRefait = el('button', 'sec', 'Recommencer'), btnReprend = el('button', '', 'Reprendre la console');
+  pied.append(btnMenu, btnRefait, btnReprend); carte.append(contenu, pied); fenetre.append(carte);
+  document.head.append(el('style', '', `#pil-bilan { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
+#pil-bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 18px 16px; }
+#pil-bilan h2 { margin: 18px 0 10px; font-size: 21px; } #pil-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
+#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; }
+body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }`));
+  document.body.append(fenetre);
+  function montreBilan() {
+    const b = p.bilan(); dit = cleBilan(); if (b.atteint) fini = true;
+    const S = `<div class="score"><b>${b.fait} / ${b.sur}</b> ${b.mat ? 'étapes du but' : b.sur > 1 ? 'tiges sorties' : 'tige sortie'}<br><span>But : ${quoi(b)} sans faute · ${fautes(b.fautes)} · ${b.minutes} min</span></div>`;
+    contenu.innerHTML = fr(`<h2>Bilan du pilotage</h2>${b.sur ? S : ''}
+      <p>${!b.atteint ? 'Le but n\'est pas encore atteint : reprenez la console pour continuer.' : b.fautes ? 'But atteint, mais avec des fautes. Voici quoi refaire autrement.' : 'Réussi : but atteint sans aucune faute.'}</p>
+      ${b.gestes.length ? `<h3>Gestes réussis</h3><ul>${b.gestes.map(g => `<li>${g}</li>`).join('')}</ul>` : ''}
+      ${b.liste.length ? `<h3>Fautes et bon geste</h3><ul>${b.liste.map(f => `<li><b>${f.titre}</b>${f.n > 1 ? ` · ${f.n} fois` : ''}<p>${f.geste}${f.regle ? ` (${f.regle})` : ''}</p></li>`).join('')}</ul>` : ''}
+      ${b.regles.length ? `<h3>Procédures à revoir</h3><p>${b.regles.join(' ; ')}</p>` : ''}
+      <p class="aide">« Recommencer » recharge le chantier : l'exercice repart du début, avec un chantier neuf.</p>`);
+    con.masque(true); ctl.actif = false; fenetre.hidden = false; carte.scrollTop = 0; carte.focus({ preventScroll: true });
+  }
+  const fermeBilan = () => { fenetre.hidden = true; };
+  btnReprend.onclick = () => { fermeBilan(); con.masque(false); con.majVues(vue); ctl.actif = true; };
+  btnMenu.onclick = () => { fermeBilan(); onMenu(); };
+  // même chemin que « Piloter » après un cycle de tiges (main.js) : le chantier se recharge et rouvre la console
+  btnRefait.onclick = () => { try { sessionStorage.setItem('cubex-depart', p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); };
+  // au clavier : Échap reprend la console, Tab reste dans la fenêtre
+  addEventListener('keydown', e => {
+    if (fenetre.hidden || e.key !== 'Escape' && e.key !== 'Tab') return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); btnReprend.click(); return; }
+    const l = [btnMenu, btnRefait, btnReprend], i = l.indexOf(document.activeElement);
+    if (i < 0 || (e.shiftKey ? i === 0 : i === 2)) { e.preventDefault(); l[e.shiftKey ? 2 : 0].focus(); }
+  }, true);
 
   // ---------- vues ----------
   window.__pointTable = () => pointTable();
@@ -122,27 +171,37 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
   // ---------- « Que faire ? » ----------
   function conseil() {
     const s = p.s, n = p.tiges.length, top = n - 1;
+    // le pilotage ne lit pas les compresseurs du chantier : le dire, au lieu de laisser croire qu'on fore sans eux
+    const AIR = 'Ici, l\'air haute pression est fourni. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements ».';
     if (p.aideM) { const e = p.etapeAide(); return [`L'aide-foreur travaille à la tige : ne touchez à aucune commande.`, e ? `${e.titre} — ${e.texte}` : '']; }
     if (s.estop) return ['Arrêt d\'urgence enfoncé. Touchez le bouton rouge (ou Espace) pour le tirer, puis redémarrez le groupe.', ''];
     if (!s.pompe) return ['Démarrez le groupe hydraulique : bouton vert du clavier 8 (touche 0), joysticks au neutre.', ''];
     if (s.transport || !n) {
       if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, mât couché, joysticks = chenilles.'];
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
-      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', ''];
+      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', AIR];
     }
-    if (p.perdu()) return ['Le train est tombé dans le trou, hors de portée de la tête : la remontée s\'arrête ici. Avisez le superviseur.', 'Les slips se sont ouverts sans que le train pende à la tête. Pour recommencer l\'exercice, rechargez la page.'];
+    if (p.echappe()) return [(p.perdu() ? 'Train perdu : il est tombé dans le trou, hors de portée de la tête. ' : 'Train échappé dans le trou : sa coche n\'est plus à la table. ')
+      + (p.avant ? '« Reprendre avant l\'erreur » (bouton jaune) le remet dans les slips.' : 'Rechargez la page pour recommencer l\'exercice.'),
+      'Pourquoi : les slips se sont ouverts sans que le train pende à la tête. Sur un vrai chantier, tout s\'arrête ici et on avise le superviseur.'];
     const rack = ch.rackTiges?.userData;
     if (rack && rack.prochain >= rack.capacite) return ['Le rack est plein : la remontée s\'arrête ici.', 'Les tiges sorties sont au rack ; la suite du train reste dans le trou, prise par les slips.'];
     if (top < 1) return ['Dernière tige du trou.', ''];
     const mode = p.cmd.mode !== 'forage' ? ' Passez d\'abord en mode Drilling (touche M).' : '';
     const G = p.grappes(), gT = p.saver.e > 0 ? G.at(-1) : null, ten = p.tenue;
     const resteDans = gT && ten >= 0 && gT[0] === ten + 1 && Math.abs(p.tiges[gT[0]].x - (p.haut(ten) + TOURS * PAS)) < 0.004;
+    // train pris par les slips : un joint s'ouvre, puis l'aide y met les mains. L'air et l'eau se ferment avant.
+    const O = ten >= 0 ? p.ouverts() : [], POURQUOI = 'Un joint va s\'ouvrir, et l\'aide-foreur manipule les tiges à la main.';
+    if (O[0] === 'air') return ['Fermez l\'air du marteau avant de travailler au joint : clavier 12, colonne 1 en bas (Maj+1).' + mode, POURQUOI];
+    if (O[0] === 'eau') return ['Fermez l\'eau avant de travailler au joint : clavier 12, colonne 2 en bas (Maj+2).' + mode, POURQUOI];
+    if (O[0] === 'pompeEau') return ['Arrêtez la pompe à eau avant de travailler au joint : clavier 12, colonne 3 en bas (Maj+3).' + mode, POURQUOI];
     // (v44) ordre validé par François : la machine casse d'abord le saver sub, la tige du haut prise dans la table
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];
     if (gT && ten === top && gT.includes(top)) {
-      if (!p.saver.casse && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
-      if (!p.saver.casse) return ['Slips fermés sur la coche. Un coup bref de rotation inverse (joystick droit vers le bas, ↓) casse le joint du saver sub, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
+      if (!p.saver.casse && !p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (!p.saver.casse && p.saver.e < TOURS - 0.01) return ['Le joint du saver sub n\'est pas encore cassé. Gardez la rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce qu\'il casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
+      if (!p.saver.casse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       return ['Joint du saver sub cassé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi) jusqu\'à la coche suivante.'];
     }
     if (gT && gT.length >= 2 && ten < 0) {
@@ -155,7 +214,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
-        return ['Tige posée dans la table. Un coup bref de rotation inverse (↓) casse le joint du saver sub, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
+        return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
       if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
@@ -164,14 +223,14 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     if (!gT && ten === top) {
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
       if (ecart > 0.003) return [`Descendez la tête sur la tige prise dans les slips : joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore ${f2(ecart)} m.` + mode, ''];
-      return ['Saver sub posé sur la boîte. Rotation avant lente (joystick droit vers le haut, ↑) : il se visse (' + TOURS + ' tours).', ''];
+      return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse (' + TOURS + ' tours).', ''];
     }
     if (gT && ten === top && gT.length === 1) {
       if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
       return ['Saver sub vissé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi).'];
     }
-    if (gT && ten < 0) return ['Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', ''];
-    if (!gT && ten < 0) return ['Attention : rien ne retient le train. Descendez la tête et vissez le saver sub sur la tige du haut.', ''];
+    if (gT && ten < 0) return ['Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', AIR];
+    if (!gT && ten < 0) return ['Rien ne retient le train : fermez les slips sur sa coche (clavier 12, colonne 6 en haut, touche 6), puis vissez le saver sub.' + mode, ''];
     return ['Pilotez la foreuse depuis la console.', ''];
   }
 
@@ -186,7 +245,14 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const [a, b] = conseil(), k = a + '|' + b;
       // (v71) écran tactile : la consigne sans ses rappels de clavier
       if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = con.tactile ? sansClavier(a) : a; con.conseilEtat.textContent = b; }
-      con.btnAide.disabled = !!p.aidePeut();
+      const P = perdu(), bt = con.btnAide, R = 'Reprendre avant l\'erreur';
+      if (P && bt.textContent !== R) bt.textContent = R; else if (!P && bt.textContent === R) con.disposition();   // il redevient « Faire signe »
+      bt.disabled = !P && !!p.aidePeut();
+      const A = p.avancement(), t = fr(!A?.sur ? '' : A.atteint ? `But atteint : ${quoi(A)} · ${fautes(A.fautes)}.` : `But : ${quoi(A)} sans faute · ${A.fait} sur ${A.sur} · ${fautes(A.fautes)}.`);
+      if (ligneBut.textContent !== t) ligneBut.textContent = t;
+      // but atteint : le bilan attend que les commandes soient relâchées
+      repos = A?.atteint && !fini && !p.bouge() ? repos + 0.2 : 0;
+      if (repos > 0.7) montreBilan();
     }
   }
 
@@ -199,7 +265,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       con.masque(false); place('operateur');
       return true;
     },
-    ferme() { con.masque(true); ctl.marche = true; ctl.oeil = 1.65; const m = document.getElementById('manette'); if (m) m.hidden = !matchMedia('(pointer: coarse)').matches; },
+    ferme() { fermeBilan(); con.masque(true); ctl.marche = true; ctl.oeil = 1.65; const m = document.getElementById('manette'); if (m) m.hidden = !matchMedia('(pointer: coarse)').matches; },
     maj,
     get vue() { return vue; },
     console: con,
