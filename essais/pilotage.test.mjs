@@ -168,6 +168,25 @@ test('bout de course : la tête le dit au lieu de s\'arrêter sans raison', () =
   p.cmd.joyD = 0; p.cmd.joyG = 1; joue(p, 40); dit(dits, /Tête en haut de sa course/);
 });
 
+test('Hold Back retient : plus il est haut, moins vite la tête descend et moins elle appuie au fond ; la montée ne change pas', () => {
+  const mesure = holdBack => {
+    const A = monte().p; Object.assign(A.cmd, { mode: 'forage', holdBack, joyG: 1 }); joue(A, 2); const monteV = A.s.v;
+    A.cmd.joyG = -1; joue(A, 1.5); const descendV = -A.s.v;
+    const { p: B } = monte(); Object.assign(B.cmd, { mode: 'forage', holdBack, joyD: 0.6, joyG: -1 }); B.s.air = B.s.eau = true;
+    const f = B.s.fond; joue(B, 8); return { monteV, descendV, fore: f - B.s.fond, appui: B.s.pAvance };
+  };
+  const [bas, milieu, haut] = [0, 0.4, 1].map(mesure);
+  for (const [a, b] of [[bas, milieu], [milieu, haut]]) {
+    assert.ok(b.descendV < a.descendV * 0.9, `descente ${a.descendV} puis ${b.descendV} m/s`); assert.ok(b.descendV > 0.02, 'elle descend encore');
+    assert.ok(b.appui < a.appui - 5 && b.fore < a.fore * 0.9, `appui ${a.appui} puis ${b.appui} bar, ${a.fore} puis ${b.fore} m forés`);
+    presque(b.monteV, a.monteV, 1e-3, 'montée');
+  }
+  // le train entièrement retenu : le marteau ne fore plus, et la console dit pourquoi
+  const { p, dits } = monte(); Object.assign(p.cmd, { mode: 'forage', holdBack: 1, joyD: 0.6 }); p.s.air = p.s.eau = true;
+  const f = p.s.fond; joue(p, 4); assert.equal(p.s.fond, f); dit(dits, /rien ne le pousse.*Montez Pull-Down ou baissez Hold Back/);
+  p.cmd.holdBack = 0.4; joue(p, 4); assert.ok(p.s.fond < f - 0.01); assert.deepEqual(dits, []);
+});
+
 test('train échappé hors de portée de la tête : le pilotage le sait', () => {
   const { p, dits } = monte(); assert.equal(p.perdu(), false);
   // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre

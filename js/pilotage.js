@@ -26,6 +26,7 @@ const X_TABLE = X_JOINT;           // haut de la tige quand les slips la prennen
 const TOL_COCHE = 0.035;           // les slips trouvent la coche à ± 3,5 cm
 const DX_MIN = -1.36, DX_MAX = 1.42;   // course du chariot (tête) sur le mât, depuis sa pose du modèle
 const V_LENTE = 0.12, V_RAPIDE = 0.4;  // avance (m/s) : SLOW FEED (joystick), FAST FEED (boutons)
+const MONTEE = 0.61;               // montée au joystick : part fixe de V_LENTE (le Hold Back ne s'y oppose pas : ligne de bypass)
 const W_MAX = 2 * Math.PI * 1.0;   // rotation : 60 tr/min au plus
 const PENETRATION = 0.012;         // marteau ITH : 0,7 m/min au plus (air, rotation, pull-down à fond)
 const CASSE = 0.3;                 // tours inverses qui cassent un joint serré
@@ -203,6 +204,10 @@ export class Pilotage {
     return { ...this.avancement(), gestes, liste: fautes, regles: [...new Set(fautes.map(f => f.regle).filter(Boolean))], minutes: Math.max(1, Math.round((this.temps - P.debut) / 60)) };
   }
 
+  // Poussée de l'avance lente vers le bas, de 0 à 1 : le PULL DOWN pousse, le HOLD BACK retient. Schéma F19 : la valve de
+  // séquence et la cartouche HOLD BACK (rep. 44 et 45) sont sur la ligne SLOW FEED seulement ; l'avance rapide ne passe pas
+  // par elles. Les parts sont estimées : le manuel ne donne pas de courbe.
+  poussee() { return Math.min(1, Math.max(0, this.cmd.pullDown + 0.2 - 0.5 * this.cmd.holdBack)); }
   // course de la tête quand le haut de la tige vissée au saver sub est en x, engagement e
   dxDe(xHaut, e) { return xHaut + (TOURS - e) * PAS + SAVER_BAS - MAST.carriageX; }
   bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
@@ -281,8 +286,7 @@ export class Pilotage {
     // ---- avance et rotation ----
     let v = 0, w = 0;
     if (!bloque && (mode === 'forage' || mode === 'miseEnPlace')) {
-      const pd = 0.35 + 0.65 * c.pullDown, hb = 0.35 + 0.65 * c.holdBack;
-      v = c.joyG * V_LENTE * (c.joyG < 0 ? pd : hb);         // décalque F22 : joystick vers le haut = tête qui monte
+      v = c.joyG * V_LENTE * (c.joyG < 0 ? 0.35 + 0.65 * this.poussee() : MONTEE);   // décalque F22 : joystick vers le haut = tête qui monte
       if (mode === 'forage') { const r = dir('rapide'); if (r) v = -r * V_RAPIDE; }
       w = c.joyD * W_MAX;
     }
@@ -547,12 +551,14 @@ export class Pilotage {
         const b = gT[0], appui = b > 0 ? this.haut(b - 1) + TOURS * PAS : s.fond;
         let lim = appui - (T[b].x - s.dx);
         if (b === 0) {   // au fond du trou : le marteau fore si l'air, la rotation et la poussée y sont
-          const auFond = dx <= lim + 0.002, pousse = s.v < -0.005 || this.cmd.pullDown > 0.05;
+          const auFond = dx <= lim + 0.002, pousse = s.v < -0.005 || this.poussee() > 0.05;
           if (auFond && s.air && s.w > 0.5 && pousse) {
-            const r = PENETRATION * (0.3 + 0.7 * this.cmd.pullDown) * Math.min(1, s.w / (0.5 * W_MAX));
+            const r = PENETRATION * (0.3 + 0.7 * this.poussee()) * Math.min(1, s.w / (0.5 * W_MAX));
             s.fond -= r * dt; lim -= r * dt; fore = true;
             if (s.v > -r) dx = Math.min(dx, s.dx - r * dt);   // la poussée garde le marteau au fond
           }
+          if (auFond && s.air && s.w > 0.5 && !pousse) this.alarme('poussee', 'Marteau au fond, mais rien ne le pousse : pas de foration. Montez Pull-Down ou baissez Hold Back.');
+          else this.efface('poussee');
           if (auFond && s.v < -0.01 && !s.air) this.alarme('air', 'Marteau au fond, air coupé : pas de foration. Ouvrez l\'air (clavier 12, colonne 1).');
           else this.efface('air');
           if (fore && !s.eau) this.alarme('eau', 'Forage sans eau : poussière de silice. Ouvrez l\'eau (colonne 2).', true);
@@ -568,7 +574,7 @@ export class Pilotage {
       if (s.v < -0.01 && s.dx <= DX_MIN + 1e-6) this.alarme('course', 'Tête au bas de sa course : elle ne descend plus. Relâchez l\'avance (joystick gauche).');
       else if (s.v > 0.01 && s.dx >= DX_MAX - 1e-6) this.alarme('course', 'Tête en haut de sa course : elle ne monte plus. Relâchez l\'avance (joystick gauche).');
       else this.efface('course');
-      if (fore) s.pAvance = 30 + 70 * this.cmd.pullDown;
+      if (fore) s.pAvance = 30 + 70 * this.poussee();
       this.fore = fore;
       if (gT) this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);
     }
