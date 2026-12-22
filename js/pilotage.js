@@ -405,10 +405,11 @@ export class Pilotage {
   courseSol() { return this.s.bascule > 0.05 ? 0 : Math.max(0, Math.min(0.6, this.jeuSol())); }
 
   // ---------- chenilles (mode TRAM) ----------
+  matCouche() { return this.s.bascule >= BASCULE_TRANSPORT - 0.05; }   // le même mot dans la consigne et dans le refus
   chenilles(g, d, dt) {
     const s = this.s;
     if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { this.arreteChenilles(); return; }
-    if (s.bascule < BASCULE_TRANSPORT - 0.05) { this.alarme('mat', 'Mât levé : couchez le mât sur le toit avant de déplacer la foreuse.', true); return; }
+    if (!this.matCouche()) { this.alarme('mat', 'Mât levé : couchez le mât sur le toit avant de déplacer la foreuse.', true); return; }
     this.efface('mat');
     const r = this.racine; if (!r) return;
     if (!this.roule) { this.roule = true; this.voie = this.releveVoie?.() || null; }   // ce qui est autour d'elle au départ

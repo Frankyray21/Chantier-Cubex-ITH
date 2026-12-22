@@ -47,7 +47,7 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 // « Que faire ? » tel qu'écrit dans js/piloter.js, sans la page (la console demande un écran)
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
-const conseil = (p, ch) => Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();')(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS)[0];
+const conseils = (p, ch) => Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();')(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
@@ -149,6 +149,17 @@ test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
     ch.aide.position.set(x, 0, z); const b = p.s.bascule; tient(p, 'miseEnPlace', 'bascule:haut', 0.5);
     assert.equal(p.s.bascule === b, refuse, `aide à ${x.toFixed(1)}, ${z.toFixed(1)}`);
     if (refuse) dit(dits, /L'aide-foreur est à moins de 1,5 m du mât/); else assert.deepEqual(dits.splice(0), []);
+  }
+});
+
+test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les deux suites (forer, rouler)', () => {
+  const { p, ch, dits } = monte({ transport: true }), leve = (vers, sens) => { p.cmd.mode = 'miseEnPlace'; for (let i = 0; i < 4000 && (p.s.bascule - vers) * sens > 0; i++) { p.cmd.boutons.add(sens > 0 ? 'bascule:haut' : 'bascule:bas'); joue(p, 0.02, 0.02); } p.cmd.boutons.clear(); joue(p, 0.2); };
+  // ce que la consigne dit du mât est ce que TRAM en dit, à chaque inclinaison, en montant puis en descendant
+  for (const [d, sens] of [[88, 1], [80, 1], [45, 1], [5, 1], [45, -1], [89, -1]]) {
+    leve(d * Math.PI / 180, sens); const [a, b] = conseils(p, ch); dits.length = 0;
+    p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 0.3; joue(p, 0.1); p.cmd.joyG = p.cmd.joyD = 0; joue(p, 0.2);
+    if (d > 87) { assert.match(a, /^Mât couché\./, `${d}°`); assert.deepEqual(dits, []); continue; }
+    assert.match(a, /^Mât à moitié relevé\..*relevez le mât au complet pour forer/, `${d}°`); assert.match(b, /^Pour déplacer la foreuse : couchez-le d'abord sur le toit/); dit(dits, /^Mât levé : couchez le mât sur le toit/);
   }
 });
 
