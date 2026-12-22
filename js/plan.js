@@ -12,8 +12,8 @@ const POSTES = [
   { nom: 'Chariot à marteau', obj: ch => ch.acteurs.chariot?.objet, d: 1.8 },
   { nom: 'Compresseur R-55', obj: ch => ch.acteurs.r55?.objet, d: 2.6 },
   { nom: 'Surcompresseur', obj: ch => ch.acteurs.surcompresseur?.objet, d: 2.6 },
-  // le disjoncteur est au mur, derrière le surcompresseur : on le voit en longeant la paroi, du côté du front de taille
-  { nom: 'Cadenassage 600 V', obj: ch => ch.acteurs.cadenassage?.objet, d: 3.0, vue: [-1, 0.14] },
+  // au mur de droite, face à la galerie : on se place devant, à portée de main des cadenas
+  { nom: 'Cadenassage 600 V', obj: ch => ch.acteurs.cadenassage?.objet, d: 2.0, vue: [-0.2, 1] },
   { nom: 'Barricade (entrée)', obj: ch => ch.acteurs.barricade?.objet, d: 2.4 },
 ];
 

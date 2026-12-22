@@ -1495,7 +1495,8 @@ export class Chantier {
     this.harnais = harn;
     this.acteur('harnais', harn, 'Harnais', { pick: [harn, longe] });
     this.acteur('bloc', bloc, 'Bloc rétractable (point d\'ancrage)');
-    // cadenassage : boîte au mur droit à X = 1530
+    // cadenassage : au mur de droite, entre l'arrêt d'urgence et la boîte de défaut à la terre, au-dessus du câble 600 V, les
+    // cadenas à hauteur des yeux et tournés vers la galerie. (Avant : derrière le surcompresseur, dans 22 cm, face au roc.)
     const cad = new THREE.Group(); cad.name = 'Cadenassage'; this.scene.add(cad);
     const ref = U(-275, -140, 0);
     this.cadenas = []; this.etiquettes = [];
@@ -1503,7 +1504,7 @@ export class Chantier {
       const o = n(sec, nom); this.scene.updateMatrixWorld(true); cad.attach(o); o.position.sub(ref);
       if (/Cadenas_/.test(nom)) this.cadenas.push(o); if (/Etiquette/.test(nom)) this.etiquettes.push(o);
     }
-    cad.position.copy(U(1530, -262, 25)); cad.rotation.y = Math.PI;
+    cad.position.copy(U(1155, -262.2, 91));
     this.acteur('cadenassage', cad, 'Point de cadenassage (pince multilock du disjoncteur 600 V)');
     // extincteur et trousse : à l'entrée du chantier, contre le mur gauche, avant le ruban
     this.extincteur = this.place(s('SM_SEC_Extincteur_5lb_1'), 2230, 245, 0, 180);
