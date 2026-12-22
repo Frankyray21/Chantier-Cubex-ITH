@@ -267,6 +267,7 @@ export class Pilotage {
     // bascules ON / OFF (air, eau, pompe à eau) : seulement en mode forage ; l'aide au mât, fermer reste permis
     if (mode === 'forage') {
       for (const id of BASCULES) { if (on(id) && !aidePres) s[id] = true; if (off(id)) s[id] = false; }
+      if (s.eau) this.efface('eau');
     }
     if (!hyd) s.air = s.air && !s.estop;   // l'arrêt d'urgence ferme l'air
 
@@ -318,9 +319,15 @@ export class Pilotage {
   demarre() {
     if (this.s.estop) { this.alarme('estop', 'Arrêt d\'urgence enfoncé : tirez le bouton rouge avant de redémarrer.', true); return false; }
     if (Math.abs(this.cmd.joyG) > 0.1 || Math.abs(this.cmd.joyD) > 0.1) { this.alarme('neutre', 'Joysticks hors du neutre : le groupe ne démarre pas.'); return false; }
-    this.efface('neutre'); this.s.pompe = true; this.evenement('pompe'); return true;
+    this.efface('neutre'); this.efface('eau'); this.s.pompe = true; this.evenement('pompe'); return true;
   }
   arrete() { this.s.pompe = false; }
+  // arrêt automatique sur manque d'eau : transmetteur LOW WATER PRESSURE « shut off » (F21, rep. 1), le même que l'entretien
+  // fait vérifier (P20 : « Eau coupée : la foreuse s'arrête et l'alarme s'affiche »)
+  manqueEau() {
+    this.arrete();
+    this.alarme('eau', 'Forage sans eau : la foreuse s\'arrête toute seule. Poussière de silice : ouvrez l\'eau (colonne 2), puis redémarrez le groupe.', true);
+  }
   urgence(enfonce) {
     this.s.estop = enfonce;
     if (enfonce) { this.s.pompe = false; this.s.air = false; this.alarme('estop', 'Arrêt d\'urgence : groupe arrêté, air fermé.', true); }
@@ -552,7 +559,8 @@ export class Pilotage {
         let lim = appui - (T[b].x - s.dx);
         if (b === 0) {   // au fond du trou : le marteau fore si l'air, la rotation et la poussée y sont
           const auFond = dx <= lim + 0.002, pousse = s.v < -0.005 || this.poussee() > 0.05;
-          if (auFond && s.air && s.w > 0.5 && pousse) {
+          if (auFond && s.air && s.w > 0.5 && pousse && !s.eau) this.manqueEau();
+          else if (auFond && s.air && s.w > 0.5 && pousse) {
             const r = PENETRATION * (0.3 + 0.7 * this.poussee()) * Math.min(1, s.w / (0.5 * W_MAX));
             s.fond -= r * dt; lim -= r * dt; fore = true;
             if (s.v > -r) dx = Math.min(dx, s.dx - r * dt);   // la poussée garde le marteau au fond
@@ -561,8 +569,6 @@ export class Pilotage {
           else this.efface('poussee');
           if (auFond && s.v < -0.01 && !s.air) this.alarme('air', 'Marteau au fond, air coupé : pas de foration. Ouvrez l\'air (clavier 12, colonne 1).');
           else this.efface('air');
-          if (fore && !s.eau) this.alarme('eau', 'Forage sans eau : poussière de silice. Ouvrez l\'eau (colonne 2).', true);
-          else if (s.eau || !fore) this.efface('eau');
         }
         mini = Math.max(mini, lim);
       } else if (n) {

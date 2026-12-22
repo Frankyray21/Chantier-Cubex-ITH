@@ -179,6 +179,7 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
     const AIR = 'Ici, l\'air haute pression est fourni. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements ».';
     if (p.aideM) { const e = p.etapeAide(); return [`L'aide-foreur travaille à la tige : ne touchez à aucune commande.`, e ? `${e.titre} — ${e.texte}` : '']; }
     if (s.estop) return ['Arrêt d\'urgence enfoncé. Touchez le bouton rouge (ou Espace) pour le tirer, puis redémarrez le groupe.', ''];
+    if (!s.pompe && p.actives.has('eau')) return ['La foreuse s\'est arrêtée toute seule : il n\'y a pas d\'eau. Ouvrez l\'eau (clavier 12, colonne 2 en haut, touche 2), puis redémarrez le groupe.', 'Pourquoi : sans eau, forer fait de la poussière de silice.'];
     if (!s.pompe) return ['Démarrez le groupe hydraulique : bouton vert du clavier 8 (touche 0), joysticks au neutre.', ''];
     if (s.transport || !n) {
       if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, mât couché, joysticks = chenilles.'];

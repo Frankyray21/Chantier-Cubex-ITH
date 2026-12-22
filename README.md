@@ -1129,7 +1129,8 @@ avance rapide, centreur, slips, avance lente (joystick gauche) et rotation (joys
 
 La machine (js/pilotage.js) est une simulation continue : chaque joint du train garde son engagement (7 tours, filet
 conique, `TOURS` dans js/cycle.js), les slips ne prennent la tige que par sa coche à la table, la tête suit le filet quand elle dévisse, un train
-lâché tombe au fond du trou (alarme), le marteau fore seulement avec l'air, la rotation et la poussée (0,7 m/min au plus).
+lâché tombe au fond du trou (alarme), le marteau fore seulement avec l'air, la rotation et la poussée (0,7 m/min au plus). Le Pull-Down pousse, le
+Hold Back retient (F19, avance lente). Forer sans eau arrête la foreuse toute seule (F21, repère 1 ; entretien P20).
 Cycle de remontée (ordre validé par François, v44) : slips fermés sur la coche de la tige du haut, la rotation inverse casse
 le joint du saver sub ; slips ouverts, monter le train d'une longueur de tige ; slips fermés sur la tige du dessous, la tête
 dévisse le joint tige sur tige ; relever, neutre, faire signe à l'aide-foreur : il finit de dévisser à la main et range la

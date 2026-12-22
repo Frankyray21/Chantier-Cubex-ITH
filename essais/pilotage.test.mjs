@@ -187,6 +187,19 @@ test('Hold Back retient : plus il est haut, moins vite la tête descend et moins
   p.cmd.holdBack = 0.4; joue(p, 4); assert.ok(p.s.fond < f - 0.01); assert.deepEqual(dits, []);
 });
 
+test('eau coupée en forant : la foreuse s\'arrête toute seule, l\'alarme et la consigne disent pourquoi', () => {
+  const { p, ch, dits } = monte(), fore = () => Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }), neutre = () => { p.cmd.joyD = p.cmd.joyG = 0; joue(p, 1); };
+  p.s.air = p.s.eau = true; fore(); joue(p, 3); assert.ok(p.fore && p.s.profondeur > 0.01); assert.deepEqual(dits, []);
+  p.cmd.boutons.add('eau:bas'); joue(p, 0.1); p.cmd.boutons.clear(); const f = p.s.fond; joue(p, 6);
+  assert.equal(p.s.fond, f, 'plus un millimètre foré'); assert.equal(p.s.pompe, false); presque(p.s.w, 0, 1e-3, 'rotation');
+  dit(dits, /^Forage sans eau : la foreuse s'arrête toute seule.*ouvrez l'eau.*redémarrez le groupe/); assert.equal(p.avancement().fautes, 1);
+  assert.match(conseil(p, ch), /arrêtée toute seule : il n'y a pas d'eau\. Ouvrez l'eau.*redémarrez le groupe/);
+  // redémarrée sans ouvrir l'eau : elle s'arrête encore et le redit
+  neutre(); assert.ok(p.demarre()); fore(); joue(p, 2); assert.equal(p.s.fond, f); assert.equal(p.s.pompe, false); dit(dits, /^Forage sans eau/);
+  neutre(); tient(p, 'forage', 'eau:haut', 0.2); assert.match(conseil(p, ch), /^Démarrez le groupe/);
+  assert.ok(p.demarre()); fore(); joue(p, 3); assert.ok(p.fore && p.s.fond < f - 0.01, 'eau ouverte : elle fore'); assert.deepEqual(dits, []);
+});
+
 test('train échappé hors de portée de la tête : le pilotage le sait', () => {
   const { p, dits } = monte(); assert.equal(p.perdu(), false);
   // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre
