@@ -155,6 +155,18 @@ test('cadenassage : mêmes gestes que la fiche CUBEX de l\'erreur D20', () => {
   assert.match(g('essai'), /console.*panneau de la Cubex/);
 });
 
+test('mât et train : la fiche fait sortir le train avant de bouger le mât, et appuyer le mât avant de couper le courant', async () => {
+  const [premier, , dernier] = fiche.avant.gestes;
+  assert.match(premier, /^Sortez toutes les tiges du trou/); assert.match(dernier, /foreuse encore en marche : appuyez le mât et ouvrez les tables\. Ensuite seulement, arrêtez et cadenassez/);
+  // toute ligne qui fait bouger le mât rappelle le train : c'est ce que la console refuse (js/pilotage.js)
+  const bouge = fiche.taches.filter(t => t.essai && /mât|setup/i.test(t.essai)); assert.deepEqual(bouge.map(t => t.id), ['H19', 'M10', 'M12']);
+  for (const t of bouge) assert.match(t.precision, /^Train sorti du trou et personne à moins de 1,5 m du mât/, t.id);
+  assert.match(fs.readFileSync(new URL('../js/pilotage.js', import.meta.url), 'utf8'), /Train de tiges dans le trou : le mât ne bouge plus/);
+  // plus aucun geste à l'hydraulique après la coupure, et rien à lire à la console une fois le courant coupé
+  assert.match(fiche.energies.find(e => e.id === 'hydraulique').geste, /^Mât appuyé et tables ouvertes : c'est fait avant l'arrêt/);
+  for (const t of fiche.taches.filter(t => t.point === 'console')) assert.ok(t.marche, `${t.id} se lit à la console : foreuse en marche`);
+});
+
 // ---------- défauts qui se voient (js/entretien.js) ----------
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
@@ -236,5 +248,24 @@ test('entretien : « Menu » au milieu garde les réponses ; revenir demande si 
     suite.onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, /Terminer en laissant votre cadenas sur la foreuse \?/); $('#ent-rester').onclick();
     fait('cadenas'); assert.match(dits.at(-1), /^Faites d'abord le tour/); for (const id of ['degage', 'cadenas', 'energies']) fait(id);
     suite.onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, /Cadenassage : Foreuse remise en service\. 2 gestes dans le mauvais ordre\./);
+  } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
+});
+
+test('entretien : la carte de départ dit quoi faire du train ; « Arrêter et cadenasser » arrête le groupe démarré à la console', async () => {
+  const { Pilotage } = await import('../js/pilotage.js');
+  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { } });
+  const avant = [globalThis.document, globalThis.localStorage], $ = s => E[s] ||= el();
+  globalThis.document = { querySelector: $, querySelectorAll: () => [], createElement: el };
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
+  try {
+    const dits = [], pilote = Object.assign(Object.create(Pilotage.prototype), { s: {} }), marche = () => Object.assign(pilote.s, { pompe: true, air: true, eau: true, pompeEau: true });
+    const neuf = () => { const e = new Entretien({ scene: new THREE.Scene(), reperesEntretien: {}, pilote }, { actif: true }, { camera: {}, fiche, toast: t => dits.push(t), onMenu() { } }); e.ouvre(); return e; };
+    let e = neuf(); marche(); e.choisitZone('mat');
+    assert.equal($('#ent-carte').hidden, false); assert.match($('#ent-carte-contenu').innerHTML, /<li[^>]*>Sortez toutes les tiges du trou/); assert.deepEqual(dits, []);
+    $('#ent-commencer').onclick(); assert.equal($('#ent-carte').hidden, true); assert.match(dits.at(-1), /^Essais foreuse en marche/); assert.equal(pilote.s.pompe, true, 'les essais se font groupe en marche');
+    $('#ent-btn-suite').onclick(); assert.deepEqual({ ...pilote.s }, { pompe: false, air: false, eau: false, pompeEau: false }); assert.match(dits.at(-1), /Mât appuyé, tables ouvertes, foreuse arrêtée : cadenassez/);
+    // fiche reprise une fois cadenassée, groupe redémarré entre-temps à la console : il s'arrête aussi, et la carte ne revient pas
+    e.carteEnergie('electricite'); $('#ent-cadenasse').onclick(); repond(e.p.taches[0], e.p.etats[e.p.taches[0].id], 'verifie'); e.sauve(); e.ferme(); marche(); $('#ent-carte-contenu').innerHTML = '';
+    e = neuf(); e.choisitZone('mat'); $('#ent-reprendre').onclick(); assert.equal(pilote.s.pompe, false); assert.equal($('#ent-carte-contenu').innerHTML, '');
   } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });

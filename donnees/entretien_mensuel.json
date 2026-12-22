@@ -51,10 +51,19 @@
     "tete_rotation": { "nom": "Tête de rotation (gearbox)", "chemin": ["F14", "1"] },
     "panneau_600v": { "nom": "Panneau électrique principal", "chemin": ["3", "18"] }
   },
+  "avant": {
+    "titre": "Avant les essais : le train et le mât",
+    "gestes": [
+      "Sortez toutes les tiges du trou et rangez-les au rack, comme dans « Piloter la Cubex ». Ici, la foreuse reste dessinée avec ses tiges.",
+      "Faites reculer tout le monde à 1,5 m du mât ou plus, puis faites les essais.",
+      "Essais finis, foreuse encore en marche : appuyez le mât et ouvrez les tables. Ensuite seulement, arrêtez et cadenassez."
+    ],
+    "pourquoi": "Tant que le train est dans le trou, le mât ne bouge pas. Et une fois le courant coupé, on ne peut plus l'appuyer."
+  },
   "energies": [
     { "id": "electricite", "nom": "Électricité 600 V", "point": "panneau_600v", "geste": "Arrêt à la console, arrêt d'urgence, puis disjoncteur à OFF (aucun courant) et cadenassé avec la pince de verrouillage et son cadenas personnel. Poser son étiquette.", "pourquoi": "Le moteur de 115 HP entraîne les pompes et le surcompresseur : un démarrage pendant l'entretien écrase ou happe." },
     { "id": "air", "nom": "Air comprimé", "point": "receiver", "geste": "Fermer et cadenasser la vanne d'arrivée d'air, puis purger le réservoir d'air jusqu'à 0 PSI au manomètre.", "pourquoi": "Le Receiver garde sa pression après l'arrêt : un raccord ouvert sous pression fouette ou projette." },
-    { "id": "hydraulique", "nom": "Hydraulique et gravité", "point": "console", "geste": "Mât appuyé, tables ouvertes, puis bouger chaque levier, moteur arrêté, pour relâcher la pression restante.", "pourquoi": "Un vérin sous pression ou un mât levé peut bouger seul quand on ouvre un boyau." },
+    { "id": "hydraulique", "nom": "Hydraulique et gravité", "point": "console", "geste": "Mât appuyé et tables ouvertes : c'est fait avant l'arrêt. Bouger chaque levier, moteur arrêté, pour relâcher la pression restante.", "pourquoi": "Un vérin sous pression ou un mât levé peut bouger seul quand on ouvre un boyau." },
     { "id": "eau", "nom": "Eau sous pression", "point": "vannes_eau", "geste": "Fermer la vanne d'eau en amont du régulateur et purger la ligne.", "pourquoi": "L'eau du réseau de la mine arrive sous pression : la crépine ou la pompe ouverte arrose et peut projeter des débris." },
     { "id": "essai", "nom": "Essai de démarrage", "point": "console", "geste": "Tenter de démarrer à la console, puis au panneau de la Cubex : rien ne doit tourner. Remettre ensuite les commandes au neutre.", "pourquoi": "L'essai prouve que la bonne source est coupée avant de mettre les mains dans la machine." }
   ],
@@ -180,7 +189,7 @@
       "reglage": { "unite": "PSI", "cible": 2200, "tol": 25, "pas": 25, "echelle": 4000, "defaut": [1950, 2450] } },
     { "id": "H18", "zone": "hydraulique", "point": "verins_tables", "texte": "Vérifier et ajuster la pression des Jaw", "type": "regler", "marche": true, "spec": "2000 PSI max", "lexique": ["Jaw"],
       "reglage": { "unite": "PSI", "min": 1000, "sourceMin": "PRO-OP-ITH-001", "max": 2000, "pas": 25, "echelle": 4000, "defaut": [800, 2400] } },
-    { "id": "H19", "zone": "hydraulique", "point": "banc_setup", "texte": "Vérifier et ajuster la vitesse des fonctions de setup", "type": "inspecter", "marche": true, "essai": "Faire bouger chaque fonction de setup", "lexique": ["Setup"],
+    { "id": "H19", "zone": "hydraulique", "point": "banc_setup", "texte": "Vérifier et ajuster la vitesse des fonctions de setup", "type": "inspecter", "marche": true, "essai": "Faire bouger chaque fonction de setup", "precision": "Train sorti du trou et personne à moins de 1,5 m du mât.", "lexique": ["Setup"],
       "normal": "Mât, dump, slideover et actionneur bougent à vitesse douce et régulière, sans à-coup.",
       "defauts": [{ "constat": "Le dump bascule le mât d'un coup sec, beaucoup plus vite que les autres fonctions.", "note": "Réduire la vitesse du dump au banc de setup." }] },
 
@@ -203,11 +212,11 @@
       "defauts": [{ "constat": "Huile autour du corps de la pompe Rockdrill ; rien ne sort au bout de la ligne.", "note": "Pompe Rockdrill 2384934-REB à remplacer : le marteau n'est plus lubrifié." }] },
     { "id": "E07", "zone": "eau", "point": "regulateur_air", "texte": "Vérifier et ajuster l'alimentation en air", "type": "regler", "marche": true, "spec": "80 PSI",
       "reglage": { "unite": "PSI", "cible": 80, "tol": 2, "pas": 2, "echelle": 150, "defaut": [60, 100] } },
-    { "id": "E08", "zone": "eau", "point": "console", "texte": "Vérifier le paramètre d'injection Rockdrill en production", "type": "changer", "spec": "TPS 500 / ON 12", "lexique": ["TPS / ON"],
+    { "id": "E08", "zone": "eau", "point": "console", "texte": "Vérifier le paramètre d'injection Rockdrill en production", "type": "changer", "marche": true, "spec": "TPS 500 / ON 12", "lexique": ["TPS / ON"],
       "question": "Quel réglage d'injection en production ?", "choix": ["TPS 500 / ON 12", "TPS 400 / ON 12", "TPS 500 / ON 2"],
       "sert": "TPS est l'intervalle entre deux injections d'huile, ON leur durée : c'est l'huile qui graisse le marteau.", "lire": "Fiche d'entretien mensuel, ligne « en production ». Le réglage se vérifie à la console.",
       "non": { "TPS 400 / ON 12": "c'est le réglage pour le V-30", "TPS 500 / ON 2": "à ON 2, l'injection dure bien moins longtemps qu'à ON 12" } },
-    { "id": "E09", "zone": "eau", "point": "console", "texte": "Vérifier le paramètre d'injection Rockdrill V-30", "type": "changer", "spec": "TPS 400 / ON 12", "lexique": ["TPS / ON"],
+    { "id": "E09", "zone": "eau", "point": "console", "texte": "Vérifier le paramètre d'injection Rockdrill V-30", "type": "changer", "marche": true, "spec": "TPS 400 / ON 12", "lexique": ["TPS / ON"],
       "question": "Quel réglage d'injection pour le V-30 ?", "choix": ["TPS 400 / ON 12", "TPS 500 / ON 12", "TPS 400 / ON 2"],
       "sert": "Avec le V-30, l'intervalle est plus court (TPS 400 au lieu de 500) : l'huile arrive plus souvent au marteau.", "lire": "Fiche d'entretien mensuel, ligne « V-30 ». Le réglage se vérifie à la console.",
       "non": { "TPS 500 / ON 12": "c'est le réglage en production", "TPS 400 / ON 2": "à ON 2, l'injection dure bien moins longtemps qu'à ON 12" } },
@@ -307,13 +316,13 @@
     { "id": "M09", "zone": "mat", "point": "actionneur", "texte": "Vérifier l'état des coussinets sur les mains de l'actuateur", "type": "inspecter", "spec": "2130242", "lexique": ["Actuateur"],
       "normal": "Pas de jeu aux pivots.",
       "defauts": [{ "constat": "Jeu net au pivot d'une main de l'actuateur.", "note": "Changer les coussinets 2130242 de l'actuateur." }] },
-    { "id": "M10", "zone": "mat", "point": "actionneur", "texte": "Vérifier et ajuster les valves de contre-balance (4) de l'actuateur", "type": "inspecter", "marche": true, "essai": "Arrêter le mât en rotation", "spec": "2117035", "lexique": ["Contre-balance"],
+    { "id": "M10", "zone": "mat", "point": "actionneur", "texte": "Vérifier et ajuster les valves de contre-balance (4) de l'actuateur", "type": "inspecter", "marche": true, "essai": "Arrêter le mât en rotation", "precision": "Train sorti du trou et personne à moins de 1,5 m du mât.", "spec": "2117035", "lexique": ["Contre-balance"],
       "normal": "Le mât s'arrête net et ne dérive pas.",
       "defauts": [{ "constat": "Le mât continue de pivoter lentement, commande relâchée.", "note": "Régler ou remplacer les contre-balances 2117035 de l'actuateur." }] },
     { "id": "M11", "zone": "mat", "point": "dump", "texte": "Vérifier l'état des vérins de Dump", "type": "inspecter", "lexique": ["Dump"],
       "normal": "Tiges de vérins propres et sans rayure, joints secs.",
       "defauts": [{ "constat": "La tige d'un vérin de Dump est rayée et le joint laisse un film d'huile.", "note": "Vérin de Dump à refaire (tige rayée, joint qui fuit)." }] },
-    { "id": "M12", "zone": "mat", "point": "dump", "texte": "Vérifier et ajuster les valves de contre-balance (2) des vérins de Dump", "type": "inspecter", "marche": true, "essai": "Arrêter le mât incliné", "spec": "2547248-2", "lexique": ["Contre-balance", "Dump"],
+    { "id": "M12", "zone": "mat", "point": "dump", "texte": "Vérifier et ajuster les valves de contre-balance (2) des vérins de Dump", "type": "inspecter", "marche": true, "essai": "Arrêter le mât incliné", "precision": "Train sorti du trou et personne à moins de 1,5 m du mât.", "spec": "2547248-2", "lexique": ["Contre-balance", "Dump"],
       "normal": "Mât incliné, commande relâchée : il reste en place.",
       "defauts": [{ "constat": "Mât incliné : il descend de lui-même en quelques minutes.", "note": "Contre-balances 2547248-2 du Dump à régler ou remplacer." }] },
     { "id": "M13", "zone": "mat", "point": "actionneur", "texte": "Vérifier s'il y a de la lousse sur la couronne de l'actuateur", "type": "inspecter", "lexique": ["Lousse", "Actuateur"],

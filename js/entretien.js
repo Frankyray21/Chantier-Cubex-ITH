@@ -176,9 +176,22 @@ export class Entretien {
     this.majPhase(true);
     this.ctl.actif = true;
     if (p) this.toast('Fiche reprise où vous l\'aviez laissée. Touchez un repère jaune ou un cadenas rouge.', 4200);
-    else this.toast(this.p.phase === 'marche'
+    else this.carteAvant();
+  }
+
+  // Avant les essais : le train de tiges sort du trou, sinon le mât ne bouge pas (js/pilotage.js le refuse) ; avant l'arrêt,
+  // le mât est appuyé et les tables ouvertes : une fois le courant coupé, plus rien ne bouge.
+  carteAvant() {
+    const A = this.fiche.avant, dit = () => this.toast(this.p?.phase === 'marche'
       ? 'Essais foreuse en marche : touchez un repère jaune. Personne à moins de 1,5 m du mât pendant les essais.'
       : 'Cadenassez d\'abord les énergies : touchez les cadenas rouges. À vous de choisir l\'ordre.', 5200);
+    if (!A) { dit(); return; }
+    this.ouvreCarte(`<div class="ent-tete"><span>${esc(this.nomZone(this.p.zone))}</span></div><h2>${esc(fr(A.titre))}</h2>
+      <section><h3>Dans l'ordre</h3><ol style="margin:0;padding-left:22px">${A.gestes.map(g => `<li style="margin:6px 0">${esc(fr(g))}</li>`).join('')}</ol></section>
+      <section><h3>Pourquoi</h3><p>${esc(fr(A.pourquoi))}</p></section>
+      <div class="pied"><button id="ent-commencer">${this.p.phase === 'marche' ? 'Commencer les essais' : 'Commencer'}</button></div>`);
+    $('#ent-commencer').onclick = () => { this.fermeCarte(); dit(); };
+    $('#ent-commencer').focus();
   }
 
   // ---------------- repères à l'écran ----------------
@@ -299,6 +312,7 @@ export class Entretien {
   // ---------------- phase ----------------
   majPhase(regarder) {
     const p = this.p; this.sauve();
+    if (p.phase !== 'marche') this.arreteForeuse();
     const nom = { marche: 'Essais foreuse en marche', cadenassage: 'Cadenassage des énergies', arret: 'Inspection foreuse cadenassée', remise: 'Remise en service' }[p.phase];
     const geste = p.phase === 'cadenassage' || p.phase === 'remise', [liste, faits] = this.gestes();
     const reste = geste ? liste.filter(e => !faits[e.id]).length : restantes(p, p.phase).length;
@@ -314,12 +328,19 @@ export class Entretien {
     if (regarder) this.vers(geste ? liste.filter(e => !faits[e.id]).map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
   }
 
+  // essais finis : le groupe hydraulique démarré à la console s'arrête (il tournait encore, et s'entendait, une fois la foreuse
+  // « cadenassée »), l'air et l'eau se ferment. De retour à la console, on le redémarre.
+  arreteForeuse() {
+    const P = this.ch.pilote; if (!P) return;
+    P.arrete(); for (const id of P.ouverts()) P.s[id] = false;
+  }
+
   suite() {
     const p = this.p;
     if (p.phase === 'marche') {
       const r = restantes(p, 'marche').length;
       finitEssais(p); this.majPhase(true);
-      this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Foreuse arrêtée : cadenassez chaque énergie. À vous de choisir l\'ordre.', 4800);
+      this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Mât appuyé, tables ouvertes, foreuse arrêtée : cadenassez chaque énergie. À vous de choisir l\'ordre.', 5200);
     } else if (p.phase === 'arret') {
       const r = restantes(p, 'arret').length;
       finitInspection(p); this.majPhase(true);
