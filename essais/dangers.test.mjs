@@ -78,7 +78,9 @@ function auMat() {
   ch.boite = o => { scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
   ch.ecart = o => { const c = ch.boite(o).getCenter(new THREE.Vector3()), a = ch.animCubex.axe(); return Math.hypot(c.x - a.x, c.z - a.z); };
   // corps du mât : 60 cm derrière l'axe des tiges, vers la machine (comme dans la scène)
-  { const A = ch.animCubex.axe().setY(0), d = A.clone().sub(cubex.getWorldPosition(new THREE.Vector3())).setY(0).normalize(); ch.mat = A.addScaledVector(d, -0.6); ch.avant = d; }
+  { const A = ch.animCubex.axe().setY(0), d = A.clone().sub(cubex.getWorldPosition(new THREE.Vector3())).setY(0).normalize(); ch.mat = A.clone().addScaledVector(d, -0.6); ch.avant = d;
+    // ce qui suit la tête de rotation (raccords des boyaux, D20) : dans la scène, l'axe des tiges y est à x 6,855 et z -0,40
+    ch.suitChariot = G(); scene.add(ch.suitChariot); ch.suitChariot.rotation.y = Math.atan2(-d.z, d.x); ch.suitChariot.position.copy(A.setY(-1.046)).sub(new THREE.Vector3(6.855, 0, -0.4).applyEuler(ch.suitChariot.rotation)); }
   ch.tigeRotation = G(); ch.cadenas = [G()]; ch.etiquettes = [G()]; ch.tient = (o, g, d) => { ch.tenu = { o, g, d }; };
   ch.tiges = tiges; return ch;
 }
@@ -133,7 +135,7 @@ test('D09 : l\'aide est au milieu, entre la console et les tiges ; D10 : à 80 c
 });
 
 test('D20 : le foreur est devant le gear box, les deux mains dessus, et l\'aide dans la zone', () => {
-  const ch = auMat(); SCENARIOS.D20.applique(ch); const A = ch.animCubex.axe().setY(0), { o, g, d } = ch.tenu;
+  const ch = auMat(); ch.pickables = []; SCENARIOS.D20.applique(ch); const A = ch.animCubex.axe().setY(0), { o, g, d } = ch.tenu;
   assert.equal(o, ch.foreur); for (const p of [g, d]) { const e = p.clone().setY(0).sub(A); assert.ok(e.length() > 0.2 && e.length() < 0.35, `main à ${e.length().toFixed(2)} m de l'axe`); assert.ok(e.dot(ch.avant) > 0.2); }
   assert.ok(place(ch.foreur).sub(A).dot(ch.avant) > 0.5, 'devant le mât, pas dedans'); assert.ok(ecartMat(ch, place(ch.aide)) < 1.5);
   assert.ok(place(ch.foreur).distanceTo(place(ch.aide)) > 0.55, 'les deux travailleurs ne se traversent pas');

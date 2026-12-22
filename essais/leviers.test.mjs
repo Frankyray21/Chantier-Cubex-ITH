@@ -1,4 +1,4 @@
-// Essais des petites pièces de la scène (js/leviers_console.js, js/longe.js, js/lampes.js) : node --test essais/leviers.test.mjs
+// Essais des petites pièces de la scène (js/leviers_console.js, js/longe.js, js/lampes.js, js/cle.js, js/collerette.js) : node --test essais/leviers.test.mjs
 // Une pièce qui flotte ne se voit pas dans le code : on mesure le contact.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,4 +47,42 @@ test('lampes : l\'ampoule et le projecteur tiennent à la voûte', async () => {
   const a = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); a.position.set(9, 3.5, 0); const g = new THREE.Group(); pendAmpoule(g, a.position, mat);
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), mat); b.position.set(2.77, 4.16, 1.22); b.lookAt(1.21, 0, 0.6); const h = new THREE.Group(); pendProjecteur(h, b, mat);
   for (const [lampe, support] of [[a, g], [b, h]]) { const T = triangles(support), d = Math.min(...triangles(lampe).flatMap(t => [t.a, t.b, t.c].map(p => ecart(p, T)))); assert.ok(d < 0.02, `lampe à ${(d * 100).toFixed(1)} cm de son support`); assert.ok(new THREE.Box3().setFromObject(support).max.y > 4.81, 'le support monte jusque dans le roc de la voûte'); }
+});
+
+// ---------- clé du foreur (D20) et identification du trou descendant ----------
+const { clePlate, cleAuRaccord, teteBasse } = await import('../js/cle.js');
+const { colleretteTrou } = await import('../js/collerette.js');
+const { SCENARIOS } = await import('../js/dangers.js');
+
+test('D20 : le foreur a une clé dans les mains, posée sur un raccord ; elle part avec la partie, et suit la foreuse déplacée', () => {
+  for (const tourne of [0, 0.7, Math.PI]) {
+    const scene = new THREE.Scene(), suit = new THREE.Group(); suit.position.set(2, -1.046, 0.3); suit.rotation.y = tourne; scene.add(suit); scene.updateMatrixWorld(true);
+    const foreur = new THREE.Group(), aide = new THREE.Group(), con = new THREE.Group(), mat = suit.localToWorld(new THREE.Vector3(6.25, 1.046, -0.38)), axe = suit.localToWorld(new THREE.Vector3(6.83, 1.046, -0.41));
+    con.position.copy(suit.localToWorld(new THREE.Vector3(4.6, 1.046, 1.5))); scene.add(foreur, aide, con); scene.updateMatrixWorld(true);
+    const cadenas = [new THREE.Group()], etiquettes = [new THREE.Group()], prises = [];
+    const ch = { scene, suitChariot: suit, foreur, aide, console: con, mat, cadenas, etiquettes, pickables: [], nettoyages: [], animCubex: { axe: () => axe.clone() }, posture() { }, prise: o => o.position.clone(), tient: (o, g, d) => prises.push(o, g, d) };
+    SCENARIOS.D20.applique(ch); scene.updateMatrixWorld(true);
+    const cle = scene.getObjectByName('Cle_Plate'); assert.ok(cle && cle.visible); assert.deepEqual(ch.pickables, [cle]); assert.equal(cle.userData.acteur, 'foreur', 'la toucher, c\'est toucher le foreur');
+    assert.equal(prises[0], foreur); const inv = cle.matrixWorld.clone().invert();
+    for (const p of prises.slice(1)) { const l = p.clone().applyMatrix4(inv); assert.ok(l.x > 0.05 && l.x < 0.36 && Math.abs(l.z) < 1e-6 && Math.abs(l.y) < 0.02, 'chaque main est sur le manche'); }
+    // le raccord garde sa place sous la clé, la foreuse tournée ou non ; sa main droite est la plus près
+    assert.ok(suit.worldToLocal(cle.getWorldPosition(new THREE.Vector3())).distanceTo(new THREE.Vector3(6.9395, 2.366, -0.5285)) < 1e-9);
+    assert.ok(prises[2].distanceTo(cle.position) < prises[1].distanceTo(cle.position));
+    for (const f of ch.nettoyages) f(); assert.equal(scene.getObjectByName('Cle_Plate'), undefined); assert.equal(ch.pickables.length, 0);
+  }
+  // l'écrou (14 mm de rayon) entre dans l'ouverture
+  const g = clePlate().geometry.attributes.position; for (let i = 0; i < g.count; i++) assert.ok(Math.hypot(g.getX(i), g.getZ(i)) > 0.0138);
+  // tête en haut du mât (après « Sortir la tige ») : le gear box est hors de portée, D20 n'est pas tirée
+  const fut = new THREE.Group(), ch = { animCubex: { anim: { corps: { fut } } } }; fut.position.y = 0.82; assert.equal(teteBasse(ch), true); fut.position.y = 2.58; assert.equal(teteBasse(ch), false); assert.equal(SCENARIOS.D20.possible, teteBasse);
+});
+
+test('trou descendant : le cône porte une identification, qui part avec lui (D16)', () => {
+  const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : () => { }, set: (o, k, v) => { o[k] = v; return true; } }), avant = globalThis.document;
+  const textes = []; ctx.fillText = t => textes.push(t); globalThis.document = { ...avant, createElement: () => ({ getContext: () => ctx }) };
+  const bande = colleretteTrou(); globalThis.document = avant;
+  assert.deepEqual(textes.slice(0, 2), ['TROU', 'DESCENDANT']);
+  const p = bande.geometry.attributes.position; bande.updateMatrixWorld(true);   // posée sur le cône : jamais dedans, à moins d'un demi-centimètre
+  for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(bande.matrixWorld), r = 0.122 - (v.y - 0.02) * 0.225, d = Math.hypot(v.x, v.z) - r; assert.ok(d > -1e-6 && d < 0.005); }
+  const scene = new THREE.Scene(), cone = new THREE.Group(); cone.add(bande); scene.add(cone); const ch = { scene, acteurs: { cone: { objet: cone } }, pickables: [], nettoyages: [] };
+  SCENARIOS.D16.applique(ch); let v = true; for (let o = bande; o; o = o.parent) v &&= o.visible; assert.equal(v, false);
 });
