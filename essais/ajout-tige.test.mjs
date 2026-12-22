@@ -11,6 +11,7 @@ const THREE = await import('../vendor/three.module.min.js');
 const { Pilotage } = await import('../js/pilotage.js');
 const { installeDepartAjout, commenceAjout, conseilAjout, tigeDuRack, ETAPES_AJOUT, MESSAGES_AJOUT } = await import('../js/ajout-tige.js');
 const { visees } = await import('../js/console-echelle.js');
+const { touchesJustes } = await import('./touches.mjs');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE } = await import('../js/p3d/models/cubex-mri-5200/general.js');
@@ -58,7 +59,7 @@ function suis(p, jusqua, max = 400) {
   while (!jusqua() && (t += 0.05) < max) {
     lache(p);
     if (!p.aideM) {
-      const [c, e] = conseilAjout(p); if (lues.at(-1) !== c) lues.push(c);
+      const [c, e] = touchesJustes(conseilAjout(p)); if (lues.at(-1) !== c) lues.push(c);
       assert.ok(typeof e === 'string' && !/[—–]|NaN|undefined/.test(c + e), `texte : ${c} | ${e}`);
       const V = visees(c, 'forage');
       if (/Faites signe/.test(c)) assert.equal(p.envoieAide(), null, 'signe demandé, aide refusé');

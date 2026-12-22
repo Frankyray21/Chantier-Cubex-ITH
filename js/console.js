@@ -386,9 +386,9 @@ export class ConsoleIP67 {
     for (const [k, b] of this.btnVues) { b.classList.toggle('actif', k === id); if (k === id) this.btnVue1.lastChild.textContent = b.textContent; }
   }
   /** Consigne « Que faire ? » (a : ce qu'il faut faire ; b : pourquoi, ou ce qui suit) telle qu'on la lira ; ses commandes sont cerclées. */
-  consigne(a, b) { this.brut = a; return [this.nomme(a), this.nomme(b)]; }
+  consigne(a, b) { this.brut = a; return [this.nomme(a), this.nomme(b, a)]; }
   /** Texte du jeu tel qu'on le lit devant cette console : touches par leur inscription, sans clavier sur un écran tactile. */
-  nomme(t) { return fr(nommeTouches(this.tactile ? sansClavier(t) : t)); }
+  nomme(t, de = t) { return fr(nommeTouches(this.tactile ? sansClavier(t) : t, de)); }
 
   // ---------- clavier de l'ordinateur ----------
   clavier() {

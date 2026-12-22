@@ -15,6 +15,7 @@ const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
 const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
 const { presDuMat } = await import('../js/amenagement.js');
 const { visees } = await import('../js/console-echelle.js');
+const { touchesJustes } = await import('./touches.mjs');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -50,7 +51,7 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
 const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();');
-const conseils = (p, ch) => lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
+const conseils = (p, ch) => touchesJustes(lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS)), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
@@ -177,6 +178,16 @@ test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les 
     if (d > 87) { assert.match(a, /^Mât couché\./, `${d}°`); assert.match(b, /mode TRAM.*câble 600 V : .*crochet de plastique, jamais avec les mains/, 'PRO-OP-ITH-004, point 5'); assert.deepEqual(dits, []); continue; }
     assert.match(a, /^Mât à moitié relevé\..*relevez le mât au complet pour forer/, `${d}°`); assert.match(b, /^Pour déplacer la foreuse : couchez-le d'abord sur le toit/); dit(dits, /^Mât levé : couchez le mât sur le toit/);
   }
+});
+
+test('mât à moitié relevé : la précision nomme « Mât coucher », la touche du mode demandé, au doigt comme à la souris', async () => {
+  const { ConsoleIP67 } = await import('../js/console.js'), { p, ch } = monte({ transport: true }), { consigne, nomme } = ConsoleIP67.prototype;
+  tient(p, 'miseEnPlace', 'bascule:haut', 4); const L = conseils(p, ch); assert.match(L[0], /^Mât à moitié relevé/);   // touchesJustes a déjà vérifié chaque touche nommée
+  const lu = tactile => consigne.call({ tactile, nomme }, ...L).map(t => t.replace(/\u00a0/g, ' '));
+  assert.match(lu(false)[1], /couchez-le d'abord sur le toit \(touche « Mât coucher », ou Maj\+4 au clavier\), puis mode TRAM/); assert.match(lu(true)[1], /couchez-le d'abord sur le toit \(touche « Mât coucher »\), puis mode TRAM/);
+  assert.throws(() => touchesJustes(['Mode SET-UP : relevez le mât.', 'Couchez-le (touche « Avance rapide ↑ »).']), /n'existe pas en mode miseEnPlace/);
+  // une touche du clavier après une virgule (« vers le bas, S) ») restait au doigt
+  assert.throws(() => touchesJustes(['Appuyez sur la touche Q.', '']), /touche du clavier au doigt/); touchesJustes(['Le marteau fore. Gardez l\'avance (joystick gauche vers le bas, S).', '']);
 });
 
 test('slips : ils ne se ferment pas sur une tige qui tourne', () => {
