@@ -139,7 +139,7 @@ export function installePasAPas({ onMenu, toast, lis = () => fetch('donnees/gest
   function commence(s) {
     const p = enCours(s); if (!p) return joue(s);
     partie = null;
-    const d = new Date(gardees[s.id].quand), quand = isNaN(d) ? '' : `, le ${d.toLocaleString('fr-CA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}`;
+    const d = new Date(gardees[s.id].quand), quand = isNaN(d) ? '' : `, le ${d.toLocaleString('fr-CA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).replace(/ (h) /, '\u00a0$1\u00a0')}`;
     const L = el('div', 'gestes'), n = p.manques.size;
     L.append(bouton(`<b>Reprendre au geste ${p.k + 1}</b><small>${p.k} geste${p.k > 1 ? 's' : ''} fait${p.k > 1 ? 's' : ''} sur ${p.G.length}${n ? `, ${n} à revoir` : ', sans faute'}</small>`, () => joue(s, p), 'plein'),
       bouton('<b>Recommencer à neuf</b><small>Les réponses gardées sont effacées</small>', () => { delete gardees[s.id]; ecritGardees(gardees); joue(s); }));
