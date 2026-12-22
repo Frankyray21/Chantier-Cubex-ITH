@@ -156,7 +156,7 @@ test('consignes de js/piloter.js : la commande nommée est cerclée sur la conso
     if (!nomme) continue; cerclees++;
     if (!/bouton (rouge|vert)/.test(t)) assert.deepEqual(visees(u, 'chenilles'), ['mode:' + mode], 'en TRAM, le mode d\'abord : ' + t);
     for (const x of L) { const [k, i, r] = x.split(':'); if (k !== '12') continue; const dit = inscription(mode, +i, +r).toUpperCase();
-      const attendu = /slips/.test(t) && +i === 5 && mode === 'forage' ? /^SLIPS/ : /relevez le mât/.test(t) ? /MÂT RELEVER/ : /descendez l'extension/.test(t) ? /EXTENSION ↓/ : /avance rapide/.test(t) ? /AVANCE RAPIDE ↓/
+      const attendu = /slips/.test(t) && +i === 5 && mode === 'forage' ? /^SLIPS/ : /relevez le mât/.test(t) ? /MÂT RELEVER/ : /descendez l'extension/.test(t) ? /EXTENSION ↓/ : /rentrez le stinger bas/.test(t) ? /STINGER BAS ↑/ : /avance rapide/.test(t) ? /AVANCE RAPIDE ↓/
         : /^Fermez l'air/.test(t) ? /^AIR OFF/ : /^Fermez l'eau/.test(t) ? /^EAU OFF/ : /Ouvrez l'eau/.test(t) ? /^EAU ON/ : /^Arrêtez la pompe à eau/.test(t) ? /^POMPE À EAU OFF/ : null;
       assert.ok(attendu, 'consigne sans vérification : ' + t); assert.match(dit, attendu, t); }
   }

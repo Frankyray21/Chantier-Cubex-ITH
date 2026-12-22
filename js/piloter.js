@@ -186,6 +186,8 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       if (s.bascule > 0.02 && !p.matCouche()) return ['Mât à moitié relevé. Mode SET-UP : relevez le mât au complet pour forer (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : couchez-le d\'abord sur le toit (colonne 4 en bas, Maj+4), puis mode TRAM.'];
       // la foreuse roule câble branché (elle est électrique) : PRO-OP-ITH-004, point 5 (étape E07 et fiche D03)
       if (s.bascule > 0.02) return ['Mât couché. Mode SET-UP : relevez le mât (clavier 12, colonne 4 en haut, touche 4).', 'Pour déplacer la foreuse : mode TRAM, joysticks = chenilles. N\'abîmez pas le câble 600 V : on le déplace au crochet de plastique, jamais avec les mains.'];
+      // stinger bas sorti trop tôt : il touche le sol avant le pied du mât, et l'extension refuse de descendre
+      if (s.extension < 1.19 && s.stingBas > 0.01 && p.jeuSol() - s.stingBas < 0.005) return ['Mât debout. Mode SET-UP : rentrez le stinger bas (clavier 12, colonne 2 en haut, touche 2).', 'Il touche le sol avant le pied du mât. Ensuite, descendez l\'extension.'];
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
       return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', AIR];
     }

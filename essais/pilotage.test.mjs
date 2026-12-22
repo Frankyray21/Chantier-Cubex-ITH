@@ -448,3 +448,19 @@ test('une fausse manœuvre à n\'importe quelle consigne : la consigne ramène a
   const vues = partie(); assert.ok(vues.length >= 12, `${vues.length} consignes`);
   for (const ou of vues) for (const f of Object.values(FAUX)) partie(ou, f);
 });
+
+test('départ mât couché : une fausse manœuvre à n\'importe quelle consigne, et la consigne ramène au mât prêt à forer', () => {
+  const tenu = (b, s, mode = 'miseEnPlace') => p => { p.cmd.mode = mode; p.cmd.boutons.add(b); joue(p, s); };
+  const FAUX = [tenu('stingBas:bas', 6), tenu('stingHaut:haut', 6), tenu('bascule:bas', 4), tenu('bascule:haut', 5), tenu('extension:bas', 3), tenu('extension:haut', 3), tenu('pivot:haut', 4), tenu('glissiere:bas', 4), tenu('slips:haut', 2, 'forage'),
+    p => { p.cmd.mode = 'chenilles'; p.cmd.joyG = 1; p.cmd.joyD = -1; joue(p, 2); }, p => { p.urgence(true); joue(p, 1); }, p => { p.arrete(); joue(p, 1); }];
+  const partie = (ou, faux) => {
+    const { p, ch } = monte({ transport: true }), vues = []; let fait = !faux, avant = [];
+    const fin = suit(p, ch, { arret: () => p.avancement().atteint && /^Mât prêt à forer/.test(conseil(p, ch)), avant: c => { vues.push(c); if (fait || c !== ou) return false; fait = true; faux(p); avant = fautes(p); return true; } });
+    assert.equal(fin, 'fini', `${ou} + ${faux}`); assert.deepEqual(fautes(p), avant, `${ou} + ${faux}`); return [...new Set(vues)];
+  };
+  const vues = partie(); assert.equal(vues.length, 3);
+  for (const ou of vues) for (const f of FAUX) partie(ou, f);
+  // le stinger bas sorti trop tôt : la consigne dit de le rentrer, au lieu de redemander l'extension que la machine refuse
+  const { p, ch } = monte({ transport: true }); suit(p, ch, { arret: () => /descendez l'extension/.test(conseil(p, ch)) }); FAUX[0](p); lache(p);
+  tient(p, 'miseEnPlace', 'extension:bas', 14); assert.ok(p.s.extension < EXT_FORAGE - 0.1, 'arrêtée par le stinger'); assert.match(conseil(p, ch), /rentrez le stinger bas \(clavier 12, colonne 2 en haut/);
+});
