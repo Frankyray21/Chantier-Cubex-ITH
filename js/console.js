@@ -15,13 +15,14 @@ const CSS = `
   transform: translateX(-50%) scale(var(--k, 1)); user-select: none; -webkit-user-select: none; touch-action: none; font: 12px/1.2 system-ui, sans-serif; }
 #console-ip67 .boite { background: linear-gradient(#d9dadb, #c3c5c7); border: 3px solid #8b8e92; border-radius: 14px; padding: 10px 12px; box-shadow: 0 8px 30px #000b, inset 0 1px 0 #fff8;
   display: grid; grid-template-columns: 140px 1fr 140px; gap: 10px; color: #111; }
-#console-ip67.replie .boite { display: none; }
+/* repliée, il ne reste que la languette : le cadre vide (820 points) prenait le toucher sur le bas de la manette */
+#console-ip67.replie { width: max-content; } #console-ip67.replie .boite { display: none; }
 /* (v71) la languette garde sa taille à l'écran quelle que soit l'échelle de la console (elle rapetissait avec elle :
    49 × 15 points sur un téléphone) */
 #console-ip67 .languette { display: flex; justify-content: center; gap: 6px; margin-bottom: 4px; transform: scale(calc(1 / var(--k, 1))); transform-origin: 50% 100%; }
 #console-ip67.compacte:not(.replie) .languette { display: none; }
 #console-ip67 .languette button { padding: 5px 14px; font-size: 13px; background: #1c1f22e6; color: #f2f2f0; border: 1px solid #3a3f45; }
-@media (pointer: coarse) { #console-ip67 .languette button { min-height: 40px; } }
+@media (pointer: coarse) { #console-ip67 .languette button { min-height: 40px; position: relative; } #console-ip67 .languette button::after { content: ""; position: absolute; inset: -4px 0 0; } }
 .ip-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .ip-pot { width: 132px; background: #2a2b2d; border-radius: 10px; padding: 4px 6px 6px; color: #fff; text-align: center; cursor: ns-resize; touch-action: none; }
 .ip-pot b { display: block; font-size: 12px; letter-spacing: .02em; }
@@ -42,7 +43,7 @@ const CSS = `
 .ip-leg { display: grid; font-size: 9px; font-weight: 700; text-align: center; line-height: 1.05; gap: 1px; }
 .ip-leg span { padding: 2px 1px; border-radius: 2px; min-height: 20px; display: grid; place-items: center; }
 .ip-leg .decalque, .ip-leg span[data-touche] { cursor: pointer; }
-.ip-leg .r { background: #b8261b; color: #fff; } .ip-leg .n { background: #232323; color: #fff; } .ip-leg .g { background: #6b6e72; color: #ddd; } .ip-leg .v { background: #2f8f3a; color: #fff; } .ip-leg .rr { background: #c0231a; color: #fff; }
+.ip-leg .r { background: #b8261b; color: #fff; } .ip-leg .n { background: #232323; color: #fff; } .ip-leg .g { background: #6b6e72; color: #fff; } .ip-leg .v { background: #2a8034; color: #fff; } .ip-leg .rr { background: #c0231a; color: #fff; }
 .ip-leg span.eteint { opacity: .35; }
 .ip-12 { display: grid; grid-template-columns: 22px 1fr 22px; gap: 4px; align-items: stretch; }
 .ip-12 .fl { display: grid; place-items: center; font-size: 20px; font-weight: 900; color: #111; }
@@ -65,19 +66,26 @@ const CSS = `
 .ip-joy .socle .fente { position: absolute; left: 47px; top: 10px; width: 10px; height: 84px; border-radius: 5px; background: #0006; }
 .ip-joy .socle i { position: absolute; left: 30px; top: 30px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #555, #0d0d0d); box-shadow: 0 4px 6px #000a; }
 .ip-cmd-aide { font-size: 11px; color: #222; text-align: center; }
+/* téléphone à l'horizontale : la console prend presque tout l'écran. Pendant qu'on tient un joystick ou une touche, elle
+   devient un voile : on voit la machine bouger derrière elle (l'écran de la console reste lisible, les joysticks aussi) */
+#console-ip67 :is(.boite, .ip-ecran, .lcd, .ip-pot, .ip-urg, .ip-mode, .ip-leg, .ip-clavier, .fl, .touches, .leg) { transition: background-color .15s, opacity .15s; }
+#console-ip67.tenue .boite { background: transparent; border-color: transparent; box-shadow: none; }
+#console-ip67.tenue :is(.ip-pot, .ip-urg, .ip-mode, .ip-leg, .ip-clavier, .fl, .touches, .ip-joy .leg) { opacity: .22; } #console-ip67.tenue .lcd { opacity: .6; } #console-ip67.tenue .ip-ecran { background: transparent; border-color: transparent; }
 #pilote-hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
 #pilote-hud > * { pointer-events: auto; }
 #pilote-hud button { padding: 8px 12px; }
 #pilote-hud .vues button.actif { background: var(--jaune); color: #111; }
-#pilote-conseil { position: fixed; left: 12px; top: calc(58px + env(safe-area-inset-top)); z-index: 10; width: min(330px, calc(100vw - 24px)); padding: 9px 12px; background: #111315e6; border: 1px solid var(--bord); border-left: 5px solid var(--jaune); border-radius: 10px; font-size: 13px; }
+#pilote-conseil { position: fixed; left: 12px; top: calc(70px + env(safe-area-inset-top)); z-index: 10; width: min(330px, calc(100vw / var(--zoom) - 24px)); padding: 9px 12px; background: #111315e6; border: 1px solid var(--bord); border-left: 5px solid var(--jaune); border-radius: 10px; font-size: 13px; }
 #pilote-conseil b { display: block; color: var(--jaune); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
 #pilote-conseil button:disabled { opacity: .4; cursor: default; }
 #pilote-conseil button { margin-top: 8px; padding: 7px 10px; font-size: 13px; width: 100%; }
 #pilote-conseil .etat { margin-top: 6px; color: var(--doux); font-size: 12px; }
-@media (pointer: coarse) { #pilote-conseil button { min-height: 40px; } }
+/* sous la barre des vues, plus haute au doigt : la consigne en couvrait le bas (12 points des boutons sur téléphone) */
+@media (pointer: coarse) { #pilote-conseil { top: calc(76px + env(safe-area-inset-top)); } #pilote-conseil button { min-height: 44px; } }
+body.grand-texte #pilote-conseil:not(.bande) { zoom: 1.15; }   /* « Texte : grand » : la consigne aussi (la bande du téléphone à l'horizontale garde sa hauteur) */
 #pilote-conseil .repli2, #pilote-conseil .tourne { display: none; }
 #pilote-conseil .tourne.vu { display: block; margin-top: 6px; color: var(--jaune); font-size: 12px; }
-@media (max-width: 700px) { #pilote-conseil { font-size: 12px; top: calc(52px + env(safe-area-inset-top)); } #pilote-hud .titre { display: none; } }
+@media (max-width: 700px) { #pilote-conseil { font-size: 12px; } #pilote-hud .titre { display: none; } }
 /* (v71) téléphone à l'horizontale, console ouverte : la consigne tient dans une bande d'une ligne au-dessus de la console
    (elle recouvrait la console) ; un toucher la déplie en entier */
 #pilote-conseil.bande { left: max(4px, env(safe-area-inset-left)); right: calc(80px + env(safe-area-inset-right)); top: max(4px, env(safe-area-inset-top)); width: auto;
@@ -87,9 +95,9 @@ const CSS = `
 #pilote-conseil.bande .repli2 { display: block; width: 40px; min-height: 36px; margin: 0; padding: 0; font-size: 15px; }
 #pilote-conseil.bande .txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 #pilote-conseil.bande .signe { width: auto; min-height: 36px; margin: 0; padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
-/* dans la bande, les deux boutons gardent 36 points à l'œil (la console n'y perd rien) mais se touchent sur 40 */
+/* dans la bande, les deux boutons gardent 36 points à l'œil (la console n'y perd rien) mais se touchent sur toute sa hauteur */
 #pilote-conseil.bande .repli2, #pilote-conseil.bande .signe { position: relative; }
-#pilote-conseil.bande .repli2::after, #pilote-conseil.bande .signe::after { content: ""; position: absolute; inset: -3px 0; }
+#pilote-conseil.bande .repli2::after, #pilote-conseil.bande .signe::after { content: ""; position: absolute; inset: -4px 0; }
 #pilote-conseil.bande .etat { display: none; grid-column: 2 / -1; margin: 2px 0 4px; }
 #pilote-conseil.bande.ouverte .txt { display: block; -webkit-line-clamp: unset; padding: 4px 0; }
 #pilote-conseil.bande.ouverte .etat { display: block; }
@@ -467,6 +475,7 @@ export class ConsoleIP67 {
       c[k] += Math.sign(cible - c[k]) * Math.min(Math.abs(cible - c[k]), dt * 2.2);
       this.knobs[k].style.transform = `translateY(${(-c[k] * 34).toFixed(1)}px)`;
     }
+    this.racine.classList.toggle('tenue', !!this.compacte && (Math.abs(c.joyG) > 0.05 || Math.abs(c.joyD) > 0.05 || c.boutons.size > 0));
     const s = this.p.s;
     this.bt8[0][3].classList.toggle('led', s.pompe);
     const bascules = ['air', 'eau', 'pompeEau'];
