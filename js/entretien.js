@@ -2,10 +2,11 @@
 // La fiche d'entretien mensuel (donnees/entretien_mensuel.json) devient une tournée de la machine : chaque ligne est
 // posée sur sa pièce (repères numérotés à l'écran), la personne lit le constat ou le cadran et juge « Vérifié » ou
 // « À faire », règle les pressions, choisit les pièces à changer. Essais foreuse en marche d'abord, puis cadenassage
-// des énergies, puis l'inspection foreuse arrêtée. À la fin, la fiche remplie est corrigée ligne par ligne.
+// des énergies, puis l'inspection foreuse arrêtée et la remise en service. À la fin, la fiche remplie est corrigée ligne
+// par ligne.
 // Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
 import * as THREE from '../vendor/three.module.min.js';
-import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
+import { tirePartie, constat, repond, tourneVis, cadenasse, remet, enService, finitEssais, finitInspection, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
 
 // fiches en cours, une par zone : « Menu » au milieu de la fiche complète effaçait toutes les réponses (76 lignes)
 const CLE = 'chantierCubex.entretien.v1';
@@ -167,7 +168,7 @@ export class Entretien {
     if (p) this.toast('Fiche reprise où vous l\'aviez laissée. Touchez un repère jaune ou un cadenas rouge.', 4200);
     else this.toast(this.p.phase === 'marche'
       ? 'Essais foreuse en marche : touchez un repère jaune. Personne à moins de 1,5 m du mât pendant les essais.'
-      : 'Cadenassez d\'abord les énergies : touchez les cadenas rouges dans l\'ordre.', 5200);
+      : 'Cadenassez d\'abord les énergies : touchez les cadenas rouges. À vous de choisir l\'ordre.', 5200);
   }
 
   // ---------------- repères à l'écran ----------------
@@ -177,8 +178,9 @@ export class Entretien {
   majMarques() {
     this.videMarques();
     const p = this.p; if (!p) return;
-    if (p.phase === 'cadenassage') {
-      this.fiche.energies.forEach((e, i) => { if (!p.energies[e.id]) this.ajoute({ type: 'energie', id: e.id, point: e.point, num: i + 1, nom: e.nom }); });
+    if (p.phase === 'cadenassage' || p.phase === 'remise') {   // pas de numéro : l'ordre est à trouver
+      const [liste, faits] = this.gestes();
+      for (const e of liste) if (!faits[e.id]) this.ajoute({ type: 'energie', id: e.id, point: e.point, nom: e.nom });
     } else {
       const parPoint = new Map();
       for (const t of restantes(p, p.phase)) { if (!parPoint.has(t.point)) parPoint.set(t.point, []); parPoint.get(t.point).push(t); }
@@ -189,13 +191,16 @@ export class Entretien {
     const vus = new Map(); for (const m of this.marques) { const k = m.point; m.decale = vus.get(k) || 0; vus.set(k, m.decale + 1); }
   }
 
+  // gestes de la phase (cadenassage ou remise en service) et ceux déjà faits
+  gestes() { const p = this.p; return p.phase === 'remise' ? [this.fiche.remise, p.remise] : [this.fiche.energies, p.energies]; }
+
   ajoute(m) {
     const r = this.reperes[m.point];
     if (!r) return;
     const el = document.createElement('div');
     el.className = 'ent-marque ' + (m.type === 'energie' ? 'energie' : 'point');
     el.innerHTML = m.type === 'energie'
-      ? `<i><svg viewBox="0 0 20 22" aria-hidden="true"><rect x="3" y="9" width="14" height="11" rx="2" fill="currentColor"/><path d="M6 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i><span>${m.num}. ${esc(m.nom)}</span>`
+      ? `<i><svg viewBox="0 0 20 22" aria-hidden="true"><rect x="3" y="9" width="14" height="11" rx="2" fill="currentColor"/><path d="M6 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></i><span>${esc(m.nom)}</span>`
       : `<i>${m.num}</i><span>${esc(m.nom)}${m.n > 1 ? ` · ${m.n}` : ''}</span>`;
     this.racine.appendChild(el);
     this.marques.push({ ...m, el, r, ecran: new THREE.Vector2(), vu: false, largeur: el.querySelector('span').textContent.length * 7.2 + 24 });
@@ -279,16 +284,17 @@ export class Entretien {
   // ---------------- phase ----------------
   majPhase(regarder) {
     const p = this.p; this.sauve();
-    const nom = { marche: 'Essais foreuse en marche', cadenassage: 'Cadenassage des énergies', arret: 'Inspection foreuse cadenassée' }[p.phase];
-    const reste = p.phase === 'cadenassage' ? this.fiche.energies.filter(e => !p.energies[e.id]).length : restantes(p, p.phase).length;
-    const total = p.phase === 'cadenassage' ? this.fiche.energies.length : dePhase(p, p.phase).length;
+    const nom = { marche: 'Essais foreuse en marche', cadenassage: 'Cadenassage des énergies', arret: 'Inspection foreuse cadenassée', remise: 'Remise en service' }[p.phase];
+    const geste = p.phase === 'cadenassage' || p.phase === 'remise', [liste, faits] = this.gestes();
+    const reste = geste ? liste.filter(e => !faits[e.id]).length : restantes(p, p.phase).length;
+    const total = geste ? liste.length : dePhase(p, p.phase).length;
     $('#ent-phase').textContent = `${nom} · ${total - reste} / ${total}`;
     const suite = $('#ent-btn-suite');
     suite.hidden = p.phase === 'cadenassage';
-    suite.textContent = p.phase === 'marche' ? 'Arrêter et cadenasser' : 'Voir la fiche remplie';
+    suite.textContent = { marche: 'Arrêter et cadenasser', arret: 'Remettre en service' }[p.phase] || 'Voir la fiche remplie';
     suite.classList.toggle('pret', reste === 0);
     this.majMarques();
-    if (regarder) this.vers(p.phase === 'cadenassage' ? this.fiche.energies.map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
+    if (regarder) this.vers(geste ? liste.map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
   }
 
   suite() {
@@ -296,13 +302,18 @@ export class Entretien {
     if (p.phase === 'marche') {
       const r = restantes(p, 'marche').length;
       finitEssais(p); this.majPhase(true);
-      this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Foreuse arrêtée : cadenassez chaque énergie, dans l\'ordre des numéros.', 4800);
+      this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Foreuse arrêtée : cadenassez chaque énergie. À vous de choisir l\'ordre.', 4800);
+    } else if (p.phase === 'arret') {
+      const r = restantes(p, 'arret').length;
+      finitInspection(p); this.majPhase(true);
+      this.toast((r ? `${r} ligne${r > 1 ? 's' : ''} laissée${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'La foreuse est encore cadenassée : remettez-la en service, dans le bon ordre.', 4800);
     } else this.termine();
   }
-  // des lignes sont sans réponse : on demande avant de corriger, la fiche ne se rouvre pas après
+  // des lignes sont sans réponse, ou la foreuse est encore cadenassée : on demande avant de corriger, la fiche ne se rouvre pas après
   termine() {
-    const n = this.p ? vides(this.p) : 0; if (!n) { this.montreBilan(); return; }
-    this.ouvreCarte(`<div class="ent-tete"><span>${esc(this.nomZone(this.p.zone))}</span></div><h2>Terminer avec ${n} ligne${n > 1 ? 's' : ''} sans réponse ?</h2>
+    const n = this.p ? vides(this.p) : 0, pose = !!this.p?.energies.electricite && !this.p.remise.cadenas; if (!n && !pose) { this.montreBilan(); return; }
+    const titre = [n && `avec ${n} ligne${n > 1 ? 's' : ''} sans réponse`, pose && 'en laissant votre cadenas sur la foreuse'].filter(Boolean).join(' et ');
+    this.ouvreCarte(`<div class="ent-tete"><span>${esc(this.nomZone(this.p.zone))}</span></div><h2>Terminer ${titre} ?</h2>
       <section><p>La fiche est corrigée tout de suite et ne se rouvre pas après. Pour la finir plus tard, touchez « Menu » : elle est gardée.</p></section>
       <div class="pied"><button class="sec" id="ent-finir">Terminer et corriger</button><button id="ent-rester">Continuer la fiche</button></div>`);
     $('#ent-finir').onclick = () => this.montreBilan(); $('#ent-rester').onclick = () => this.fermeCarte();
@@ -331,22 +342,24 @@ export class Entretien {
     };
   }
 
+  // cadenas à poser, ou geste de la remise en service : un mauvais ordre est refusé avec sa raison (et compté au bilan)
   carteEnergie(id) {
-    const e = this.fiche.energies.find(x => x.id === id), i = this.fiche.energies.indexOf(e);
+    const p = this.p, remise = p.phase === 'remise', [liste, faits] = this.gestes(), e = liste.find(x => x.id === id);
     this.ouvreCarte(`
-      <div class="ent-tete energie"><span>Cadenassage · ${i + 1} / ${this.fiche.energies.length}</span><span>${esc(this.fiche.points[e.point].nom)}</span></div>
+      <div class="ent-tete energie"><span>${remise ? 'Remise en service' : 'Cadenassage'} · ${liste.filter(x => faits[x.id]).length} sur ${liste.length} faits</span><span>${esc(this.fiche.points[e.point].nom)}</span></div>
       <h2>${esc(e.nom)}</h2>
       <section><h3>Le geste</h3><p>${esc(fr(e.geste))}</p></section>
       <section><h3>Pourquoi</h3><p>${esc(fr(e.pourquoi))}</p></section>
-      <div class="pied"><button class="sec" id="ent-annule">Plus tard</button><button id="ent-cadenasse">${id === 'essai' ? 'Essai fait : rien ne démarre' : 'Cadenas posé'}</button></div>`, 'energie');
+      <div class="pied"><button class="sec" id="ent-annule">Plus tard</button><button id="ent-cadenasse">${esc(fr(e.bouton || (id === 'essai' ? 'Essai fait : rien ne démarre' : 'Cadenas posé')))}</button></div>`, 'energie');
     $('#ent-annule').onclick = () => this.fermeCarte();
     $('#ent-cadenasse').onclick = () => {
-      const r = cadenasse(this.fiche, this.p, id);
-      if (!r.ok && r.raison === 'ordre') { this.toast(`Dans l'ordre des numéros : d'abord « ${r.avant.nom} ».`, 4200); return; }
-      if (!r.ok && r.raison === 'essai-trop-tot') { this.toast('L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.', 4200); return; }
-      this.fermeCarte();
-      if (r.fini) { this.majPhase(true); this.toast('Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200); }
-      else this.majPhase(false);
+      const r = (remise ? remet : cadenasse)(this.fiche, p, id); this.sauve();
+      if (!r.ok && r.avant) {
+        this.toast(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
+          : `Pas encore : d'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`, 4800); return;
+      }
+      this.fermeCarte(); this.majPhase(!!r.fini && !remise);
+      if (r.fini) this.toast(remise ? 'Foreuse remise en service. Touchez « Voir la fiche remplie ».' : 'Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200);
     };
   }
 
@@ -358,7 +371,7 @@ export class Entretien {
     let corps = '';
     if (t.type === 'inspecter') {
       corps = t.essai
-        ? `<section class="ent-constat"><h3>Essai</h3><button id="ent-essai">${esc(t.essai)}</button><p id="ent-vu" hidden>${esc(fr(constat(t, e)))}</p></section>`
+        ? `<section class="ent-constat"><h3>Essai</h3><button id="ent-essai">${esc(t.essai)}</button><p id="ent-vu" hidden>${esc(fr(constat(t, e)))}</p>${t.precision ? `<p style="margin-top:8px;font-size:14px;color:var(--doux)">${esc(fr(t.precision))}</p>` : ''}</section>`
         : `<section class="ent-constat"><h3>Ce que vous constatez</h3><p id="ent-vu">${esc(fr(constat(t, e)))}</p></section>`;
       corps += `<div class="pied ent-juge"${t.essai ? ' hidden' : ''}><button class="ent-afaire" data-r="afaire">À faire</button><button class="ent-verifie" data-r="verifie">Vérifié</button></div>`;
     } else if (t.type === 'regler') {
@@ -396,9 +409,11 @@ export class Entretien {
     } else {
       for (const b of document.querySelectorAll('#ent-carte .ent-choix button')) b.onclick = () => {
         const v = repond(t, e, b.dataset.c);
-        if (!v.juste) { this.sauve(); b.classList.add('faux'); b.disabled = true; this.toast(`Non : ${b.dataset.c} ne va pas ici. Essayez encore.`, 2600); return; }
+        // la réponse dit à quoi sert ce qu'on a touché et où le lire, et elle reste à l'écran
+        const c = b.dataset.c, dit = t.non?.[c] || (this.fiche.pieces[c] ? `c'est ${this.fiche.pieces[c]}` : 'ce n\'est pas le bon choix');
+        if (!v.juste) { this.sauve(); b.classList.add('faux'); b.disabled = true; $('#ent-retour').innerHTML = `<section class="ent-verdict faux"><h3>Pas ici</h3><p>${esc(fr(`${c} : ${dit}. Essayez encore.`))}</p></section>`; $('#ent-retour').scrollIntoView?.({ block: 'nearest' }); return; }
         b.classList.add('juste');
-        verdict({ juste: e.reponse.juste }, `${esc(t.choix[0])} : c'est la bonne. Ligne faite.${e.reponse.juste ? '' : ' (pas du premier coup)'}`);
+        verdict({ juste: e.reponse.juste }, `${esc(fr(`${t.choix[0]} : c'est la bonne réponse${e.reponse.juste ? '' : ', mais pas du premier coup'}.`))}</p><p style="margin-top:8px"><b>À quoi ça sert :</b> ${esc(fr(t.sert))}</p><p style="margin-top:8px"><b>Où le lire :</b> ${esc(fr(t.lire))}`);
       };
     }
   }
@@ -407,7 +422,7 @@ export class Entretien {
     const p = this.p;
     if (restantes(p, p.phase).length) return;
     if (p.phase === 'marche') this.toast('Essais en marche terminés. Touchez « Arrêter et cadenasser ».', 4200);
-    else if (p.phase === 'arret') this.toast('Toutes les lignes sont faites. Touchez « Voir la fiche remplie ».', 4200);
+    else if (p.phase === 'arret') this.toast('Toutes les lignes sont faites. Touchez « Remettre en service ».', 4200);
   }
 
   // cadran : arc de 270°, zone verte de la spec, aiguille sur la valeur
@@ -447,11 +462,14 @@ export class Entretien {
   montreBilan() {
     const p = this.p; if (!p) return;
     this.oublie(p.zone);   // corrigée : elle ne se reprend plus
-    const b = bilan(p), date = new Date().toLocaleDateString('fr-CA');
+    const b = bilan(p), date = new Date().toLocaleDateString('fr-CA'), s = n => n > 1 ? 's' : '';
+    const cadenas = !p.energies.electricite ? 'Foreuse jamais cadenassée : l\'inspection se fait énergies coupées et cadenassées.'
+      : `${enService(this.fiche, p) ? 'Foreuse remise en service.' : p.remise.cadenas ? 'Cadenas retiré, mais les énergies ne sont pas remises.' : 'Votre cadenas est encore sur la foreuse : personne ne peut la remettre en service.'} ${p.refus ? `${p.refus} geste${s(p.refus)} dans le mauvais ordre.` : 'Aucun geste dans le mauvais ordre.'}`;
     $('#ent-bilan-contenu').innerHTML = `
       <div class="ent-entete"><div><b>Programme d'entretien mensuel</b><span>Foreuse ITH · Machines Roger International</span></div>
         <dl><dt>Unité</dt><dd>Cubex MRI 5200</dd><dt>Date</dt><dd>${date}</dd></dl></div>
-      <div class="score"><b>${b.justes} / ${b.total}</b> lignes justes<br><span>${b.faites} faites sur ${b.total} · ${b.defauts} défaut${b.defauts > 1 ? 's' : ''} caché${b.defauts > 1 ? 's' : ''}, ${b.defauts - b.manques.length} trouvé${b.defauts - b.manques.length > 1 ? 's' : ''} · ${b.faussesAlertes.length} fausse${b.faussesAlertes.length > 1 ? 's' : ''} alerte${b.faussesAlertes.length > 1 ? 's' : ''}</span></div>
+      <div class="score"><b>${b.justes} / ${b.total}</b> lignes justes<br><span>${b.faites} ligne${s(b.faites)} faite${s(b.faites)} sur ${b.total} · ${b.defauts} défaut${b.defauts > 1 ? 's' : ''} caché${b.defauts > 1 ? 's' : ''}, ${b.defauts - b.manques.length} trouvé${b.defauts - b.manques.length > 1 ? 's' : ''} · ${b.faussesAlertes.length} fausse${b.faussesAlertes.length > 1 ? 's' : ''} alerte${b.faussesAlertes.length > 1 ? 's' : ''}</span></div>
+      <p class="${enService(this.fiche, p) && !p.refus ? 'aide' : 'ent-alerte'}">Cadenassage : ${esc(fr(cadenas))}</p>
       ${b.manques.length ? `<p class="ent-alerte">Défauts manqués : ${b.manques.map(l => esc(fr(l.t.texte))).join(' ; ')}.</p>` : ''}
       ${this.tableau(b.lignes, true)}`;
     for (const s of ['#ent-carte', '#ent-fiche', '#ent-hud']) $(s).hidden = true;
