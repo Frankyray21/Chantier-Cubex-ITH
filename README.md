@@ -136,7 +136,8 @@ et qu'on en corrige l'orthographe. Nouveau choix du menu : « Entretien mensuel 
 - `essais/entretien.test.mjs` (9 essais) : fiche complète et cohérente, plus aucune faute de l'original, lectures de
   défaut toujours hors spec, tirage rejouable, verdicts, vis de réglage, ordre du cadenassage, bilan.
 
-**Limites.** Les constats sont écrits : la machine 3D ne montre pas encore le défaut (fuite, chenille lâche). Les essais
+**Limites.** Les constats sont écrits. Trois fuites se voient aussi sur la machine (pompe Rockdrill, vérin de Dump, gearbox) ;
+les autres défauts (chenille lâche, boulon desserré) ne se voient pas encore. Les essais
 ne passent pas par la console simulée (« Piloter la Cubex »). Les seuils des défauts sans spec dans la fiche (usure
 des sprockets en %, tension de chenille) sont décrits par leurs signes, sans chiffre inventé.
 

@@ -107,3 +107,17 @@ test('R-55 : la panne de température arrive aussi vanne de sortie fermée, et s
   P.prepare(F.r55); R55.agir(F.r55, 'arret', e2);
   assert.ok(F.r55.T < 100); assert.ok(P.etapes[0].fait(F.r55, e2));
 });
+
+test('R-55 : la courroie ne se vérifie que compresseur cadenassé, et le scénario cadenasse d\'abord', () => {
+  const E = neuf(), s = E.r55, S = R55.scenarios[0];
+  assert.ok(!R55.agir(s, 'v_courroie', {}).refus); s.verifs = {};         // au départ : cadenas posé, sectionneur ouvert
+  R55.agir(s, 'cadenas', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /posez votre cadenas/);
+  R55.agir(s, 'sect', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /ouvrez le sectionneur \(OFF\) et posez votre cadenas/);
+  assert.ok(!s.verifs.courroie && !s.tour, 'une vérification refusée ne compte pas');
+  // arrêté sans cadenas : le scénario commence par couper et cadenasser, puis se joue jusqu'au bout sans faute ni refus
+  const titres = S.etapes.filter(e => !e.fait(s, {})).map(e => e.titre);
+  assert.deepEqual(titres.slice(0, 2), ['Ouvrir le sectionneur (OFF)', 'Poser votre cadenas']);
+  assert.deepEqual(joue(E, R55, S), []); assert.equal(s.moteur, 'marche');
+  // la courroie vérifiée, retirer son cadenas pour démarrer ne ramène pas ces deux étapes (démonstration du surcompresseur)
+  assert.ok(S.etapes.slice(0, 2).every(e => e.fait(s, {})));
+});

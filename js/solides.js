@@ -3,6 +3,7 @@
 // déplace avec elle (aménagement) au lieu d'être une boîte alignée sur la galerie qui grossit dès que la machine est
 // tournée. Seules les parties entre la hauteur du genou et celle de la tête comptent : un timon, un pied de vérin ou
 // une plaque au ras du sol ne ferment pas le passage, la carrosserie oui.
+// Voie (plus bas) : ce qu'une machine qui roule rencontre (foreuse sur ses chenilles, pilotage.js).
 import * as THREE from '../vendor/three.module.min.js';
 import { diviseur, lit } from './rapide.js';
 
@@ -68,5 +69,81 @@ export class Solide {
   coins() {
     const b = this.local, m = this.repere.matrixWorld;
     return [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(m));
+  }
+}
+
+// ---------- machine qui roule ----------
+const _b = new THREE.Box3();
+const boiteMaillage = m => {
+  const o = m.isInstancedMesh ? m : m.geometry;   // un maillage instancié compte pour toutes ses copies
+  if (!o.boundingBox) o.computeBoundingBox();
+  return o.boundingBox;
+};
+/**
+ * Emprise au sol des pièces de o, dans le repère de `repere` : rectangle { x0, x1, z0, z1 } et hauteur du dessus (monde).
+ * D'après la boîte de chaque maillage ; garde(bas, haut) choisit les pièces selon leur hauteur. null si rien n'est gardé.
+ */
+export function empriseSol(o, repere = o, garde = () => true, marge = 0) {
+  o.updateWorldMatrix(true, true); repere.updateWorldMatrix(true, false);
+  _inv.copy(repere.matrixWorld).invert();
+  const E = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, haut: -Infinity };
+  const visite = n => {
+    if (n.userData.horsBoite || n.visible === false) return;
+    if (n.isMesh && n.geometry?.attributes.position) {
+      const b = boiteMaillage(n);
+      if (!b.isEmpty()) {
+        _b.copy(b).applyMatrix4(n.matrixWorld);
+        if (garde(_b.min.y, _b.max.y)) {
+          E.haut = Math.max(E.haut, _b.max.y);
+          _m.multiplyMatrices(_inv, n.matrixWorld); _b.copy(b).applyMatrix4(_m);
+          E.x0 = Math.min(E.x0, _b.min.x); E.x1 = Math.max(E.x1, _b.max.x); E.z0 = Math.min(E.z0, _b.min.z); E.z1 = Math.max(E.z1, _b.max.z);
+        }
+      }
+    }
+    for (const c of n.children) visite(c);
+  };
+  visite(o);
+  if (E.x0 > E.x1) return null;
+  E.x0 -= marge; E.z0 -= marge; E.x1 += marge; E.z1 += marge;
+  return E;
+}
+/** Les 4 coins d'une emprise { x0, x1, z0, z1 }, en coordonnées monde. */
+export const coinsSol = (E, M) => [[E.x0, E.z0], [E.x1, E.z0], [E.x1, E.z1], [E.x0, E.z1]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(M));
+
+/** Écart entre deux rectangles au sol donnés par leurs coins : positif s'ils sont séparés, négatif s'ils se recouvrent. */
+export function ecartSol(A, B) {
+  let e = -Infinity;
+  for (const [P, Q] of [[A, B], [B, A]]) for (let i = 0; i < 2; i++) {   // deux directions de côté suffisent pour un rectangle
+    const dx = P[i + 1].x - P[i].x, dz = P[i + 1].z - P[i].z, l = Math.hypot(dx, dz); if (l < 1e-9) continue;
+    let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+    for (const c of P) { const t = (c.x * dx + c.z * dz) / l; p0 = Math.min(p0, t); p1 = Math.max(p1, t); }
+    for (const c of Q) { const t = (c.x * dx + c.z * dz) / l; q0 = Math.min(q0, t); q1 = Math.max(q1, t); }
+    e = Math.max(e, q0 - p1, p0 - q1);
+  }
+  return e;
+}
+
+/**
+ * Ce que la machine rencontre en roulant. parties : ses emprises { x0, x1, z0, z1, bas } dans le repère de racine (bas : hauteur
+ * du dessous) ; obstacles : { nom, coins (monde), haut } ; une partie qui passe au-dessus d'un obstacle ne le touche pas.
+ * Relevé au départ des chenilles : rien d'autre ne bouge pendant que la machine roule.
+ */
+export class Voie {
+  constructor(racine, parties, obstacles) {
+    this.racine = racine; this.parties = parties; this.obstacles = obstacles;
+    this.ecarts = this.mesure();
+  }
+  mesure() {
+    this.racine.updateWorldMatrix(true, false);
+    const P = this.parties.map(p => ({ bas: p.bas || 0, coins: coinsSol(p, this.racine.matrixWorld) }));
+    return this.obstacles.map(o => Math.min(Infinity, ...P.filter(p => o.haut > p.bas).map(p => ecartSol(p.coins, o.coins))));
+  }
+  // L'obstacle touché dans la pose actuelle, null si la voie est libre. Une machine déjà contre un obstacle au départ
+  // (aménagement) n'est arrêtée que si elle s'y enfonce davantage : elle peut toujours s'en éloigner.
+  bute() {
+    const E = this.mesure(), i = E.findIndex((e, k) => e < 0 && e < this.ecarts[k] - 1e-6);
+    if (i >= 0) return this.obstacles[i];
+    this.ecarts = E;
+    return null;
   }
 }

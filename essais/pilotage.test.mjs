@@ -1,0 +1,174 @@
+// Essais du pilotage de la Cubex (js/pilotage.js) : ce que la console accepte, refuse, et les messages qui disent quoi faire.
+// La machine est réduite à ses repères (mât, tête, tables, chenilles) : mêmes commandes et même logique que le jeu, sans les
+// 2,5 millions de sommets du modèle.
+//   node --test essais/pilotage.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+register('./carte-import.mjs', import.meta.url);
+const THREE = await import('../vendor/three.module.min.js');
+const { Pilotage } = await import('../js/pilotage.js');
+const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
+const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
+const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
+const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
+const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
+
+const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
+const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
+
+// la foreuse à 3,96 m de l'origine de son enveloppe, comme dans la galerie
+function monte({ transport = false } = {}) {
+  const scene = G(), env = G(), cubex = G(), mat14 = G('F14');
+  scene.add(env); env.add(cubex); cubex.position.set(3.96, 0, 0);
+  for (const s of [1, -1]) { const c = G('F05'); c.add(boite(-0.15, 0.31, 0.5 * s, 2.7, 0.62, 0.6)); cubex.add(c); }
+  cubex.add(G('5'), mat14);
+  const libre = () => { const g = G(); mat14.add(g); return g; };
+  const tige = () => { const g = libre(); g.add(new THREE.Mesh()); return g; };
+  const bas = tige(), haut = tige();
+  const anim = { corps: { chariot: [{ p: libre(), base: new THREE.Vector3(MAST.carriageX, 0, 0) }], saver: libre(), fut: libre(), bascule: [], verins: [], haut: haut.children[0], bas } };
+  // le mât debout a son axe X vers le haut ; l'extension le fait glisser le long de cet axe
+  const repli = { mobiles: [mat14], poser: ({ bascule, extension }) => { mat14.rotation.set(0, 0, Math.PI / 2 + bascule); mat14.position.set(2.64, 0.15 + EXT_FORAGE - extension, 0); } };
+  repli.poser({ bascule: 0, extension: EXT_FORAGE });   // le modèle est monté mât debout
+  const aide = G(), foreur = G(), rackTiges = G(); rackTiges.userData = { prochain: 0, capacite: 4 };
+  aide.position.set(12, 0, 0); foreur.position.set(3.8, 0, -2.2); scene.add(aide, foreur, rackTiges);
+  const ch = { scene, cubex, aide, foreur, rackTiges, poseForeur() { }, etatInitial: new Map() };
+  premierDevissage(ch, anim, { g: haut, mesh: haut.children[0], spin: 0 }, { g: bas, mesh: bas.children[0], spin: 0 }).poser(0, true);
+  const p = new Pilotage(ch, { anim, repli, cubex, mat14 }); p.racine = env;
+  ch.animCubex = { axe: () => { mat14.updateWorldMatrix(true, false); return mat14.localToWorld(new THREE.Vector3(X_JOINT, MAST.rodY, 0)); } };
+  const dits = []; p.onAlarme = (t, g) => dits.push({ t, g });
+  p.prendDepuis({ bascule: transport ? BASCULE_TRANSPORT : 0, extension: transport ? EXT_TRANSPORT : EXT_FORAGE, transport });
+  assert.ok(p.demarre());
+  return { p, ch, env, cubex, dits };
+}
+const joue = (p, s, dt = 0.05) => { for (let i = 0; i < Math.round(s / dt); i++) p.pas(dt); };
+const tient = (p, mode, bouton, s) => { p.cmd.mode = mode; p.cmd.boutons.add(bouton); joue(p, s); p.cmd.boutons.delete(bouton); joue(p, 0.3); };
+const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => motif.test(d.t)), `message attendu ${motif} : ${l.map(d => d.t).join(' | ') || 'aucun'}`); };
+const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
+
+test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
+  const { p, ch, dits } = monte(), axe = ch.animCubex.axe();
+  for (const [bouton, champ] of [['pivot:haut', 'pivot'], ['pivot:bas', 'pivot'], ['glissiere:haut', 'glissiere'], ['glissiere:bas', 'glissiere'], ['extension:haut', 'extension'], ['bascule:bas', 'bascule']]) {
+    const avant = p.s[champ]; tient(p, 'miseEnPlace', bouton, 2);
+    assert.equal(p.s[champ], avant, bouton); dit(dits, /^Train de tiges dans le/);
+  }
+  assert.ok(ch.animCubex.axe().distanceTo(axe) < 1e-9, 'l\'axe du trou n\'a pas bougé');
+});
+
+test('extension du mât : elle s\'arrête quand le patin d\'un stinger touche le toit ou le sol', () => {
+  const { p, dits } = monte({ transport: true });
+  // stingers demandés mât couché : refusés, avec la raison
+  tient(p, 'miseEnPlace', 'stingHaut:haut', 1); assert.equal(p.s.stingHaut, 0); dit(dits, /Mât couché : relevez-le/);
+  tient(p, 'miseEnPlace', 'bascule:haut', 12); assert.equal(p.s.bascule, 0);
+  tient(p, 'miseEnPlace', 'extension:bas', 3);
+  const ext = p.s.extension; assert.ok(ext > EXT_TRANSPORT + 0.2 && ext < EXT_FORAGE - 0.1);
+  // les deux stingers appuyés : l'extension ne bouge ni vers le haut ni vers le bas
+  tient(p, 'miseEnPlace', 'stingHaut:haut', 14); tient(p, 'miseEnPlace', 'stingBas:bas', 9);
+  assert.ok(p.s.stingHaut > 0.1); presque(p.s.stingHaut, p.courseToit(), 1e-9, 'patin du haut au toit');
+  dits.length = 0;
+  tient(p, 'miseEnPlace', 'extension:haut', 2); presque(p.s.extension, ext, 1e-9, 'vers le toit'); dit(dits, /Stinger haut appuyé au toit : rentrez-le/);
+  presque(p.s.stingBas, p.jeuSol(), 1e-9, 'patin du bas au sol');
+  tient(p, 'miseEnPlace', 'extension:bas', 2); presque(p.s.extension, ext, 1e-9, 'vers le sol'); dit(dits, /Stinger bas appuyé au sol : rentrez-le/);
+  // stinger du haut rentré à moitié : le mât remonte, mais son patin n'entre jamais dans le roc
+  tient(p, 'miseEnPlace', 'stingHaut:bas', 1); tient(p, 'miseEnPlace', 'stingBas:haut', 9);
+  tient(p, 'miseEnPlace', 'extension:haut', 6);
+  assert.ok(p.s.extension < ext - 0.05, 'le mât a remonté'); assert.ok(p.jeuToit() - p.s.stingHaut > -1e-9, 'patin au roc, pas dedans');
+  // tout rentré : course complète
+  tient(p, 'miseEnPlace', 'stingHaut:bas', 12); tient(p, 'miseEnPlace', 'extension:haut', 8); presque(p.s.extension, EXT_TRANSPORT, 1e-9, 'extension rentrée');
+});
+
+test('chenilles : la foreuse avance dans son axe et tourne autour du milieu de ses chenilles', () => {
+  const { p, env, cubex } = monte({ transport: true });
+  const milieu = () => { env.updateMatrixWorld(true); return cubex.localToWorld(p.milieu.clone()); };
+  p.cmd.mode = 'chenilles';
+  const m0 = milieu(); presque(m0.x, 3.81, 1e-9, 'milieu des chenilles');
+  p.cmd.joyG = -1; p.cmd.joyD = 1; joue(p, 1);
+  assert.ok(milieu().distanceTo(m0) < 1e-6, `pivot sur place : elle a glissé de ${milieu().distanceTo(m0).toFixed(2)} m`);
+  presque(env.rotation.y, 0.6, 1e-6, 'angle');
+  const av = new THREE.Vector3(1, 0, 0).applyQuaternion(env.quaternion), m1 = milieu();
+  p.cmd.joyG = p.cmd.joyD = 1; joue(p, 1);
+  presque(milieu().sub(m1).dot(av), 0.45, 1e-6, 'avance'); assert.ok(milieu().sub(m1).cross(av).length() < 1e-6, 'pas de glissement de côté');
+});
+
+test('chenilles : mât levé refusé ; arrêt net dès que le mouvement est coupé', () => {
+  const { p, env } = monte(); p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 1; joue(p, 1);
+  assert.deepEqual(env.position.toArray(), [0, 0, 0]);
+  const T = monte({ transport: true }), q = T.p; let fins = 0; q.onDeplace = fin => { if (fin) fins++; };
+  for (const coupe of [() => { q.cmd.mode = 'forage'; }, () => q.arrete(), () => q.urgence(true), () => { q.cmd.joyG = q.cmd.joyD = 0; }]) {
+    q.urgence(false); q.cmd.joyG = q.cmd.joyD = 0; q.demarre(); q.cmd.mode = 'chenilles'; q.cmd.joyG = q.cmd.joyD = 0.3; joue(q, 0.5); assert.equal(q.roule, true);
+    const n = fins; coupe(); joue(q, 0.1);
+    assert.equal(q.roule, false); assert.equal(fins, n + 1, 'fin du déplacement signalée une fois (collisions, ombres, sauvegarde)');
+  }
+});
+
+test('chenilles : arrêt net devant un obstacle, rien ne disparaît, et la marche arrière reste libre', () => {
+  const { p, env, cubex, ch, dits } = monte({ transport: true });
+  cubex.add(boite(0, 1, 0, 5, 1.6, 1.8));                 // châssis : x de 1,46 à 6,46
+  const compresseur = G(); compresseur.add(boite(0, 1, 0, 3, 2, 1.6)); compresseur.position.set(9, 0, 0.3); compresseur.rotation.y = 0.4; ch.scene.add(compresseur);
+  ch.scene.updateMatrixWorld(true);
+  const chassis = { ...empriseSol(cubex, env), bas: 0 }, C = empriseSol(compresseur);
+  p.releveVoie = () => new Voie(env, [chassis], [{ nom: 'Compresseur', haut: C.haut, coins: coinsSol(C, compresseur.matrixWorld) }]);
+  p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 1; joue(p, 20);
+  dit(dits, /Compresseur : la foreuse s'arrête/);
+  const x = env.position.x, ecart = ecartSol(coinsSol(chassis, env.matrixWorld), coinsSol(C, compresseur.matrixWorld));
+  assert.ok(x > 0.3, 'elle a roulé jusqu\'à lui'); assert.ok(ecart >= 0 && ecart < 0.03, `écart ${ecart}`);
+  joue(p, 2); assert.equal(env.position.x, x, 'elle ne bouge plus'); assert.ok(compresseur.visible && cubex.visible);
+  p.cmd.joyG = p.cmd.joyD = -1; joue(p, 1); presque(env.position.x, x - 0.45, 1e-6, 'marche arrière');
+});
+
+test('voie : le mât couché passe au-dessus de ce qui est bas, et on se dégage toujours d\'un obstacle déjà touché', () => {
+  const R = G(), chassis = { x0: -2, x1: 2, z0: -1, z1: 1, bas: 0 }, mat = { x0: -2, x1: 5, z0: -0.5, z1: 0.5, bas: 1.8 };
+  const carre = (x, z, r) => coinsSol({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }, new THREE.Matrix4());
+  const va = (v, x) => { R.position.x = x; return v.bute()?.nom || null; };
+  let v = new Voie(R, [chassis, mat], [{ nom: 'bidon', haut: 0.4, coins: carre(6, 0, 0.2) }, { nom: 'aide', haut: 2, coins: carre(9, 0, 0.35) }]);
+  assert.equal(va(v, 1), null); assert.equal(va(v, 3), null, 'le mât est au-dessus du bidon, pas le châssis');
+  assert.equal(va(v, 3.9), 'bidon'); R.position.x = 0; v = new Voie(R, [chassis, mat], [{ nom: 'aide', haut: 2, coins: carre(9, 0, 0.35) }]);
+  assert.equal(va(v, 3.5), null); assert.equal(va(v, 3.7), 'aide', 'jamais le mât au-dessus de quelqu\'un');
+  // posée contre le bidon au départ : s'enfoncer est refusé, reculer est permis
+  R.position.x = 0; v = new Voie(R, [chassis], [{ nom: 'bidon', haut: 0.4, coins: carre(2, 0, 0.2) }]);
+  assert.equal(va(v, 0.05), 'bidon'); assert.equal(va(v, -0.05), null); assert.equal(va(v, -0.5), null); assert.equal(va(v, -0.1), 'bidon');
+});
+
+test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
+  const { p, ch, dits } = monte({ transport: true }), axe = p.cubex.localToWorld(p.axe0.clone());
+  for (const [x, z, refuse] of [[axe.x, axe.z + 0.5, true], [axe.x + 1, axe.z, true], [axe.x + 5, axe.z, false], [axe.x, axe.z + 1.6, false]]) {
+    ch.aide.position.set(x, 0, z); const b = p.s.bascule; tient(p, 'miseEnPlace', 'bascule:haut', 0.5);
+    assert.equal(p.s.bascule === b, refuse, `aide à ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    if (refuse) dit(dits, /L'aide-foreur est à moins de 1,5 m du mât/); else assert.deepEqual(dits.splice(0), []);
+  }
+});
+
+test('slips : ils ne se ferment pas sur une tige qui tourne', () => {
+  const { p, dits } = monte();
+  p.cmd.mode = 'forage'; p.cmd.joyD = 0.5; joue(p, 1); dits.length = 0;
+  p.cmd.boutons.add('slips:haut'); joue(p, 2); assert.equal(p.tenue, -1); assert.ok(p.s.tables >= 0.3); dit(dits, /tige qui tourne : arrêtez la rotation/);
+  p.cmd.boutons.clear(); p.cmd.joyD = 0; joue(p, 2); p.cmd.boutons.add('slips:haut'); joue(p, 2);
+  assert.equal(p.tenue, p.tiges.length - 1, 'rotation arrêtée, coche à la table : la tige du haut est prise');
+});
+
+test('bout de course : la tête le dit au lieu de s\'arrêter sans raison', () => {
+  const { p, dits } = monte();
+  p.cmd.mode = 'forage'; p.s.air = p.s.eau = true; p.cmd.pullDown = 1; p.cmd.joyD = 1; p.cmd.joyG = -1; joue(p, 40);
+  assert.ok(p.s.profondeur > 0.2, 'elle a foré'); dit(dits, /Tête au bas de sa course.*Relâchez l'avance/);
+  const f = p.s.fond; joue(p, 5); assert.ok(f - p.s.fond < 0.01, 'le trou ne s\'approfondit plus sans la tête');
+  p.cmd.joyD = 0; p.cmd.joyG = 1; joue(p, 40); dit(dits, /Tête en haut de sa course/);
+});
+
+test('train échappé hors de portée de la tête : le pilotage le sait', () => {
+  const { p, dits } = monte(); assert.equal(p.perdu(), false);
+  // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre
+  p.tiges.pop(); p.joints.pop(); p.saver = { e: 0, casse: false };
+  const n = p.tiges.length; for (let i = 0; i < n; i++) p.tiges[i].x = X_JOINT - (n - i) * L_TIGE;
+  p.tenue = n - 1; p.s.tables = 0; p.s.dx = 0.6; p.cmd.mode = 'forage'; joue(p, 0.1); assert.equal(p.perdu(), false);
+  tient(p, 'forage', 'slips:bas', 1.5);
+  dit(dits, /Train échappé/); assert.equal(p.perdu(), true);
+});
+
+test('pendant que la foreuse fore : aucune tige ne s\'ajoute, et l\'aide-foreur ne vient pas au mât', () => {
+  const { p } = monte(), n = p.tiges.length, rack = p.ch.rackTiges.userData, fond = p.s.fond;
+  // le train en rotation, l'avance vers le bas, l'air et l'eau : l'aide reste à sa place, à chaque instant
+  Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }); p.cmd.boutons.add('air:haut'); p.cmd.boutons.add('eau:haut');
+  for (let i = 0; i < 40; i++) { joue(p, 0.25); assert.ok(p.fore, 'le marteau fore'); assert.ok(p.envoieAide(), `refus attendu à ${i / 4} s`); }
+  assert.ok(p.s.fond < fond - 0.03, 'le trou s\'est approfondi');
+  assert.equal(p.aideM, null); assert.equal(p.tiges.length, n); assert.equal(rack.prochain, 0);
+});

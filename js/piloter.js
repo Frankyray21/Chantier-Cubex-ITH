@@ -5,7 +5,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { ConsoleIP67 } from './console.js';
 import { sansClavier } from './console-echelle.js';
 import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
-import { boite } from './amenagement.js';
+import { boite, CATALOGUE } from './amenagement.js';
+import { Voie, empriseSol, coinsSol } from './solides.js';
 
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
 const f2 = x => Math.abs(x).toFixed(2).replace('.', ',');
@@ -15,12 +16,59 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
   const eCubex = am.liste?.find(e => e.id === 'cubex');
   p.racine = eCubex?.racine;
   let tOmbre = 0;
-  p.onDeplace = fin => {
+  // la foreuse reste dans la galerie (mêmes bornes que l'aménagement) : elle traversait la paroi
+  p.borne = () => {
     if (!eCubex) return;
-    // la foreuse reste dans la galerie (mêmes bornes que l'aménagement) : elle traversait la paroi
     const c = am.borne(boite(eCubex.racine));
     if (c.lengthSq() > 1e-8) { eCubex.racine.position.add(c); p.alarme('paroi', 'Paroi de la galerie : la foreuse ne va pas plus loin de ce côté.'); } else p.efface('paroi');
-    am.majBoyaux(eCubex); if (fin) am.fin(eCubex);
+  };
+  // Ce qu'elle peut rencontrer en roulant : elle traversait les compresseurs et l'aide-foreur. Emprises au sol relevées quand
+  // les chenilles partent : la foreuse d'un côté (châssis, mât couché, console et foreur), tout ce qui est posé de l'autre.
+  let suiveur = null;
+  p.releveVoie = () => {
+    if (!eCubex) return null;
+    const R = eCubex.racine, foreur = am.liste.find(e => e.type === 'foreur'), F = foreur?.racine, P = ch.prisesConsole?.();
+    // le foreur aux commandes avance avec sa console ; éloigné d'elle (aménagement), il reste où il est, comme l'aide
+    suiveur = F?.visible && P && P.g.clone().add(P.d).multiplyScalar(0.5).setY(0).distanceTo(F.position.clone().setY(0)) <= 1 ? foreur : null;
+    const HAUT = 1.8;   // le mât couché sur le toit passe au-dessus de ce qui est plus bas, jamais au-dessus de quelqu'un
+    const console_ = o => { for (let x = o; x; x = x.parent) if (x === ch.console) return true; return false; };
+    const parties = [], ajoute = (E, bas = 0) => { if (E) parties.push({ ...E, bas }); };
+    for (const o of R.children) if (!console_(o)) {
+      ajoute(empriseSol(o, R, bas => bas < HAUT));
+      ajoute(empriseSol(o, R, bas => bas >= HAUT), HAUT);
+    }
+    const carre = (o, r) => { const p = o.position.clone(); return { x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r }; };
+    const M = R.matrixWorld.clone().invert(), local = E => { const c = coinsSol(E, M), X = c.map(p => p.x), Z = c.map(p => p.z); return { x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; };
+    ajoute(ch.console && empriseSol(ch.console, R));
+    if (suiveur) ajoute(local(carre(F, 0.3)));
+    const ICI = new THREE.Matrix4(), nom = t => CATALOGUE.find(x => x.id === t)?.nom || 'Équipement', L = [];
+    for (const e of am.liste) {
+      if (e === eCubex || e === suiveur || !e.racine.visible || !e.racine.parent) continue;
+      if (e.travailleur) { L.push({ nom: nom(e.type), haut: 2, coins: coinsSol(carre(e.racine, 0.35), ICI), texte: `${e.type === 'aide' ? 'L\'aide-foreur est' : 'Le foreur est'} sur le passage : la foreuse s'arrête. Personne ne reste devant une foreuse qui roule.` }); continue; }
+      const E = empriseSol(e.racine); if (!E) continue;
+      L.push({ nom: nom(e.type), haut: E.haut, coins: coinsSol(E, e.racine.matrixWorld), texte: `${nom(e.type)} sur le passage : la foreuse s'arrête. Reculez, ou déplacez l'équipement (Menu, « Aménager la place de travail »).` });
+    }
+    // obstacles fixes : tas de roche, conteneur, palette de barils, coffre
+    const poses = new Set(am.liste.map(e => e.solide));
+    for (const s of ch.solides) if (s.actif && !poses.has(s)) {
+      const a = Object.values(ch.acteurs).find(a => a.objet === s.repere), n = a?.nom || (/roche/.test(s.repere.userData.fichier || '') ? 'Tas de roche' : 'Un obstacle');
+      L.push({ nom: n, haut: s.local.max.y, coins: s.coins(), texte: `${n} sur le passage : la foreuse s'arrête. Reculez ou contournez.` });
+    }
+    // le visiteur à pied (vue libre)
+    if (vue === 'libre') L.push({ nom: 'Vous', haut: 2, coins: coinsSol(carre(camera, 0.35), ICI), texte: 'Vous êtes sur le passage : la foreuse s\'arrête. Éloignez-vous avant de la déplacer.' });
+    return new Voie(R, parties, L);
+  };
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+  p.onDeplace = (fin, D) => {
+    if (!eCubex) return;
+    if (D) {
+      _q.setFromRotationMatrix(D);
+      if (suiveur) { suiveur.racine.position.applyMatrix4(D); suiveur.racine.quaternion.premultiply(_q); }
+      // la vue de l'opérateur et la vue de la table suivent la foreuse (elle sortait de l'écran)
+      if (vue !== 'libre') { const c = camera.position.applyMatrix4(D); c.z = Math.max(-2.3, Math.min(2.3, c.z)); ctl.lacet += _e.setFromQuaternion(_q, 'YXZ').y; ctl.maj(0); }
+    }
+    am.majBoyaux(eCubex);
+    if (fin) { am.fin(eCubex); if (suiveur) { ch.placeForeur(); am.fin(suiveur); suiveur = null; } }
   };
   p.onAlarme = (texte, grave) => { if (grave || vue !== 'libre') toast((grave ? '⚠ ' : '') + texte, grave ? 4200 : 3000); };
   const messages = {
@@ -82,6 +130,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
       return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', ''];
     }
+    if (p.perdu()) return ['Le train est tombé dans le trou, hors de portée de la tête : la remontée s\'arrête ici. Avisez le superviseur.', 'Les slips se sont ouverts sans que le train pende à la tête. Pour recommencer l\'exercice, rechargez la page.'];
     const rack = ch.rackTiges?.userData;
     if (rack && rack.prochain >= rack.capacite) return ['Le rack est plein : la remontée s\'arrête ici.', 'Les tiges sorties sont au rack ; la suite du train reste dans le trou, prise par les slips.'];
     if (top < 1) return ['Dernière tige du trou.', ''];

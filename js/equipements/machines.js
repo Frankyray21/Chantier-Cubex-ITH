@@ -106,6 +106,7 @@ export const R55 = {
       const k = id.slice(2);
       const txt = { huile: 'Huile au milieu du voyant : niveau correct.', courroie: 'Courroie tendue, sans fissure ; garde jaune en place et boulonné.', boyaux: 'Boyaux sans coupure, raccords serrés, câbles anti-fouet (whip-check) attachés à chaque raccord.' }[k];
       if (s.moteur !== 'arret' && k === 'courroie') return { refus: 'Moteur en marche : on ne s\'approche pas de la courroie. Vérifiez-la à l\'arrêt, cadenassé.' };
+      if (k === 'courroie' && (s.sect || !s.cadenas)) return { refus: `Compresseur pas cadenassé : ${s.sect ? 'ouvrez le sectionneur (OFF) et ' : ''}posez votre cadenas avant d\'approcher les mains de la courroie.` };
       s.verifs[k] = true; s.tour = s.verifs.huile && s.verifs.courroie && s.verifs.boyaux;
       return { msg: txt };
     }
@@ -149,6 +150,9 @@ export const R55 = {
       depart: s => s.moteur === 'arret',
       departTxt: 'Le compresseur doit être arrêté pour commencer.',
       etapes: [
+        // compresseur arrêté mais pas cadenassé (arrêt d'urgence, défaut, partie précédente) : on le cadenasse avant de s'en approcher
+        { titre: 'Ouvrir le sectionneur (OFF)', cmd: 'sect', fait: s => !s.sect || !!s.verifs.courroie, pourquoi: 'Les vérifications se font énergie coupée : la courroie est une pièce en mouvement.' },
+        { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.courroie, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer le compresseur pendant la vérification.' },
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile, pourquoi: 'Un compresseur qui manque d\'huile chauffe et grippe.' },
         { titre: 'Vérifier la courroie et son garde', cmd: 'v_courroie', fait: s => s.verifs.courroie, pourquoi: 'Le garde jaune protège des pièces en mouvement : jamais de démarrage sans lui.' },
         { titre: 'Vérifier les boyaux et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'Un boyau qui se détache sous pression fouette : câble anti-fouet à chaque raccord.' },

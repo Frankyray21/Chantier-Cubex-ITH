@@ -10,6 +10,7 @@ register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { SCENARIOS, jouable } = await import('../js/dangers.js');
 const { Jeu } = await import('../js/jeu.js');
+const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 
 const donnees = JSON.parse(fs.readFileSync(new URL('../donnees/dangers_ith004.json', import.meta.url)));
 const dangers = donnees.dangers;
@@ -51,4 +52,59 @@ test('chantier dégarni : moins d\'erreurs plutôt que des erreurs introuvables'
   const { ch } = chantier();
   for (const [a, x] of Object.entries(ch.acteurs)) if (a !== 'flaque' && a !== 'barricade' && a !== 'bidon') { x.objet.visible = false; x.objet.userData.equipement = a; }
   const t = tire(ch); assert.ok(t.length < 5); for (const d of t) assert.ok(jouable(ch, d.id));
+});
+
+// ---------- mise en scène des erreurs au mât ----------
+// chantier réduit : mât debout (son axe X vers le haut), foreuse déplacée et tournée comme après un aménagement
+function auMat() {
+  const G = () => new THREE.Group(), scene = G(), env = G(), cubex = G(), mat14 = G(), extra = G(), fut = G();
+  scene.add(env); env.position.set(3, 0, 0.4); env.rotation.y = 0.35; env.add(cubex); cubex.position.set(4.2, 0, -0.4); cubex.add(mat14);
+  mat14.rotation.z = Math.PI / 2; mat14.position.set(2.64, 0.4, 0); mat14.add(extra); extra.add(fut);
+  const tiges = [G(), G()]; extra.add(...tiges);
+  const piece = (h, r, base = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2 * r, h, 2 * r)); m.position.y = base + h / 2; const g = G(); g.add(m); return g; };
+  const chariot = G(); scene.add(chariot); chariot.position.set(1, 0, 1);
+  const marteau = piece(1.22, 0.076), driverSub = piece(0.2, 0.07); chariot.add(marteau, driverSub); marteau.position.set(11, 0.13, 1); driverSub.position.set(11, 1.35, 1);
+  const bit6 = piece(0.3, 0.076); const envBit = G(); envBit.position.set(-2, 0, 0.5); scene.add(envBit); envBit.add(bit6); bit6.position.set(12, 0, 1);
+  const marteauTete = piece(1.22, 0.076); marteauTete.visible = false; const console_ = G(); env.add(console_); console_.position.set(4, 0, 1.6);
+  const aide = G(), foreur = G(); scene.add(aide, foreur, marteauTete);
+  const Y = { porte: 1.02, collet: 0.4 };
+  const ch = {
+    scene, cubex, aide, foreur, bit6, marteau, driverSub, marteauTete, console: console_, nettoyages: [], mat: new THREE.Vector3(6.25, 0, -0.38),
+    acteurs: { marteau_tete: { nom: 'Marteau 6 po au collet', objet: marteauTete } },
+    posture(o, n) { o.userData.posture = n; }, prise: o => o.localToWorld(new THREE.Vector3(0, Y[o.userData.posture], 0.42)), placeForeur() { },
+    animCubex: { anim: { extra, corps: { fut } }, axe: () => { scene.updateMatrixWorld(true); return mat14.localToWorld(new THREE.Vector3(0.12, MAST.rodY, 0)); } },
+    pilote: { mat14, dxDe: x => x },   // ici : hauteur du bout de la tête sur le mât
+  };
+  ch.boite = o => { scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
+  ch.ecart = o => { const c = ch.boite(o).getCenter(new THREE.Vector3()), a = ch.animCubex.axe(); return Math.hypot(c.x - a.x, c.z - a.z); };
+  ch.tiges = tiges; return ch;
+}
+
+test('D11 : la bit et le marteau sont sur l\'axe du trou, la bit dans les mains de l\'aide, la tête au-dessus', () => {
+  const ch = auMat(); SCENARIOS.D11.applique(ch);
+  assert.ok(ch.ecart(ch.bit6) < 1e-3, `bit à ${ch.ecart(ch.bit6).toFixed(2)} m de l'axe`); assert.ok(ch.ecart(ch.marteauTete) < 1e-3);
+  const bit = ch.boite(ch.bit6), mart = ch.boite(ch.marteauTete), mains = ch.prise(ch.aide);
+  assert.ok(Math.abs((bit.min.y + bit.max.y) / 2 - mains.y) < 1e-3 && ch.ecart(ch.bit6) < 1e-3, 'bit à hauteur des mains');
+  assert.ok(mart.min.y > bit.max.y && mart.min.y - bit.max.y < 0.05, 'marteau juste au-dessus de la bit'); assert.ok(ch.marteauTete.visible);
+  // l'aide est du côté libre du mât, pas dans la machine
+  const a = ch.animCubex.axe(), d = v => v.clone().sub(ch.cubex.getWorldPosition(new THREE.Vector3())).setY(0).length(); assert.ok(d(ch.aide.position) > d(a) + 0.3);
+  let dx = null, tables = null; ch.miseEnScene({ tete: x => { dx = x; }, tables: x => { tables = x; } });
+  assert.ok(Math.abs(ch.pilote.mat14.localToWorld(new THREE.Vector3(dx, 0, 0)).y - mart.max.y) < 1e-3, 'la tête tient le marteau'); assert.equal(tables, 1);
+  assert.ok(ch.tiges.every(t => !t.visible), 'train sorti du trou');
+  // fin de la partie : la foreuse reprend son état
+  for (const f of ch.nettoyages) f(); assert.ok(!ch.miseEnScene && ch.tiges.every(t => t.visible)); assert.equal(ch.acteurs.marteau_tete.nom, 'Marteau 6 po au collet');
+});
+
+test('D12 : le marteau est dans le collet, sur l\'axe du trou, et la main de l\'aide au collet', () => {
+  const ch = auMat(); SCENARIOS.D12.applique(ch);
+  assert.ok(ch.ecart(ch.marteauTete) < 1e-3, `marteau à ${ch.ecart(ch.marteauTete).toFixed(2)} m de l'axe`);
+  const m = ch.prise(ch.aide), a = ch.animCubex.axe(), e = Math.hypot(m.x - a.x, m.z - a.z); assert.equal(ch.aide.userData.posture, 'collet');
+  assert.ok(e > 0.05 && e < 0.12, `mains à ${e.toFixed(2)} m de l'axe : au collet, sans que la tête entre dans la machine`);
+});
+
+test('D13 : le driver sub reste vissé au marteau porté à la main', () => {
+  const ch = auMat(), rel = () => { ch.scene.updateMatrixWorld(true); return ch.marteau.matrixWorld.clone().invert().multiply(ch.driverSub.matrixWorld).elements.slice(); };
+  const avant = rel(), y = ch.boite(ch.driverSub).max.y; SCENARIOS.D13.applique(ch);
+  assert.ok(ch.driverSub.visible); rel().forEach((v, i) => assert.ok(Math.abs(v - avant[i]) < 1e-6, `case ${i}`));
+  assert.ok(ch.boite(ch.driverSub).max.y < y, 'il a suivi le marteau'); assert.ok(SCENARIOS.D13.cibles.includes('driver_sub'));
 });

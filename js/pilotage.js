@@ -92,6 +92,12 @@ export class Pilotage {
     this.support = de(f08, '25').map(p => ({ p, z: p.position.z }));
     this.brides = de(f08, '23');                 // bride de l'actionneur rotatif : tourne avec le mât (pivot)
     this.mobilesRepli = this.repli.mobiles.filter(o => o !== this.mat14);
+    // milieu des deux chenilles (F05), dans le repère de la foreuse : c'est autour de lui qu'elle tourne (mode TRAM)
+    const b = new THREE.Box3(); this.cubex.updateWorldMatrix(true, true);
+    for (const c of this.cubex.children) if (c.userData.partRef === 'F05') b.expandByObject(c);
+    this.milieu = b.isEmpty() ? new THREE.Vector3() : this.cubex.worldToLocal(b.getCenter(new THREE.Vector3())).setY(0);
+    // axe du trou mât debout (le modèle est monté dans cette pose), dans le repère de la foreuse
+    this.axe0 = this.cubex.worldToLocal(this.mat14.localToWorld(new THREE.Vector3(X_JOINT, MAST.rodY, 0)));
     // stingers (F15 rep. 38, F19 UPPER / LOWER STING) : tige chromée et patin, dans le repère du mât, côté -Z
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 1, roughness: 0.18 });
     const acier = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, metalness: 0.7, roughness: 0.55 });
@@ -156,6 +162,8 @@ export class Pilotage {
   // course de la tête quand le haut de la tige vissée au saver sub est en x, engagement e
   dxDe(xHaut, e) { return xHaut + (TOURS - e) * PAS + SAVER_BAS - MAST.carriageX; }
   bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
+  // train tombé trop bas dans le trou : la tête, même au bas de sa course, n'atteint plus la tige du haut
+  perdu() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.dxDe(this.haut(n - 1), 0) < DX_MIN; }
   haut(i) { return this.tiges[i].x + L_TIGE; }
 
   // ---------- alarmes ----------
@@ -198,7 +206,7 @@ export class Pilotage {
     if (mode === 'miseEnPlace' && !bloque) this.miseEnPlace(dir, dt);
     // ---- chenilles ----
     if (mode === 'chenilles' && !bloque) this.chenilles(c.joyG, c.joyD, dt);
-    else this.efface('mat');
+    else { this.efface('mat'); this.arreteChenilles(); }   // groupe arrêté, arrêt d'urgence ou autre mode : la foreuse s'immobilise
 
     // ---- forage : slips, centreur ----
     if (mode === 'forage' && !bloque) {
@@ -227,11 +235,15 @@ export class Pilotage {
     this.applique();
   }
 
-  // travailleur à moins de 1,5 m de l'axe du trou, mât debout (PRO-OP-ITH-004, point 15) ; null si personne
+  // travailleur à moins de 1,5 m de l'axe du trou (PRO-OP-ITH-004, point 15) ; mât couché ou en train de se lever, à moins
+  // de 1,5 m de tout l'arc que fait son pied, jusqu'à l'axe du trou (il se relevait au-dessus de quelqu'un). null si personne
   tropPres() {
-    if (this.s.bascule > 0.05) return null;
     const ch = this.ch, A = ch.animCubex?.axe(); if (!A) return null;
-    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible && Math.hypot(o.position.x - A.x, o.position.z - A.z) < 1.5) return nom;
+    const B = this.s.bascule > 0.05 ? this.cubex.localToWorld(this.axe0.clone()) : A, dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz;
+    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible) {
+      const px = o.position.x - A.x, pz = o.position.z - A.z, k = l2 > 1e-9 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / l2)) : 0;
+      if (Math.hypot(px - k * dx, pz - k * dz) < 1.5) return nom;
+    }
     return null;
   }
 
@@ -251,6 +263,8 @@ export class Pilotage {
   // ---------- mise en place : mât, glissière, pivot, stingers ----------
   miseEnPlace(dir, dt) {
     const s = this.s, vide = this.tiges.length === 0 || s.transport;
+    // le train de tiges est dans le roc : le mât ne bouge plus tant qu'il n'est pas sorti (il balayait la roche avec lui)
+    const TRAIN = 'Train de tiges dans le trou : le mât ne bouge plus. Pivot, glissière et extension se règlent avant de forer.';
     const d = dir('bascule');
     if (d) {
       const vers = s.bascule - d * 0.175 * dt;
@@ -262,56 +276,89 @@ export class Pilotage {
     } else this.efface('basc');
     const e = dir('extension');
     if (e) {
-      if (e < 0 && s.bascule > 0.03) this.alarme('ext', 'Mât couché : le pied ne peut pas descendre. Relevez d\'abord le mât.');
-      else { s.extension = Math.min(EXT_FORAGE, Math.max(EXT_TRANSPORT, s.extension - e * 0.1 * dt)); this.efface('ext'); }
+      if (!vide) this.alarme('ext', TRAIN, true);
+      else if (e < 0 && s.bascule > 0.03) this.alarme('ext', 'Mât couché : le pied ne peut pas descendre. Relevez d\'abord le mât.');
+      else {
+        // stinger sorti : le mât s'arrête quand son patin touche le toit ou le sol (le patin entrait dans le roc).
+        // Le schéma F19 ne montre aucun verrouillage entre l'extension et les stingers : seul le contact arrête le mât.
+        const st = e > 0 ? s.stingHaut : s.stingBas, pas = 0.1 * dt;
+        const jeu = st > 0.01 ? Math.max(0, (e > 0 ? this.jeuToit() : this.jeuSol()) - st) : Infinity;
+        s.extension = Math.min(EXT_FORAGE, Math.max(EXT_TRANSPORT, s.extension - e * Math.min(pas, jeu)));
+        if (jeu < pas) this.alarme('ext', e > 0 ? 'Stinger haut appuyé au toit : rentrez-le avant de remonter l\'extension.' : 'Stinger bas appuyé au sol : rentrez-le avant de descendre l\'extension.');
+        else this.efface('ext');
+      }
     } else this.efface('ext');
     const appuye = s.stingHaut > 0.01 || s.stingBas > 0.01;
     const p = dir('pivot');
     if (p) {
-      if (appuye) this.alarme('piv', 'Stingers appuyés : rentrez-les avant de pivoter le mât.');
+      if (!vide) this.alarme('piv', TRAIN, true);
+      else if (appuye) this.alarme('piv', 'Stingers appuyés : rentrez-les avant de pivoter le mât.');
       else if (s.bascule > 0.03) this.alarme('piv', 'Le pivot du mât sert mât debout seulement.');
       else { s.pivot = Math.min(0.52, Math.max(-0.52, s.pivot + p * 0.1 * dt)); this.efface('piv'); }
     } else this.efface('piv');
     const g = dir('glissiere');
     if (!g) this.efface('gl');
-    if (g && appuye) this.alarme('gl', 'Stingers appuyés : rentrez-les avant de déplacer la glissière.');
-    else if (g) s.glissiere = Math.min(0.2, Math.max(-0.2, s.glissiere - g * 0.08 * dt));
+    else if (!vide) this.alarme('gl', TRAIN, true);
+    else if (appuye) this.alarme('gl', 'Stingers appuyés : rentrez-les avant de déplacer la glissière.');
+    else { s.glissiere = Math.min(0.2, Math.max(-0.2, s.glissiere - g * 0.08 * dt)); this.efface('gl'); }
     // stingers : le haut s'appuie au toit, le bas au sol (patins)
-    const h = dir('stingHaut');
+    const h = dir('stingHaut'), b = dir('stingBas');
+    if ((h > 0 || b < 0) && s.bascule > 0.05) this.alarme('sting', 'Mât couché : relevez-le avant de sortir les stingers.');
+    else this.efface('sting');
     if (h) s.stingHaut = Math.min(this.courseToit(), Math.max(0, s.stingHaut + h * 0.15 * dt));
-    const b = dir('stingBas');
     if (b) s.stingBas = Math.min(this.courseSol(), Math.max(0, s.stingBas - b * 0.12 * dt));
   }
-  // course libre du stinger haut jusqu'au roc du toit (profil de la galerie, galerie.js), et du stinger bas jusqu'au sol
-  courseToit() {
-    if (this.s.bascule > 0.05) return 0;
+  // distance libre devant le stinger haut jusqu'au roc du toit (profil de la galerie, galerie.js), et devant le stinger bas
+  // jusqu'au sol, le long du mât ; course : la même, dans la longueur du vérin (rien à appuyer mât couché)
+  jeuToit() {
     this.mat14.updateWorldMatrix(true, false);
     const p = new THREE.Vector3(2.96, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
     const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
     const { W, Yepaule, Yclef } = PROFIL, e = 2.6, z = Math.min(W * 0.99, Math.abs(p.z));
     const toit = Yepaule + (Yclef - Yepaule) * Math.pow(1 - Math.pow(z / W, e), 1 / e) - 0.3;   // relief du roc
-    return Math.max(0, Math.min(1.5, (toit - p.y) / Math.max(0.3, ax.y) - 0.012));
+    return (toit - p.y) / Math.max(0.3, ax.y) - 0.012;
   }
-  courseSol() {
-    if (this.s.bascule > 0.05) return 0;
+  jeuSol() {
     this.mat14.updateWorldMatrix(true, false);
     const p = new THREE.Vector3(0.1, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
     const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
-    return Math.max(0, Math.min(0.6, (p.y - hauteurSol(p.x, p.z)) / Math.max(0.3, ax.y) - 0.012));
+    return (p.y - hauteurSol(p.x, p.z)) / Math.max(0.3, ax.y) - 0.012;
   }
+  courseToit() { return this.s.bascule > 0.05 ? 0 : Math.max(0, Math.min(1.5, this.jeuToit())); }
+  courseSol() { return this.s.bascule > 0.05 ? 0 : Math.max(0, Math.min(0.6, this.jeuSol())); }
 
   // ---------- chenilles (mode TRAM) ----------
   chenilles(g, d, dt) {
     const s = this.s;
-    if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { if (this.roule) { this.roule = false; this.onDeplace?.(true); } return; }
+    if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { this.arreteChenilles(); return; }
     if (s.bascule < BASCULE_TRANSPORT - 0.05) { this.alarme('mat', 'Mât levé : couchez le mât sur le toit avant de déplacer la foreuse.', true); return; }
     this.efface('mat');
-    const vg = g * 0.45, vd = d * 0.45, v = (vg + vd) / 2, om = (vd - vg) / 1.5;   // voie des chenilles ≈ 1,5 m
     const r = this.racine; if (!r) return;
-    const av = new THREE.Vector3(1, 0, 0).applyQuaternion(r.quaternion);
-    r.position.addScaledVector(av, v * dt);
-    r.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), om * dt);
-    this.roule = true; this.onDeplace?.(false);
+    if (!this.roule) { this.roule = true; this.voie = this.releveVoie?.() || null; }   // ce qui est autour d'elle au départ
+    const vg = g * 0.45, vd = d * 0.45, v = (vg + vd) / 2, om = (vd - vg) / 1.5;   // voie des chenilles ≈ 1,5 m
+    r.updateMatrixWorld(true);
+    const p0 = r.position.clone(), q0 = r.quaternion.clone(), M0 = r.matrixWorld.clone().invert();
+    // elle avance dans son axe et tourne autour du milieu de ses chenilles (elle tournait autour de l'origine de la
+    // galerie : 4 m plus loin, elle glissait de côté de plus de 2 m par seconde)
+    const av = new THREE.Vector3(1, 0, 0).applyQuaternion(r.quaternion), C = this.cubex.localToWorld(this.milieu.clone());
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), om * dt);
+    r.position.sub(C).applyQuaternion(q).add(C).addScaledVector(av, v * dt);
+    r.quaternion.premultiply(q);
+    this.borne?.();   // elle reste entre les parois
+    const o = this.voie?.bute();
+    if (o) {   // arrêt net : elle reste où elle était, l'obstacle aussi
+      r.position.copy(p0); r.quaternion.copy(q0); r.updateMatrixWorld(true);
+      this.alarme('voie', o.texte || `${o.nom} : la foreuse s'arrête.`, true);
+      return;
+    }
+    this.efface('voie');
+    r.updateMatrixWorld(true);
+    this.onDeplace?.(false, M0.premultiply(r.matrixWorld));   // déplacement de cette image (monde → monde)
+  }
+  arreteChenilles() {
+    this.efface('voie');
+    if (!this.roule) return;
+    this.roule = false; this.voie = null; this.onDeplace?.(true);
   }
 
   // ---------- slips (tables) ----------
@@ -322,6 +369,12 @@ export class Pilotage {
     const travers = this.tiges.findIndex((t, i) => t.x < X_TABLE - 0.02 && this.haut(i) > X_TABLE - 0.02 && t.g.visible !== false);
     if (travers < 0) { s.tables = Math.max(0, s.tables - dt / 1.2); return; }
     const ecart = this.haut(travers) - X_TABLE;
+    // tige qui tourne avec la tête : ses méplats ne se présentent pas aux mâchoires
+    if (this.tenue < 0 && Math.abs(s.w) > 0.3 && this.saver.e > 0 && this.grappes().at(-1).includes(travers)) {
+      s.tables = Math.max(0.3, s.tables - dt / 1.2);
+      if (s.tables <= 0.3) this.alarme('coche', 'Les slips frappent la tige qui tourne : arrêtez la rotation avant de les fermer.', true);
+      return;
+    }
     if (Math.abs(ecart) <= TOL_COCHE || this.tenue === travers) {
       s.tables = Math.max(0, s.tables - dt / 1.2);
       if (s.tables <= 0.02 && this.tenue < 0) { this.tenue = travers; this.recaleTenue = -ecart; }
@@ -438,6 +491,10 @@ export class Pilotage {
       }
       if (dx < mini) { dx = mini; if (s.v < -0.01) s.pAvance = 90; }
       s.dx = Math.min(DX_MAX, Math.max(DX_MIN, dx));
+      // bout de course du chariot : la tête s'arrêtait sans rien dire (en forant, la foration aussi)
+      if (s.v < -0.01 && s.dx <= DX_MIN + 1e-6) this.alarme('course', 'Tête au bas de sa course : elle ne descend plus. Relâchez l\'avance (joystick gauche).');
+      else if (s.v > 0.01 && s.dx >= DX_MAX - 1e-6) this.alarme('course', 'Tête en haut de sa course : elle ne monte plus. Relâchez l\'avance (joystick gauche).');
+      else this.efface('course');
       if (fore) s.pAvance = 30 + 70 * this.cmd.pullDown;
       this.fore = fore;
       if (gT) this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);

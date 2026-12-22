@@ -83,7 +83,8 @@ const TAILLE_T1 = 0.966;
 const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
 // postures : [os, axe du travailleur (X latéral, Z avant), angle]. Les bras sont d'abord ramenés le long du corps
 // (le personnage est exporté bras écartés). debout ; mains (penché, bras tendus) ; porte (avant-bras devant, charge) ;
-// accroupi ; pousse (penché, bras tendus vers le haut : appuyer une tige au rack).
+// accroupi ; collet (accroupi, mains basses devant soi : au collet, sous les tables, D12) ; pousse (penché, bras tendus vers
+// le haut : appuyer une tige au rack).
 const BRAS_LE_LONG = [['upperarm_l', 'Z', -0.62], ['upperarm_r', 'Z', 0.62], ['lowerarm_l', 'X', -0.14], ['lowerarm_r', 'X', -0.14]];
 const deuxP = (n, x, a) => [[n + '_l', x, a], [n + '_r', x, a]];
 const POSTURES = {
@@ -93,6 +94,8 @@ const POSTURES = {
   porte: [...BRAS_LE_LONG, ['spine_01', 'X', 0.08], ...deuxP('upperarm', 'X', -0.25), ...deuxP('lowerarm', 'X', -0.85)],
   accroupi: [...BRAS_LE_LONG, ...deuxP('thigh', 'X', -1.75), ...deuxP('calf', 'X', 2.2), ...deuxP('foot', 'X', -0.45),
     ['spine_01', 'X', 0.3], ['spine_03', 'X', 0.2], ['neck_01', 'X', -0.35], ...deuxP('upperarm', 'X', -0.75), ...deuxP('lowerarm', 'X', -0.7)],
+  collet: [...BRAS_LE_LONG, ...deuxP('thigh', 'X', -1.75), ...deuxP('calf', 'X', 2.2), ...deuxP('foot', 'X', -0.45),
+    ['spine_01', 'X', 0.4], ['spine_03', 'X', 0.1], ['neck_01', 'X', -0.35], ...deuxP('upperarm', 'X', -0.8), ...deuxP('lowerarm', 'X', 0.14)],
   pousse: [...BRAS_LE_LONG, ['spine_01', 'X', 0.14], ['spine_03', 'X', 0.1], ['neck_01', 'X', -0.2],
     ...deuxP('thigh', 'X', -0.12), ...deuxP('calf', 'X', 0.2), ...deuxP('upperarm', 'X', -1.35), ...deuxP('lowerarm', 'X', -0.35)],
 };
@@ -431,6 +434,7 @@ export class Chantier {
         suit();
       };
       const suit = () => {
+        this.miseEnScene?.(O);   // erreur de Repérer qui pose la tête autrement (D11, dangers.js)
         mat14.updateWorldMatrix(true, false);
         Dm.multiplyMatrices(mat14.matrixWorld, M0i);
         Dm.decompose(this.suitMat.position, Dq, sR); this.suitMat.quaternion.copy(Dq);
@@ -1794,11 +1798,12 @@ export class Chantier {
     this.boyaux = { sys, rendus };
     // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
-    let calme = 0, cleCubex = '';
+    let calme = 0, cleCubex = '', posee = null;
     this.anim.push(dt => {
-      // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent
-      const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '';
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex; cleCubex = cle;
+      // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent ;
+      // de même quand une erreur de Repérer pose la tête ailleurs, puis la rend (miseEnScene, D11)
+      const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '', scene = this.miseEnScene || null;
+      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);

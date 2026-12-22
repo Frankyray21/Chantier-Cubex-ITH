@@ -4,6 +4,8 @@
 // mat = la foreuse doit être là, mât debout ; possible(ch) = condition propre à l'erreur (équipements déplacés).
 import * as THREE from '../vendor/three.module.min.js';
 import { U } from './scene.js';
+import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
+import { TOURS } from './cycle.js';
 
 // boîte invisible cliquable à la place d'un objet caché (on peut signaler ce qui manque)
 function fantome(ch, objet, id, marge = 0.25) {
@@ -21,6 +23,39 @@ const monde = o => o.getWorldPosition(new THREE.Vector3());
 const pose = (o, p) => { o.parent.updateWorldMatrix(true, false); o.position.copy(o.parent.worldToLocal(p.clone())); };
 // espace libre (m) entre le R-55 et le ruban (chantier d'origine : 16,57 à 21,54 m)
 const bande = ch => { const r = ch.equipements?.find(e => e.id === 'r55')?.racine; return r?.visible ? { r55: new THREE.Box3().setFromObject(r).max.x, ruban: new THREE.Box3().setFromObject(ch.barricade).min.x } : null; };
+
+// Axe du trou au sol (monde). ch.mat est le corps du mât, 0,6 m derrière cet axe, du côté de la machine : la bit de D11 et le
+// marteau de D12 y étaient posés, dans le mât, à côté du trou.
+const axeTrou = ch => ch.animCubex.axe().setY(0);
+// L'aide-foreur au mât, là où il travaille quand il dévisse une tige (manoeuvre.js) : côté libre, face à la machine, les mains
+// (de la posture demandée) sur l'axe du trou, ou à recul mètres devant. Rend le point de prise entre ses deux paumes.
+function aideAuTrou(ch, posture, recul = 0) {
+  const A = axeTrou(ch), d = A.clone().sub(monde(ch.cubex)).setY(0).normalize(), a = ch.aide;
+  a.position.set(A.x, 0, A.z); a.rotation.set(0, Math.atan2(-d.x, -d.z), 0); ch.posture(a, posture);
+  const p = ch.prise(a);
+  a.position.set(2 * A.x - p.x + recul * d.x, 0, 2 * A.z - p.z + recul * d.z); ch.posture(a, posture);
+  return ch.prise(a);
+}
+// Changement de bit (D11) : le train est sorti du trou, la tête est levée avec le marteau, la bit est tenue juste dessous.
+// main : hauteur de la bit (monde), sur l'axe du mât. La foreuse reprend son état à la fin de la partie.
+function changeBit(ch, main) {
+  const P = ch.pilote, mat = P.mat14, m = ch.marteauTete, bit = ch.bit6;
+  mat.updateWorldMatrix(true, false);
+  const O = mat.localToWorld(new THREE.Vector3(0, MAST.rodY, 0)), ax = new THREE.Vector3(1, 0, 0).transformDirection(mat.matrixWorld);
+  const droit = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax), sur = x => O.clone().addScaledVector(ax, x);
+  // étendue d'une pièce debout le long de son axe, depuis son origine
+  const debout = o => { o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); o.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(o), y = monde(o).y; return [b.min.y - y, b.max.y - y]; };
+  const met = (o, x) => { pose(o, sur(x)); o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(droit)); };
+  const b = debout(bit), h = debout(m), x0 = (main.y - O.y) / ax.y - (b[0] + b[1]) / 2;
+  met(bit, x0);
+  const x1 = x0 + b[1] + 0.02 - h[0]; met(m, x1); m.visible = true;
+  const dx = P.dxDe(x1 + h[1], TOURS), nom = ch.acteurs.marteau_tete.nom;
+  ch.acteurs.marteau_tete.nom = 'Marteau 6 po';
+  const tiges = ch.animCubex.anim.extra.children.filter(o => o.isGroup && o !== ch.animCubex.anim.corps.fut).map(o => [o, o.visible]);
+  for (const [o] of tiges) o.visible = false;
+  ch.miseEnScene = O => { O.tete(dx, 0); O.tables(1); };   // appelée à chaque image par la pose de la foreuse (scene.js)
+  ch.nettoyages.push(() => { ch.miseEnScene = null; ch.acteurs.marteau_tete.nom = nom; for (const [o, v] of tiges) o.visible = v; });
+}
 
 // L'erreur peut-elle être mise en scène et trouvée ? Non si une de ses pièces est rangée : un équipement retiré, ou une pièce
 // cachée avec lui (les whip checks et le boyau tressé partent avec la ligne d'air de la machine retirée). Un acteur caché
@@ -97,40 +132,37 @@ export const SCENARIOS = {
     },
   },
   D11: {
-    mat: true, modifie: ['foreur', 'aide_foreur', 'bit6', 'console'], cibles: ['foreur', 'aide_foreur', 'bit6'],
+    mat: true, modifie: ['foreur', 'aide_foreur', 'bit6', 'console', 'marteau_tete'], cibles: ['foreur', 'aide_foreur', 'bit6', 'marteau_tete'],
     applique(ch) {
-      const c = monde(ch.console), m = ch.mat;
-      const d = m.clone().sub(c); d.y = 0; const f = c.clone().addScaledVector(d.clone().normalize(), -0.38);
-      ch.foreur.position.set(f.x, 0, f.z); ch.foreur.rotation.set(0, Math.atan2(d.x, d.z), 0); ch.posture(ch.foreur, 'mains');
-      const a = m.clone().addScaledVector(d.clone().normalize(), -0.55); ch.aide.position.set(a.x, 0, a.z);
-      ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0); ch.posture(ch.aide, 'porte');
-      pose(ch.bit6, new THREE.Vector3(m.x, 0.95, m.z));
+      ch.placeForeur(); ch.posture(ch.foreur, 'mains');   // derrière la console, les mains sur les commandes
+      changeBit(ch, aideAuTrou(ch, 'porte'));
     },
   },
   D12: {
     mat: true, modifie: ['aide_foreur', 'marteau_tete'], cibles: ['aide_foreur', 'marteau_tete'],
     applique(ch) {
-      const m = ch.mat, c = monde(ch.console), d = m.clone().sub(c); d.y = 0; d.normalize();
-      const a = m.clone().addScaledVector(d, -0.5); ch.aide.position.set(a.x, 0, a.z); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
-      ch.posture(ch.aide, 'accroupi');
-      ch.marteauTete.position.x = m.x; ch.marteauTete.position.z = m.z;   // la foreuse a pu être déplacée
-      ch.marteauTete.visible = true;
+      aideAuTrou(ch, 'collet', 0.1);   // les mains au collet, sous les tables, la tête devant le gearbox et non dedans
+      const A = axeTrou(ch), m = ch.marteauTete;   // la foreuse a pu être déplacée
+      m.position.set(A.x, -0.55, A.z); m.quaternion.identity(); m.visible = true;
     },
   },
   D13: {
-    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6'],
+    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6', 'driver_sub'],
     applique(ch) {
       const a = U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.posture(ch.aide, 'porte'); ch.aide.updateMatrixWorld(true);
       // le marteau repose dans les mains de l'aide-foreur (prise entre les deux paumes)
-      const mart = ch.marteau, avant = new THREE.Vector3(Math.sin(ch.aide.rotation.y), 0, Math.cos(ch.aide.rotation.y));
-      const pr = ch.prise(ch.aide);
+      const mart = ch.marteau, sub = ch.driverSub, pr = ch.prise(ch.aide);
+      mart.updateWorldMatrix(true, false); sub.updateWorldMatrix(true, false);
+      const visse = mart.matrixWorld.clone().invert().multiply(sub.matrixWorld);   // place du driver sub au bout du marteau
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ch.aide.rotation.y, Math.PI / 2, 'YXZ'));
       pose(mart, pr); mart.quaternion.copy(mart.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); mart.updateMatrixWorld(true);
       // milieu du marteau entre les mains, le dessus du corps à hauteur des paumes
       const bx = new THREE.Box3().setFromObject(mart), cx = bx.getCenter(new THREE.Vector3());
       pose(mart, monde(mart).add(new THREE.Vector3(pr.x - cx.x, pr.y - 0.02 - bx.max.y, pr.z - cx.z)));
-      ch.driverSub.visible = false;
+      // le driver sub reste vissé au bout du marteau (il disparaissait avec lui du chariot)
+      mart.updateWorldMatrix(true, false);
+      sub.parent.matrixWorld.clone().invert().multiply(mart.matrixWorld).multiply(visse).decompose(sub.position, sub.quaternion, sub.scale);
     },
   },
   D14: {
