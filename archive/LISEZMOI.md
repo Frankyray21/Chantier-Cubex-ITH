@@ -22,6 +22,9 @@ François ne reconnaît pas cette pièce au chantier : retirée de la scène.
   - `SM_AEE_P03_07_TRANSFORMATEUR_600_V_120_V_1` — transformateur 600/120 V
 
 Restent dans la scène : câble minier 600 V, crochets, arrêt d'urgence et son câble, boîte de défaut à la terre.
+Depuis le retrait, le câble et le fil de l'arrêt d'urgence ne vont plus à l'armoire : `js/electricite.js` les retrace, le
+câble du fond de la galerie jusqu'au panneau électrique de la Cubex, le fil jusque dans la boîte de défaut à la terre.
+Si l'armoire revient un jour, c'est ce tracé qu'il faut reprendre.
 
 ## Surcompresseur sur patin ouvert (remplacé en version 26, 2026-12-01)
 
@@ -63,6 +66,8 @@ P15125-MRI, F18 réf. 4). Elle n'est pas dans le manuel : retirée de la scène.
 - Liste dans le code : `noms` et `suiveurs` de `detailsCubex()` (`js/scene.js`). Pour la remettre : recopier le
   fichier dans `modeles/`, rajouter son nom aux deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`.
 - Restent : la tête de rotation du modèle pieces-3d (carter, moteurs, joint tournant), la lampe DEL et les boyaux du mât.
+- Dix boulons de `modeles/Cubex_Boulonnerie.glb` tenaient cette coque : ils flottaient en cercle autour des tiges. Ils sont
+  sortis du modèle servi (restent les seize du panier). Modèle complet : `archive/Cubex_Boulonnerie_complet.glb`.
 
 ## Modèles gardés dans le dépôt, plus téléchargés par le jeu (2026-12-22)
 

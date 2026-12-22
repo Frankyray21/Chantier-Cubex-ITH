@@ -13,8 +13,8 @@ const POSTES = [
   { nom: 'Chariot à marteau', obj: ch => ch.acteurs.chariot?.objet, d: 1.8 },
   { nom: 'Compresseur R-55', obj: ch => ch.acteurs.r55?.objet, d: 2.6 },
   { nom: 'Surcompresseur', obj: ch => ch.acteurs.surcompresseur?.objet, d: 2.6 },
-  // le disjoncteur est au mur, derrière le surcompresseur : on le voit en longeant la paroi, du côté du front de taille
-  { nom: 'Cadenassage 600 V', obj: ch => ch.acteurs.cadenassage?.objet, d: 3.0, vue: [-1, 0.14] },
+  // au mur de droite, face à la galerie : on se place devant, à portée de main des cadenas
+  { nom: 'Cadenassage 600 V', obj: ch => ch.acteurs.cadenassage?.objet, d: 2.0, vue: [-0.2, 1] },
   { nom: 'Barricade (entrée)', obj: ch => ch.acteurs.barricade?.objet, d: 2.4 },
 ];
 
@@ -50,8 +50,9 @@ export function installePlan({ ch, ctl, jeu }) {
   function vaVers(o, dMin, vue) {
     const R = repere(o), d = Math.max(dMin, Math.min(R.demi + 1.3, 5.5));
     const gens = [ch.foreur, ch.aide].filter(g => g?.visible && g.parent && !aLui({ repere: g }, o)).map(g => g.getWorldPosition(new THREE.Vector3()));
+    const obstacles = ch.obstacles?.() || ch.solides;
     const libre = (x, z) => x > B.xmin + 0.2 && x < B.xmax - 0.2 && z > B.zmin + 0.2 && z < B.zmax - 0.2
-      && !ch.solides.some(s => s.touche(x, z, 0.3)) && !gens.some(g => Math.hypot(g.x - x, g.z - z) < 0.9);
+      && !obstacles.some(s => s.touche(x, z, 0.3)) && !gens.some(g => Math.hypot(g.x - x, g.z - z) < 0.9);
     // rien entre le visiteur et le poste (on s'arrête au bord de son emprise) ?
     const degage = (x, z) => {
       const L = Math.hypot(x - R.x, z - R.z), fin = Math.max(0.2, 1 - Math.min(R.demi * 0.9, L - 0.3) / L);

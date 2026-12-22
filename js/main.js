@@ -251,7 +251,7 @@ function prepareRenduDirect() {
   const jeu = new Jeu(ch, ctl, { dangers, etapes }); window.__cubex.jeu = jeu;
   for (const f of ['demarreReperer', 'accueil']) { const o = jeu[f].bind(jeu); jeu[f] = (...a) => { const r = o(...a); majOmbres(); return r; }; }
   // aménagement de la place de travail (catalogue d'équipements) ; l'aménagement gardé dans ce navigateur est remis
-  const am = new Amenagement(ch, ctl, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.am = am;
+  const am = new Amenagement(ch, ctl, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), enPartie: () => !['visite', 'amenager'].includes(jeu.mode) }); window.__cubex.am = am;
   await am.restaure().catch(e => console.warn('aménagement non remis :', e));
   // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)
   const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;

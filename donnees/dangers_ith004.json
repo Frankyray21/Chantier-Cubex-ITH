@@ -380,7 +380,7 @@
     {
       "id": "D20",
       "titre": "Travaux sur le mât sans cadenas personnel",
-      "description": "Le foreur travaille au gear box avec une clé ; la foreuse est arrêtée au E-STOP, mais la pince multilock du disjoncteur n'a pas de cadenas personnel et l'aide-foreur a passé le ruban jaune sans poser le sien.",
+      "description": "Le foreur travaille au gear box avec une clé et l'aide-foreur est au mât avec lui, mais la pince multilock du disjoncteur ne porte aucun cadenas personnel : ni celui du foreur, ni celui de l'aide-foreur.",
       "regle": {
         "procedure": "Fiche de cadenassage foreuse CUBEX (juillet 2023)",
         "point": "Section 1 (travaux sur le système hydraulique = cadenassage simple) ; cadenassage simple, étapes 1 à 4 ; encadré de la section 2",

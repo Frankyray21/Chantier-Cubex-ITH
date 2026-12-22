@@ -14,12 +14,13 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { poseLigne } from './boyaux_sol.js';
-import { Solide } from './solides.js';
+import { Solide, SolidePieton } from './solides.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 
-// lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
-const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
+// lignes de boyaux au sol (boyaux_sol.js) et bout du câble 600 V (electricite.js) : machine du départ, machine de
+// l'arrivée (null = mur, fixe)
+const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'], cable: [null, 'cubex'] };
 
 const RAD = Math.PI / 180;
 const CLE = 'chantierCubex.amenagement.v1';
@@ -157,12 +158,18 @@ export function prepareEquipements(ch) {
   enveloppe('barricade', [ch.acteurs.barricade?.objet]);
   // travailleurs : déplacés directement
   for (const [id, o] of [['foreur', ch.foreur], ['aide', ch.aide]]) if (o) (o.userData.equipement = id, ch.equipements.push({ id, type: id, racine: o, corps: o, ajoute: false, travailleur: true }));
+  ch.pietons = ch.console ? [new SolidePieton().calcule(ch.console, 0.03)] : [];
   // boîtes de collision du joueur déjà créées pour les grosses machines
   for (const e of ch.equipements) {
     // l'emprise est posée sur le corps (Cubex) ou sur la machine dans son enveloppe (R-55, surcompresseur) ;
     // avant la v37, celle des compresseurs n'était pas retrouvée et restait à leur place de départ quand on les déplaçait
     let s = null; e.corps.traverse(o => { if (!s && o.userData.solide) s = o.userData.solide; });
     if (s) e.solide = s;
+    // (v81) à pied, on passait au travers de tout le reste : on bute maintenant dessus et on glisse le long. À part de ch.solides :
+    // la foreuse qui roule et le boyau d'arrosage ont leurs propres règles. Le ruban de la barricade ferme toute la largeur : il
+    // reste franchissable, le visiteur arrive de l'autre côté.
+    else if (e.travailleur) ch.pietons.push(new SolidePieton().personne(e.racine));
+    else if (['rack', 'chariot', 'chevalet'].includes(e.id)) ch.pietons.push(new SolidePieton().calcule(e.racine, 0.03));
     e.origine = { p: e.racine.position.clone(), q: e.racine.quaternion.clone() };
   }
 }
@@ -214,7 +221,8 @@ function fusionneModele(racine, creux) {
 
 // ---------- éditeur ----------
 export class Amenagement {
-  constructor(ch, ctl, { camera, majOmbres, toast }) {
+  constructor(ch, ctl, { camera, majOmbres, toast, enPartie = () => false }) {
+    this.enPartie = enPartie;   // un autre mode que la visite libre ou « Aménager » est commencé
     this.ch = ch; this.ctl = ctl; this.cam = camera; this.majOmbres = majOmbres; this.toast = toast;
     this.actif = false; this.sel = null; this.prise = null;
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2();
@@ -254,7 +262,11 @@ export class Amenagement {
     this.majCatalogue();
   }
 
-  ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); this.majZones(); }
+  ouvre() {
+    this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager');
+    for (const e of this.liste.filter(x => x.aPoser)) this.pose(e);   // arrivé pendant une partie : posé maintenant
+    this.majCatalogue(); this.majZones();
+  }
   ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; this.majZones(); }
 
   // (v49) la zone de travail du RodBot au sol ne sert qu'à l'installer : visible seulement pendant l'aménagement
@@ -444,7 +456,15 @@ export class Amenagement {
       this.charge = true;
       try { e = await this.cree(type); } finally { this.charge = false; }
       if (!e) return;
+      this.attendus = this.attendus?.filter(s => s.type !== type);
+      // (v81) une partie est commencée pendant le chargement : rien n'apparaît devant le joueur, il sera posé au retour dans « Aménager »
+      if (this.enPartie?.()) { e.aPoser = true; e.racine.visible = false; this.fin(e); return; }
     }
+    this.pose(e);
+  }
+
+  pose(e) {
+    const t = TYPE[e.type]; e.aPoser = false; e.racine.visible = true;
     this.poseDevant(e);
     // « Terminer » touché pendant le chargement : l'équipement est posé, sans rester choisi (cadre jaune) hors du panneau
     this.fin(e); if (this.actif) this.choisit(e); this.majCatalogue();
@@ -542,7 +562,9 @@ export class Amenagement {
       if (e && !ids.includes(e.id)) continue;
       const m = ids.map(id => { const x = id && orig(id); if (!x) return { M: new THREE.Matrix4(), v: true }; x.racine.updateMatrixWorld(true); return { M: x.racine.matrixWorld, v: x.racine.visible }; });
       L.grp.visible = m[0].v && m[1].v;
+      if (L.enroule) L.enroule.visible = !L.grp.visible;   // foreuse rangée : le câble reste enroulé à son crochet
       if (!L.grp.visible) continue;
+      if (L.pose) { L.pose(m[0].M, m[1].M); continue; }
       poseLigne(L, m[0].M, m[1].M);
       L.grp.traverse(o => { const ei = ch.etatInitial.get(o); if (ei) { ei.p.copy(o.position); ei.q.copy(o.quaternion); } });
     }
@@ -557,6 +579,7 @@ export class Amenagement {
       const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible };
       if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
     }
+    if (this.attendus) o.a.push(...this.attendus);   // pas encore chargés, ou modèle qui n'est pas arrivé
     return o;
   }
   sauve() { try { localStorage.setItem(CLE, JSON.stringify(this.etat())); } catch (_) { /* stockage indisponible */ } }
@@ -567,16 +590,18 @@ export class Amenagement {
     if (!o) return;
     const applique = (e, s) => { e.racine.position.fromArray(s.p); e.racine.quaternion.fromArray(s.q); e.racine.visible = s.v !== false; };
     for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
-    for (const s of o.a || []) {
-      if (!TYPE[s.type]) continue;
-      if (s.v === false) continue;   // équipement ajouté puis retiré : rien à recharger
-      const e = await this.cree(s.type); if (e) applique(e, s);
+    // équipement ajouté puis retiré (v === false) : rien à recharger. (v81) Modèle qui n'arrive pas (réseau coupé) : l'équipement
+    // reste dans la place gardée, et il revient à un prochain démarrage ; il en sortait pour de bon.
+    this.attendus = (o.a || []).filter(s => TYPE[s.type] && s.v !== false);
+    for (const s of [...this.attendus]) {
+      const e = await this.cree(s.type); if (e) { applique(e, s); this.attendus.splice(this.attendus.indexOf(s), 1); }
     }
     this.fin(); this.majCatalogue();
   }
 
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
   origine() {
+    this.attendus = [];
     for (const e of this.liste.filter(x => x.ajoute)) {
       e.racine.removeFromParent(); this.liste.splice(this.liste.indexOf(e), 1);
       // son emprise sort de la liste des obstacles (elle y restait, vide, à chaque remise à l'origine)

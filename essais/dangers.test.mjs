@@ -78,7 +78,9 @@ function auMat() {
   ch.boite = o => { scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
   ch.ecart = o => { const c = ch.boite(o).getCenter(new THREE.Vector3()), a = ch.animCubex.axe(); return Math.hypot(c.x - a.x, c.z - a.z); };
   // corps du mât : 60 cm derrière l'axe des tiges, vers la machine (comme dans la scène)
-  { const A = ch.animCubex.axe().setY(0), d = A.clone().sub(cubex.getWorldPosition(new THREE.Vector3())).setY(0).normalize(); ch.mat = A.addScaledVector(d, -0.6); ch.avant = d; }
+  { const A = ch.animCubex.axe().setY(0), d = A.clone().sub(cubex.getWorldPosition(new THREE.Vector3())).setY(0).normalize(); ch.mat = A.clone().addScaledVector(d, -0.6); ch.avant = d;
+    // ce qui suit la tête de rotation (raccords des boyaux, D20) : dans la scène, l'axe des tiges y est à x 6,855 et z -0,40
+    ch.suitChariot = G(); scene.add(ch.suitChariot); ch.suitChariot.rotation.y = Math.atan2(-d.z, d.x); ch.suitChariot.position.copy(A.setY(-1.046)).sub(new THREE.Vector3(6.855, 0, -0.4).applyEuler(ch.suitChariot.rotation)); }
   ch.tigeRotation = G(); ch.cadenas = [G()]; ch.etiquettes = [G()]; ch.tient = (o, g, d) => { ch.tenu = { o, g, d }; };
   ch.tiges = tiges; return ch;
 }
@@ -133,7 +135,7 @@ test('D09 : l\'aide est au milieu, entre la console et les tiges ; D10 : à 80 c
 });
 
 test('D20 : le foreur est devant le gear box, les deux mains dessus, et l\'aide dans la zone', () => {
-  const ch = auMat(); SCENARIOS.D20.applique(ch); const A = ch.animCubex.axe().setY(0), { o, g, d } = ch.tenu;
+  const ch = auMat(); ch.pickables = []; SCENARIOS.D20.applique(ch); const A = ch.animCubex.axe().setY(0), { o, g, d } = ch.tenu;
   assert.equal(o, ch.foreur); for (const p of [g, d]) { const e = p.clone().setY(0).sub(A); assert.ok(e.length() > 0.2 && e.length() < 0.35, `main à ${e.length().toFixed(2)} m de l'axe`); assert.ok(e.dot(ch.avant) > 0.2); }
   assert.ok(place(ch.foreur).sub(A).dot(ch.avant) > 0.5, 'devant le mât, pas dedans'); assert.ok(ecartMat(ch, place(ch.aide)) < 1.5);
   assert.ok(place(ch.foreur).distanceTo(place(ch.aide)) > 0.55, 'les deux travailleurs ne se traversent pas');
@@ -147,24 +149,32 @@ test('D03 : les deux mains de l\'aide sont sur le câble 600 V, la gauche du bon
   assert.ok(g.x < d.x, 'face au mur, sa gauche est vers la foreuse'); assert.ok(ch.aide.position.z > -2.4);
 });
 
-test('câble 600 V : à hauteur de poitrine entre ses crochets ; D02 ne décroche que ce tronçon, et l\'arrosage évite toute la longueur', async () => {
-  const { Chantier } = await import('../js/scene.js'), lot = new THREE.Group(); lot.position.set(10.5, 0, -2.63);
-  const noeud = (nom, x, y) => { const o = new THREE.Group(); o.name = nom; o.position.set(x, y, 0); lot.add(o); return o; };
-  const crochets = [-1.2, 0.3, 1.8].map((x, i) => noeud('SM_AEE_P03_02_CROCHET_AU_MUR_' + (i + 1), x, 2.1));
-  for (const nom of ['09_ARRET_D_URGENCE_1', '10_CROCHET_DE_PLASTIQUE_jaune_1', '10_CROCHET_DE_PLASTIQUE_jaune_2', '11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1']) noeud('SM_AEE_P03_' + nom, -1, 1.5);
-  const trace = new THREE.CatmullRomCurve3([[-1.97, 1.85], [-1.2, 2.04], [1.8, 2.04], [3.2, 1.3]].map(([x, y]) => new THREE.Vector3(x, y, 0.06)), false, 'catmullrom', 0.05);
-  const cab = new THREE.Mesh(new THREE.TubeGeometry(trace, 160, 0.027, 8), new THREE.MeshStandardMaterial()); cab.name = 'SM_AEE_P03_01_CABLE_MINIER_600_V_1'; lot.add(cab);
-  const ch = Object.assign(Object.create(Chantier.prototype), { acteurs: {}, pickables: [], scene: new THREE.Scene() }); ch.scene.add(lot); ch.baisseCable600(lot);
+test('câble 600 V : à hauteur de poitrine entre ses crochets, aucun bout libre ; D02 ne décroche que son tronçon, et l\'arrosage évite toute la longueur', async () => {
+  const { Chantier } = await import('../js/scene.js'), { poseElectricite } = await import('../js/electricite.js'), lot = new THREE.Group(); lot.position.set(10.5, 0, -2.63);
+  const noeud = (nom, x, y) => { const o = new THREE.Group(); o.name = 'SM_AEE_P03_' + nom; o.position.set(x, y, 0); lot.add(o); return o; };
+  const crochets = [-1.2, 0.3, 1.8].map((x, i) => noeud('02_CROCHET_AU_MUR_' + (i + 1), x, 2.1));
+  for (const nom of ['09_ARRET_D_URGENCE_1', '10_CROCHET_DE_PLASTIQUE_jaune_1', '10_CROCHET_DE_PLASTIQUE_jaune_2']) noeud(nom, -1, 1.5);
+  const boiteDefaut = noeud('08_BOITE_DE_DEFAUT_A_LA_TERRE_1', 3.2, 1.6); boiteDefaut.add(new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.508, 0.22), new THREE.MeshStandardMaterial()));
+  const gaine = new THREE.MeshStandardMaterial(), tube = (nom, L) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L.map(([x, y]) => new THREE.Vector3(x, y, 0.06))), 60, 0.027, 8), gaine); m.name = 'SM_AEE_P03_' + nom; lot.add(m); return m; };
+  tube('01_CABLE_MINIER_600_V_1', [[-1.97, 1.85], [-1.2, 2.04], [1.8, 2.04], [3.2, 1.3]]); const amont = tube('01_CABLE_MINIER_600_V_2', [[3.2, 1.3], [4.4, 0]]), fil = tube('11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1', [[-1, 1.5], [-1.75, 1.6]]);
+  const ch = Object.assign(Object.create(Chantier.prototype), { acteurs: {}, pickables: [], scene: new THREE.Scene() }); ch.scene.add(lot); poseElectricite(ch, lot);
+  const boiteDe = o => new THREE.Box3().setFromObject(o), dedans = (o, p) => boiteDe(o).expandByScalar(0.05).containsPoint(p);   // presse-étoupe compris
+  const bouts = m => { const P = m.geometry.attributes.position, n = m.geometry.parameters.radialSegments + 1; m.updateWorldMatrix(true, false); return [0, P.count - n].map(k => { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (let i = 0; i < n - 1; i++) c.add(v.fromBufferAttribute(P, k + i)); return m.localToWorld(c.divideScalar(n - 1)); }); };
+  // de la galerie à la boîte, de la boîte au dernier crochet : chaque bout finit dans le roc, dans la boîte ou au bout du tube suivant
+  const [a0, a1] = bouts(amont), [r0, r1] = bouts(ch.cable600.getObjectByName('Cable_600V_Reste')), [t0, t1] = bouts(ch.cableTroncon), [f0, f1] = bouts(ch.cable600.getObjectByName('Cable_600V_Front')), [h0] = bouts(ch.cable600Haut.getObjectByName('Cable_600V_Montee'));
+  assert.ok(a1.x > 36.9, `le câble du réseau s'arrête à x ${a1.x.toFixed(2)}, devant le fond de la galerie (36,85)`); for (const p of [a0, r0, bouts(fil)[1]]) assert.ok(dedans(boiteDefaut, p), 'un bout reste devant la boîte de défaut à la terre');
+  for (const [p, q] of [[r1, t1], [t0, f0], [f1, h0]]) assert.ok(p.distanceTo(q) < 0.01, 'deux tronçons du câble ne se rejoignent pas');
+  const p = new THREE.Vector3(); for (const m of [amont, ch.cable600.getObjectByName('Cable_600V_Front')]) for (let i = 0; i < m.geometry.attributes.position.count; i++) { m.localToWorld(p.fromBufferAttribute(m.geometry.attributes.position, i)); assert.ok(p.x > 12.7 && p.x < 14.4 || p.y > 1.2 && p.y < 1.5, `câble à ${p.y.toFixed(2)} m du sol (x ${p.x.toFixed(1)})`); }
   ch.acteur('cable_600v', ch.cable600, 'Câble minier 600 V'); ch.cableSol = new THREE.Group(); ch.flaque = new THREE.Group();
   ch.trous = []; ch.occultants = []; ch.fusionneDecor();   // comme dans construit() : la fusion ne doit pas souder le tronçon aux bouts
   for (const c of crochets) assert.ok(c.position.y > 1.2 && c.position.y < 1.5, `crochet à ${c.position.y.toFixed(2)} m`);
   for (const x of [9.4, 10.5, 11.8, 12.2]) { const y = ch.axeCable(x).y; assert.ok(y > 1.2 && y < 1.5, `câble à ${y.toFixed(2)} m du sol (x ${x})`); }
-  assert.ok(Math.abs(ch.axeCable(13.68).y - 1.3) < 0.05, 'le bout qui entre dans la boîte n\'a pas bougé');
-  const boite = () => new THREE.Box3().setFromObject(ch.acteurs.cable_600v.objet), avant = boite(); assert.ok(avant.min.x < 8.6 && avant.max.x > 13.6);
+  const boite = () => boiteDe(ch.acteurs.cable_600v.objet), avant = boite(); assert.ok(avant.min.x < 8.6 && avant.max.x > 13.6);
   SCENARIOS.D02.applique(ch); assert.equal(ch.cableTroncon.visible, false); assert.ok(ch.acteurs.cable_600v.objet.visible, 'les bouts restent accrochés'); assert.deepEqual(boite(), avant);
-  const t = new THREE.Box3().setFromObject(ch.cableTroncon); assert.ok(Math.abs(t.min.x - 9.3) < 0.08 && Math.abs(t.max.x - 12.3) < 0.08, `tronçon de ${t.min.x.toFixed(2)} à ${t.max.x.toFixed(2)}`);
+  const t = boiteDe(ch.cableTroncon); assert.ok(Math.abs(t.min.x - 9.3) < 0.08 && Math.abs(t.max.x - 12.3) < 0.08, `tronçon de ${t.min.x.toFixed(2)} à ${t.max.x.toFixed(2)}`);
+  // le fil de l'arrêt d'urgence reste au mur : seul le câble 600 V ne doit plus s'y voir
   const v = new THREE.Vector3(); let auMur = 0; ch.scene.updateMatrixWorld(true);
-  ch.scene.traverseVisible(o => { for (let i = 0, p = o.geometry?.attributes.position; p && i < p.count; i++) { o.localToWorld(v.fromBufferAttribute(p, i)); if (v.x > 9.5 && v.x < 12.1) auMur++; } });
+  ch.cable600.traverseVisible(o => { for (let i = 0, p = o.geometry?.attributes.position; p && i < p.count; i++) { o.localToWorld(v.fromBufferAttribute(p, i)); if (v.x > 9.5 && v.x < 12.1) auMur++; } });
   assert.equal(auMur, 0, 'D02 : le tronçon tombé ne se voit plus au mur');
 });
 

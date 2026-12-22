@@ -57,7 +57,9 @@ export function conteneur() {
   for (const k of [-2, -1, 0, 1, 2]) g.add(boite(0.05, H - 0.12, 0.012, M.rouge, k * L * 0.19, Y0 + H / 2, -P / 2 - 0.004));
   // cadre de porte et deux portes (fermées) avec charnières à piano
   const zf = P / 2;
-  g.add(cadreRect(H, L, 0.03, 0.03, M.rougeSale, 'y').translateY(Y0 + H / 2).translateZ(zf - 0.015));
+  // (v81) un seul panneau, 1 mm plus large que la caisse : il y en avait deux confondus, au ras des côtés, et leurs deux rouges se
+  // disputaient la même surface (bande de 3 cm qui scintillait sur chaque arête)
+  g.add(boite(L + 0.002, H - 0.002, 0.03, M.rougeSale, 0, Y0 + H / 2, zf - 0.014));
   for (const s of [-1, 1]) {
     const porte = new THREE.Group(); porte.position.set(s * (L / 2 - 0.03), Y0 + H / 2, zf + 0.004);
     const lp = L / 2 - 0.035;

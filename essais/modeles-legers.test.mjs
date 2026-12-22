@@ -67,3 +67,9 @@ test('image commune absente : le chargement s\'arrête en parlant du réseau, et
     assert.deepEqual(dossiers, ['modeles/', 'modeles/']);   // les images communes se cherchent à côté des modèles
   } finally { globalThis.fetch = vrai; }
 });
+
+// Dix boulons tenaient la coque rouge de la tête, retirée en v75 : ils flottaient en cercle autour des tiges (JC-G09).
+test('boulons de la Cubex : les seize du panier, aucun autour de l\'axe de forage', () => {
+  const { j } = lis('modeles', 'Cubex_Boulonnerie.glb'), n = j.nodes.find(x => x.mesh === 0), a = j.accessors[j.meshes[0].primitives[0].attributes.POSITION];
+  assert.equal(a.count, 16 * 92, 'seize boulons de 92 sommets'); const x = a.max[0] / 32767 * n.scale[0] + n.translation[0]; assert.ok(x < 2, `un boulon va jusqu'à x ${x.toFixed(2)} m, loin du panier (1,79)`);
+});

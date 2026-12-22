@@ -6,6 +6,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import { U } from './scene.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { TOURS } from './cycle.js';
+import { BASCULE } from './leviers_console.js';
+import { cleAuRaccord, teteBasse } from './cle.js';
+
+const RAD = Math.PI / 180;
 
 // boîte invisible cliquable à la place d'un objet caché (on peut signaler ce qui manque)
 function fantome(ch, objet, id, marge = 0.25) {
@@ -119,7 +123,7 @@ export const SCENARIOS = {
   },
   D07: {
     modifie: ['console'], cibles: ['console'],
-    applique(ch) { ch.levierHorsNeutre.visible = true; ch.boucleBoyau.visible = true; },
+    applique(ch) { ch.levierHorsNeutre.rotation.z = BASCULE; ch.boucleBoyau.visible = true; },   // un vrai levier de la console, et le boyau qui l'accroche
   },
   D08: {
     mat: true, modifie: ['console', 'foreur'], cibles: ['console', 'foreur'],
@@ -204,19 +208,23 @@ export const SCENARIOS = {
       dep(ch.couvercleMonterie, 160, -20, 0);
       const t = ch.trouMonterie.position; ch.aide.position.set(t.x + 0.85, 0, t.z + 0.1); ch.aide.rotation.set(0, -Math.PI / 2, 0);
       ch.posture(ch.aide, 'mains');
-      // harnais porté (posé sur les épaules), longe non reliée au bloc
-      const h = ch.harnais; h.position.set(ch.aide.position.x, 0.62, ch.aide.position.z); h.rotation.set(0, -Math.PI / 2, 0);
+      // harnais porté, l'anneau dorsal au milieu du dos, penché comme lui (il était 12 cm derrière le dos, de travers) ; il est
+      // élargi au torse. La longe pend de l'anneau, son bout libre : elle n'est reliée ni au bloc ni à un ancrage.
+      const h = ch.harnais, dos = 18 * RAD; h.position.set(ch.aide.position.x + 0.10, 0.65, ch.aide.position.z); h.scale.set(1.22, 1, 1.22);
+      h.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), dos).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -72.6 * RAD));
+      const b = ch.longeBas; if (b) { h.updateWorldMatrix(true, false); b.quaternion.copy(h.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)); }
     },
   },
   D20: {
-    mat: true, modifie: ['cadenassage', 'foreur', 'aide_foreur'], cibles: ['cadenassage', 'foreur', 'aide_foreur'],
+    mat: true, possible: teteBasse, modifie: ['cadenassage', 'foreur', 'aide_foreur'], cibles: ['cadenassage', 'foreur', 'aide_foreur'],
     applique(ch) {
       for (const o of ch.cadenas) o.visible = false; for (const o of ch.etiquettes) o.visible = false;
-      // le foreur devant le mât, les mains sur le gear box (il était dedans) ; l'aide à côté de lui, à 1,2 m des tiges
+      // le foreur devant le mât, une clé dans les mains, sur un raccord du gear box ; l'aide à côté de lui, à 1,2 m des tiges
       const A = axeTrou(ch), v = A.clone().sub(ch.mat).setY(0).normalize(), c = new THREE.Vector3(v.z, 0, -v.x);
       if (c.dot(monde(ch.console).sub(A)) < 0) c.negate();   // côté console
-      const main = k => A.clone().setY(1.38).addScaledVector(v, 0.25).addScaledVector(c, 0.13 * k), g = new THREE.Vector3(-v.z, 0, v.x);   // g : sa gauche
-      mainsA(ch, ch.foreur, main(g.dot(c) > 0 ? 1 : -1), main(g.dot(c) > 0 ? -1 : 1), v.clone().negate());
+      const { cle, prise } = cleAuRaccord(ch); cle.userData.acteur = 'foreur'; ch.scene.add(cle); ch.pickables.push(cle);
+      ch.nettoyages.push(() => { ch.scene.remove(cle); ch.pickables.splice(ch.pickables.indexOf(cle), 1); cle.geometry.dispose(); cle.material.dispose(); });
+      mainsA(ch, ch.foreur, prise(0.31), prise(0.17), v.clone().negate());
       const a = ch.aide.position; a.copy(A).addScaledVector(v, 0.8).addScaledVector(c, 0.9); ch.aide.rotation.set(0, Math.atan2(A.x - a.x, A.z - a.z), 0);
     },
   },
