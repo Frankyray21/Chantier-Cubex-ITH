@@ -252,6 +252,15 @@ test('arrêt d\'urgence en forant : seul son message s\'affiche, et il fait cher
   }
 });
 
+test('arrêt d\'urgence à la console : un seul message, celui qui fait chercher la cause ; rien ne dit de redémarrer tout de suite', async () => {
+  const { ConsoleIP67 } = await import('../js/console.js'), { p } = monte(), dits = []; p.onAlarme = t => dits.push(t);
+  const con = { p, toast: t => dits.push(t), estop: { classList: { toggle() { } } } }, touche = () => { ConsoleIP67.prototype.urgence.call(con); joue(p, 1); return dits.splice(0); };
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(touche(), ['Arrêt d\'urgence : groupe arrêté, air fermé. Trouvez la cause avant de tirer le bouton.']); assert.ok(p.s.estop);
+    const tire = touche(); assert.equal(tire.length, 1); assert.match(tire[0], /^Arrêt d'urgence tiré\. Le danger réglé, redémarrez le groupe/); assert.ok(!p.s.estop);
+  }
+});
+
 test('rotation inverse gardée après la casse : la consigne et l\'aide-foreur parlent du saver sub, et la suivre jusqu\'au bout suffit', () => {
   // tige du haut dévissée de celle du dessous, posée dans la table, joint du saver sub encore serré
   const { p, ch, dits } = monte(), top = p.tiges.length - 1; for (let i = top - 1; i >= 0; i--) p.tiges[i].x = X_JOINT - L_TIGE * (top - i);

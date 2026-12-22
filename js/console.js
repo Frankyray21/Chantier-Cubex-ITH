@@ -457,7 +457,8 @@ export class ConsoleIP67 {
     const e = !this.p.s.estop;
     this.p.urgence(e);
     this.estop.classList.toggle('enfonce', e);
-    this.toast(e ? 'ARRÊT D\'URGENCE : groupe arrêté, air fermé. Touchez le bouton pour le tirer, puis redémarrez le groupe.' : 'Arrêt d\'urgence tiré. Redémarrez le groupe (touche verte « START »).', 3200);
+    // enfoncé : la machine le dit déjà (pilotage.js), et fait chercher la cause ; ce message-ci la cachait et disait de redémarrer
+    if (!e) this.toast('Arrêt d\'urgence tiré. Le danger réglé, redémarrez le groupe (touche verte « START »).', 3200);
   }
 
   // ---------- disposition selon l'écran (js/console-echelle.js), le repli et le panneau « Écran » ----------
