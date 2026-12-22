@@ -481,6 +481,8 @@
   .ent-cadran .val { font: 800 13px system-ui, sans-serif; text-anchor: middle; fill: #111; } .ent-cadran .val.hors { fill: #c0281b; } .ent-cadran .unite { font: 600 7px system-ui, sans-serif; text-anchor: middle; fill: #444; }
   .ent-vis { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; } .ent-vis button { font-size: 24px; min-width: 56px; padding: 6px 0; } .ent-vis span { color: var(--doux); font-size: 13px; }
   #ent-fiche .panneau, #ent-bilan .panneau { width: min(900px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 14px 18px; }
+  /* la fiche compte jusqu'à 76 lignes : ses boutons restent au bas de la fenêtre (il fallait la faire défiler au complet pour la fermer) */
+  #ent-fiche .pied, #ent-bilan .pied { position: sticky; bottom: -14px; margin: 12px -18px -14px; padding: 10px 18px 14px; background: var(--panneau); border-top: 1px solid var(--bord); }
   #ent-fiche h2, #ent-bilan h2 { margin: 0 0 4px; } #ent-fiche h3, #ent-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
   .ent-table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ent-table th { text-align: left; font-size: 12px; color: var(--doux); font-weight: 600; border-bottom: 1px solid var(--bord); padding: 4px 6px; }
   .ent-table td { border-bottom: 1px solid #2c3136; padding: 6px; vertical-align: top; } .ent-table td.c { text-align: center; font-weight: 800; width: 56px; }
