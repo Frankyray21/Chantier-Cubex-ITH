@@ -130,6 +130,18 @@ export function installeHorsLigne({ apk = false } = {}) {
     finally { if (!deja) occupe = false; bTele.disabled = bValide.disabled = false; }
   }
 
+  /** La page rouvrirait-elle si on la rechargeait ? Oui dans l'appli et avec le réseau ; sans réseau, seulement si tout ce
+   *  que cette page a chargé est gardé dans l'appareil (service worker). */
+  async function rechargeable() {
+    if (apk) return true;
+    // (HEAD : le service worker ne répond pas à sa place, c'est bien le réseau qu'on interroge)
+    try { if (navigator.onLine !== false && (await fetch('sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) })).ok) return true; } catch (_) { }
+    if (!swPossible) return false;
+    const gardes = new Set((await (await caches.open(CACHE)).keys()).map(r => r.url.split('?')[0]));
+    const lus = performance.getEntriesByType('resource').map(e => e.name.split(/[?#]/)[0]).filter(u => u.startsWith(base) && !['sw.js', MANIFESTE].includes(u.slice(base.length)));
+    return [cle('index.html'), ...lus].every(u => gardes.has(u));
+  }
+
   function montreListe(titre, l) {
     const d = document.createElement('details'), s = document.createElement('summary'); s.textContent = titre; d.appendChild(s);
     const ul = document.createElement('ul'); for (const f of l.slice(0, 60)) { const li = document.createElement('li'); li.textContent = f; ul.appendChild(li); }
@@ -144,5 +156,5 @@ export function installeHorsLigne({ apk = false } = {}) {
   bValide.onclick = () => valider();
   addEventListener('online', () => { if (!fen.hidden && !occupe) resume().catch(enPanne); });
   resume().catch(enPanne);
-  return { resume, telecharger, valider };
+  return { resume, telecharger, valider, rechargeable };
 }

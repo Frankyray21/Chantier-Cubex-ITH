@@ -3,7 +3,8 @@
 //     (jamais un mélange des deux), la fenêtre ne la dit pas complète, et l'essai suivant finit le travail ;
 //  2) « Valider » pendant qu'une nouvelle version est publiée : rien n'est retiré de l'appareil ;
 //  3) appareil plein : le message parle de place, pas de réseau ;
-//  4) fichier abîmé : retiré et signalé, comme avant.
+//  4) fichier abîmé : retiré et signalé, comme avant ;
+//  5) recharger la page (« chantier neuf ») : jamais sans réseau si le jeu n'est pas au complet dans l'appareil.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -72,4 +73,18 @@ test('fichier abîmé : retiré, signalé, puis repris', async () => {
   await (await caches.open('cubex-site')).put(BASE + 'js/a.js', new Response('abîmé'));
   await H.valider(); assert.match(E.etat(), /✗ Validation : 3 fichiers bons sur 4/); assert.equal(await E.garde('js/a.js'), null);
   await H.telecharger(); assert.deepEqual(await E.dedans(), V1.contenu); assert.match(E.etat(), /^✓/);
+});
+
+test('recharger la page : avec le réseau, ou sans lui si tout ce qu\'elle a chargé est dans l\'appareil', async () => {
+  const { E, H } = await pret(), lus = ['js/a.js?v=3', 'modeles/m.glb', 'hors-ligne.json', 'sw.js'];
+  Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: () => lus.map(f => ({ name: BASE + f })) });   // fichiers lus par la page
+  try {
+    E.site = publie(1, { ...V1.contenu, 'sw.js': 'service worker' });
+    assert.equal(await H.rechargeable(), true, 'le réseau répond');
+    E.coupe = () => true;
+    assert.equal(await H.rechargeable(), true, 'sans réseau, jeu au complet');
+    await (await caches.open('cubex-site')).delete(BASE + 'modeles/m.glb');
+    assert.equal(await H.rechargeable(), false, 'sans réseau, un modèle manque : la page ne rouvrirait pas');
+    assert.equal(await installeHorsLigne({ apk: true }).rechargeable(), true, 'appli Android : tout est dans l\'appli');
+  } finally { delete performance.getEntriesByType; }
 });
