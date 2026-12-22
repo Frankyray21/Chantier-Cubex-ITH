@@ -5,7 +5,7 @@
 // - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont remplacés dans le cache, tous d'un coup
 //   une fois téléchargés et vérifiés. Hors réseau ou réseau coupé en route, l'ancienne version reste en service, entière.
 // La version Unreal (unreal/) a son propre service worker : on n'y touche pas.
-const EMPREINTE = '79-d64f4a04cbbf07a3';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
+const EMPREINTE = '79-1787d3d1b95f4222';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
 const CACHE = 'cubex-site';
 const MANIFESTE = 'hors-ligne.json';
 const ETAT = '__etat-hors-ligne';          // { complet, version, empreinte } : écrit par la page après un téléchargement complet

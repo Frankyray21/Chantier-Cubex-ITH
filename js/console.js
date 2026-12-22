@@ -179,6 +179,8 @@ const el = (tag, attrs = {}, ...enfants) => {
   for (const c of enfants) if (c) e.append(c);
   return e;
 };
+// espaces insécables du français : un guillemet ou un deux-points ne reste pas seul en bout de ligne (« ⏎ START »)
+const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 // capture du pointeur : la commande reste tenue si le doigt glisse hors d'elle. Un pointeur que le navigateur a déjà
 // relâché fait échouer la capture : l'appui doit compter quand même.
 const capte = (cible, e) => { try { cible.setPointerCapture(e.pointerId); } catch (_) { } };
@@ -386,7 +388,7 @@ export class ConsoleIP67 {
   /** Consigne « Que faire ? » (a : ce qu'il faut faire ; b : pourquoi, ou ce qui suit) telle qu'on la lira ; ses commandes sont cerclées. */
   consigne(a, b) { this.brut = a; return [this.nomme(a), this.nomme(b)]; }
   /** Texte du jeu tel qu'on le lit devant cette console : touches par leur inscription, sans clavier sur un écran tactile. */
-  nomme(t) { return nommeTouches(this.tactile ? sansClavier(t) : t); }
+  nomme(t) { return fr(nommeTouches(this.tactile ? sansClavier(t) : t)); }
 
   // ---------- clavier de l'ordinateur ----------
   clavier() {
@@ -563,7 +565,7 @@ export class ConsoleIP67 {
       h += this.forme.forme === 'paysage' ? ligne('Slips', slips) + ligne('Centreur', centreur) : ligne('Slips · Centreur', `${slips} · ${centreur}`);
       h += ligne('Tête (course)', `${f(s.dx + 1.36, 2)} m · forage ${f(s.profondeur, 2)} m`);
       // l'alarme par son titre, sur une ligne (le texte entier est dans le message et sous « Alarmes ») : l'écran s'allongeait et la console montait sous les doigts
-      h += al ? `<div class="l al une"><span>⚠ ${this.nomme(al).split(' : ')[0]}</span></div>` : ligne('Mât', `${f(s.bascule * 180 / Math.PI, 0)}° couché · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
+      h += al ? `<div class="l al une"><span>⚠ ${this.nomme(al.split(' : ')[0])}</span></div>` : ligne('Mât', `${f(s.bascule * 180 / Math.PI, 0)}° couché · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
     } else if (this.page === 'train') {
       const n = p.tiges.length;
       h += ligne('Tiges dans le trou', n ? String(n) : '0');
