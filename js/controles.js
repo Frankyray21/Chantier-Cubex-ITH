@@ -119,7 +119,8 @@ export class Controles {
     // emprises orientées des machines (solides.js) ; 0,2 m = demi-largeur d'épaules
     // Déjà dans une boîte (une machine posée sur le visiteur, aménagement) : on le laisse en sortir, jamais s'enfoncer
     // davantage. Avant, une fois dans une boîte, il traversait toutes les machines du chantier d'un bout à l'autre.
-    const fond = (x, z) => { let m = 0; for (const b of this.ch.solides) m = Math.max(m, enfonce(b, x, z, 0.2)); return m; };
+    const L = this.ch.obstacles?.() || this.ch.solides;   // machines, et console, rack, chariot, travailleurs
+    const fond = (x, z) => { let m = 0; for (const b of L) m = Math.max(m, enfonce(b, x, z, 0.2)); return m; };
     if (fond(n.x, p.z) <= fond(p.x, p.z) + 1e-6) p.x = n.x;
     if (fond(p.x, n.z) <= fond(p.x, p.z) + 1e-6) p.z = n.z;
   }

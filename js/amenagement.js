@@ -14,7 +14,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { poseLigne } from './boyaux_sol.js';
-import { Solide } from './solides.js';
+import { Solide, SolidePieton } from './solides.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 
@@ -158,12 +158,18 @@ export function prepareEquipements(ch) {
   enveloppe('barricade', [ch.acteurs.barricade?.objet]);
   // travailleurs : déplacés directement
   for (const [id, o] of [['foreur', ch.foreur], ['aide', ch.aide]]) if (o) (o.userData.equipement = id, ch.equipements.push({ id, type: id, racine: o, corps: o, ajoute: false, travailleur: true }));
+  ch.pietons = ch.console ? [new SolidePieton().calcule(ch.console, 0.03)] : [];
   // boîtes de collision du joueur déjà créées pour les grosses machines
   for (const e of ch.equipements) {
     // l'emprise est posée sur le corps (Cubex) ou sur la machine dans son enveloppe (R-55, surcompresseur) ;
     // avant la v37, celle des compresseurs n'était pas retrouvée et restait à leur place de départ quand on les déplaçait
     let s = null; e.corps.traverse(o => { if (!s && o.userData.solide) s = o.userData.solide; });
     if (s) e.solide = s;
+    // (v81) à pied, on passait au travers de tout le reste : on bute maintenant dessus et on glisse le long. À part de ch.solides :
+    // la foreuse qui roule et le boyau d'arrosage ont leurs propres règles. Le ruban de la barricade ferme toute la largeur : il
+    // reste franchissable, le visiteur arrive de l'autre côté.
+    else if (e.travailleur) ch.pietons.push(new SolidePieton().personne(e.racine));
+    else if (['rack', 'chariot', 'chevalet'].includes(e.id)) ch.pietons.push(new SolidePieton().calcule(e.racine, 0.03));
     e.origine = { p: e.racine.position.clone(), q: e.racine.quaternion.clone() };
   }
 }

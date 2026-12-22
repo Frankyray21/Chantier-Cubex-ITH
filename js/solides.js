@@ -72,6 +72,18 @@ export class Solide {
   }
 }
 
+// ---------- obstacles du visiteur et de l'aide-foreur seulement : console, rack, chariot, chevalet, personnes ----------
+/** Emprise relue à chaque pas : le chariot roule, la console suit la foreuse, un travailleur marche. Rien quand l'objet est caché ou rangé. */
+export class SolidePieton extends Solide {
+  // une personne debout : 48 × 40 cm autour de son axe (ses sommets sont dans la pose de départ du squelette, bras ouverts)
+  personne(o) { this.repere = o; this.local.min.set(-0.24, 0, -0.2); this.local.max.set(0.24, 1.8, 0.2); return this.suit(); }
+  suit() {
+    if (!this.repere) return this;
+    let v = this.repere; while (v && v.visible) v = v.parent;   // parent caché : l'objet n'est pas là
+    this.actif = !v && !!this.repere.parent && !this.local.isEmpty(); return this.actif ? super.suit() : this;
+  }
+}
+
 // ---------- machine qui roule ----------
 const _b = new THREE.Box3();
 const boiteMaillage = m => {

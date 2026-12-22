@@ -47,8 +47,9 @@ export function installePlan({ ch, ctl, jeu }) {
   function vaVers(o, dMin, vue) {
     const R = repere(o), d = Math.max(dMin, Math.min(R.demi + 1.3, 5.5));
     const gens = [ch.foreur, ch.aide].filter(g => g?.visible && g.parent && !aLui({ repere: g }, o)).map(g => g.getWorldPosition(new THREE.Vector3()));
+    const obstacles = ch.obstacles?.() || ch.solides;
     const libre = (x, z) => x > B.xmin + 0.2 && x < B.xmax - 0.2 && z > B.zmin + 0.2 && z < B.zmax - 0.2
-      && !ch.solides.some(s => s.touche(x, z, 0.3)) && !gens.some(g => Math.hypot(g.x - x, g.z - z) < 0.9);
+      && !obstacles.some(s => s.touche(x, z, 0.3)) && !gens.some(g => Math.hypot(g.x - x, g.z - z) < 0.9);
     // rien entre le visiteur et le poste (on s'arrête au bord de son emprise) ?
     const degage = (x, z) => {
       const L = Math.hypot(x - R.x, z - R.z), fin = Math.max(0.2, 1 - Math.min(R.demi * 0.9, L - 0.3) / L);
