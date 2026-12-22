@@ -98,7 +98,7 @@ export class Jeu {
     const min = Math.round((performance.now() - p.debut) / 60000);
     $('#bilan-contenu').innerHTML = `
       <h2>Bilan de la partie</h2>
-      <div class="score"><b>${trouvees.length} / ${p.erreurs.length}</b> erreurs trouvées<br><span>${pts} / ${tot} points pondérés par la gravité · ${p.rates} clic${p.rates > 1 ? 's' : ''} sans erreur · ${min} min</span></div>
+      <div class="score"><b>${trouvees.length} / ${p.erreurs.length}</b> erreurs trouvées<br><span>${pts} / ${tot} points pondérés par la gravité · ${p.rates} clic${p.rates > 1 ? 's' : ''} à côté · ${min} min</span></div>
       ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">G${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : 'Aucune : toutes les erreurs ont été trouvées.'}</p>
