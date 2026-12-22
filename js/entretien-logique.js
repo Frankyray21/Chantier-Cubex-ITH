@@ -18,13 +18,18 @@ export function aleatoire(graine = Date.now()) {
 
 export const tachesDe = (fiche, zone) => fiche.taches.filter(t => !zone || zone === 'tout' || t.zone === zone);
 
-// une valeur lue est-elle dans la spec ?
+// une valeur lue est-elle dans la spec ? (spec « max » sans minimum connu : à zéro, rien n'est réglé, ce n'est pas juste)
 export function enSpec(r, v) {
   if (r.cible !== undefined) return Math.abs(v - r.cible) <= r.tol + 1e-9;
-  if (r.min !== undefined && v < r.min - 1e-9) return false;
+  if (v < (r.min ?? 0) - 1e-9 || v <= 0) return false;
   if (r.max !== undefined && v > r.max + 1e-9) return false;
   return true;
 }
+
+// spec d'une ligne ; le minimum des Jaw vient de la procédure, pas de la fiche mensuelle : sa source est écrite avec lui
+export const specDe = t => (t.spec || '') + (t.reglage?.sourceMin ? ` ; ${fmt(t.reglage.min)} ${t.reglage.unite} au moins (${t.reglage.sourceMin})` : '');
+// côté où la valeur sort de la spec
+export const ecartSpec = (r, v) => enSpec(r, v) ? '' : v <= 0 ? 'à zéro, rien n\'est réglé' : v < (r.cible ?? r.min ?? 0) ? 'trop bas' : 'trop haut';
 
 const arrondi = (v, pas) => Math.round(v / pas) * pas;
 
@@ -82,8 +87,8 @@ export function repond(t, e, rep) {
     const ok = enSpec(t.reglage, e.valeur), regle = e.valeur !== e.lu;
     const u = t.reglage.unite;
     const note = regle ? `Lu ${fmt(e.lu)} ${u}, réglé à ${fmt(e.valeur)} ${u}` : `Lu ${fmt(e.lu)} ${u}`;
-    e.reponse = { choix: ok ? 'verifie' : 'afaire', juste: ok, note: ok ? note : note + ' : hors spec' };
-    return { juste: ok, attendu: t.spec, lu: e.lu, valeur: e.valeur };
+    e.reponse = { choix: ok ? 'verifie' : 'afaire', juste: ok, note: ok ? note : `${note} : hors spec (${ecartSpec(t.reglage, e.valeur)})` };
+    return { juste: ok, attendu: specDe(t), lu: e.lu, valeur: e.valeur };
   }
   const attendu = e.defaut ? 'afaire' : 'verifie';
   e.reponse = { choix: rep, juste: rep === attendu, note: rep === 'afaire' ? (e.defaut ? t.defauts[e.variante].note : 'Signalé sans défaut réel') : '' };

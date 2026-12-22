@@ -5,7 +5,7 @@
 // des énergies, puis l'inspection foreuse arrêtée. À la fin, la fiche remplie est corrigée ligne par ligne.
 // Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
 import * as THREE from '../vendor/three.module.min.js';
-import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, fmt, tachesDe } from './entretien-logique.js';
+import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe } from './entretien-logique.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -313,7 +313,7 @@ export class Entretien {
     if (!t) return;
     const p = this.p, e = p.etats[t.id], L = restantes(p, p.phase).filter(x => x.point === t.point);
     const tete = `<div class="ent-tete"><span>${esc(this.fiche.zones.find(z => z.id === t.zone).nom)} · ${esc(this.fiche.points[t.point].nom)}</span>${L.length > 1 ? `<span>${L.indexOf(t) + 1} / ${L.length} ici</span>` : ''}</div>
-      <p class="ent-ligne">Ligne de la fiche</p><h2>${esc(fr(t.texte))}</h2>${t.spec && t.type !== 'changer' ? `<p class="ent-spec">Spec OEM : <b>${esc(t.spec)}</b></p>` : ''}${this.lexique(t)}`;
+      <p class="ent-ligne">Ligne de la fiche</p><h2>${esc(fr(t.texte))}</h2>${t.spec && t.type !== 'changer' ? `<p class="ent-spec">Spec OEM : <b>${esc(specDe(t))}</b></p>` : ''}${this.lexique(t)}`;
     let corps = '';
     if (t.type === 'inspecter') {
       corps = t.essai
@@ -350,7 +350,7 @@ export class Entretien {
       $('#ent-valide').onclick = () => {
         const v = repond(t, e, null), u = t.reglage.unite;
         verdict(v, v.juste ? (e.valeur !== e.lu ? `Lu ${fmt(e.lu)} ${u} : ${enSpec(t.reglage, e.lu) ? 'déjà dans la spec' : 'hors spec'}. Réglé à ${fmt(e.valeur)} ${u}, dans la spec (${esc(t.spec)}).` : `Lecture dans la spec (${esc(t.spec)}).`)
-          : `${fmt(e.valeur)} ${u} est hors spec (${esc(t.spec)}) : il fallait tourner la vis jusqu'à la zone verte avant de valider.`);
+          : `${fmt(e.valeur)} ${u} : hors spec, ${ecartSpec(t.reglage, e.valeur)}. Spec : ${esc(specDe(t))}. Il fallait tourner la vis jusqu'à la zone verte avant de valider.`);
       };
     } else {
       for (const b of document.querySelectorAll('#ent-carte .ent-choix button')) b.onclick = () => {
@@ -374,7 +374,7 @@ export class Entretien {
     const r = t.reglage, A0 = -225, A1 = 45, ang = v => (A0 + (A1 - A0) * Math.min(1, Math.max(0, v / r.echelle))) * Math.PI / 180;
     const pt = (v, R) => [60 + R * Math.cos(ang(v)), 60 + R * Math.sin(ang(v))].map(x => x.toFixed(2));
     const arc = (a, b, R) => { const [x0, y0] = pt(a, R), [x1, y1] = pt(b, R), grand = (b - a) / r.echelle * 270 > 180 ? 1 : 0; return `M${x0} ${y0}A${R} ${R} 0 ${grand} 1 ${x1} ${y1}`; };
-    const lo = r.cible !== undefined ? r.cible - r.tol : (r.min ?? 0), hi = r.cible !== undefined ? r.cible + r.tol : (r.max ?? r.echelle);
+    const lo = r.cible !== undefined ? r.cible - r.tol : (r.min ?? r.pas), hi = r.cible !== undefined ? r.cible + r.tol : (r.max ?? r.echelle);
     const n = 10, ticks = Array.from({ length: n + 1 }, (_, i) => { const v = r.echelle * i / n, [a, b] = pt(v, 50), [c, d] = pt(v, 44), [tx, ty] = pt(v, 35);
       return `<path d="M${a} ${b}L${c} ${d}"/>${i % 2 === 0 ? `<text x="${tx}" y="${ty}">${fmt(v)}</text>` : ''}`; }).join('');
     const [nx, ny] = pt(e.valeur, 44), ok = enSpec(r, e.valeur);
@@ -393,7 +393,7 @@ export class Entretien {
         let note = r?.note || '';
         if (corrige && e.defaut && t.type === 'inspecter' && r?.choix !== 'afaire') note = `Défaut manqué : ${t.defauts[e.variante].note}`;
         if (corrige && !r) note = e.defaut ? `Non faite. Défaut : ${t.type === 'inspecter' ? t.defauts[e.variante].note : 'lecture hors spec'}` : 'Non faite';
-        return `<tr class="${cl}"><td>${esc(fr(t.texte))}</td><td>${esc(t.spec || '')}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
+        return `<tr class="${cl}"><td>${esc(fr(t.texte))}</td><td>${esc(specDe(t))}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
       }).join('')}</tbody></table>`).join('');
   }
 

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { tirePartie, aleatoire, enSpec, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe } from '../js/entretien-logique.js';
+import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe } from '../js/entretien-logique.js';
 
 const fiche = JSON.parse(fs.readFileSync(new URL('../donnees/entretien_mensuel.json', import.meta.url)));
 
@@ -78,6 +78,15 @@ test('régler : la vis ramène la lecture dans la spec ; valider hors spec est u
       assert.match(e.reponse.note, /réglé à/);
     }
   }
+});
+
+test('régler : zéro n\'est jamais juste, et la pression des Jaw a un minimum avec sa source', () => {
+  const regle = (id, v) => { const t = fiche.taches.find(t => t.id === id), e = { lu: v, valeur: v }; return { ...repond(t, e, null), note: e.reponse.note, t }; };
+  for (const t of fiche.taches.filter(t => t.type === 'regler')) { const v = regle(t.id, 0); assert.equal(v.juste, false, `${t.id} à 0`); assert.match(v.note, /hors spec \(à zéro, rien n'est réglé\)/); }
+  // 1000 PSI au moins, 2000 PSI au plus : PRO-OP-ITH-001 ; la lecture de départ peut être sous le minimum
+  for (const [v, juste, dit] of [[975, false, /trop bas/], [1000, true, null], [2000, true, null], [2025, false, /trop haut/]]) { const r = regle('H18', v); assert.equal(r.juste, juste, `Jaw à ${v}`); if (dit) assert.match(r.note, dit); }
+  const t = fiche.taches.find(t => t.id === 'H18'); assert.match(specDe(t), /^2000 PSI max ; 1.000 PSI au moins \(PRO-OP-ITH-001\)$/); assert.equal(ecartSpec(t.reglage, 1500), '');
+  const rnd = aleatoire(3), L = Array.from({ length: 200 }, () => lecture(t.reglage, true, rnd)); assert.ok(L.some(v => v < 1000) && L.some(v => v > 2000), 'défauts des deux côtés');
 });
 
 test('changer : seul le bon choix fait la ligne ; juste seulement du premier coup', () => {

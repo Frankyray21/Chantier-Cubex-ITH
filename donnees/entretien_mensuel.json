@@ -162,7 +162,7 @@
     { "id": "H17", "zone": "hydraulique", "point": "slip_plate", "texte": "Vérifier et ajuster la pression de la Slip Plate", "type": "regler", "marche": true, "spec": "2200 PSI", "lexique": ["Slip Plate"],
       "reglage": { "unite": "PSI", "cible": 2200, "tol": 25, "pas": 25, "echelle": 4000, "defaut": [1950, 2450] } },
     { "id": "H18", "zone": "hydraulique", "point": "verins_tables", "texte": "Vérifier et ajuster la pression des Jaw", "type": "regler", "marche": true, "spec": "2000 PSI max", "lexique": ["Jaw"],
-      "reglage": { "unite": "PSI", "max": 2000, "pas": 25, "echelle": 4000, "defaut": [2150, 2400] } },
+      "reglage": { "unite": "PSI", "min": 1000, "sourceMin": "PRO-OP-ITH-001", "max": 2000, "pas": 25, "echelle": 4000, "defaut": [800, 2400] } },
     { "id": "H19", "zone": "hydraulique", "point": "banc_setup", "texte": "Vérifier et ajuster la vitesse des fonctions de setup", "type": "inspecter", "marche": true, "essai": "Faire bouger chaque fonction de setup", "lexique": ["Setup"],
       "normal": "Mât, dump, slideover et actionneur bougent à vitesse douce et régulière, sans à-coup.",
       "defauts": [{ "constat": "Le dump bascule le mât d'un coup sec, beaucoup plus vite que les autres fonctions.", "note": "Réduire la vitesse du dump au banc de setup." }] },
