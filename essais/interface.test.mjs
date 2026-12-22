@@ -388,3 +388,33 @@ test('page sans menu (éléments absents) : sans erreur', () => {
 test('écran de la console : le mât se dit debout, incliné ou couché', () => {
   assert.deepEqual([0, 0.004, Math.PI / 6, Math.PI / 2].map(inclinaison), ['debout', 'debout', 'incliné de 30°', 'couché']);
 });
+
+test('entretien : des repères voisins s\'écartent, chacun se voit et se touche, sans quitter l\'écran ni leur pièce', async () => {
+  const { ecarte } = await import('../js/entretien.js'); let g = 7; const h = () => (g = g * 16807 % 2147483647) / 2147483647;
+  for (const [W, H] of [[360, 740], [740, 360], [390, 844], [800, 1280], [1280, 800], [1366, 650]]) for (let k = 0; k < 20; k++) {
+    const n = 4 + k, cx = 40 + h() * (W - 80), cy = 80 + h() * (H - 120), P = Array.from({ length: n }, (_, i) => (i === 1 ? null : { x: cx + (h() - 0.5) * 120, y: cy + (h() - 0.5) * 120 })); P[1] = { ...P[0] };   // deux à la même place
+    const E = ecarte(P.map(v => ({ ...v })), W, H);
+    for (let i = 0; i < n; i++) {
+      assert.ok(Math.hypot(E[i].x - P[i].x, E[i].y - P[i].y) < 110, `${W}×${H}, ${n} repères : l'un part à ${Math.round(Math.hypot(E[i].x - P[i].x, E[i].y - P[i].y))} points de sa pièce`);
+      if (P[i].x >= 16 && P[i].x <= W - 16 && P[i].y >= 16 && P[i].y <= H - 16) assert.ok(E[i].x >= 15 && E[i].x <= W - 15 && E[i].y >= 15 && E[i].y <= H - 15, 'sorti de l\'écran');
+      for (let j = i + 1; j < n; j++) { const x = 30 - Math.abs(E[i].x - E[j].x), y = 30 - Math.abs(E[i].y - E[j].y); assert.ok(x <= 0 || y <= 0 || x * y <= 300, `${W}×${H}, ${n} repères : un disque en cache un autre (${x.toFixed(0)}×${y.toFixed(0)})`); }
+    }
+  }
+  const loin = [{ x: 100, y: 100 }, { x: 200, y: 100 }]; assert.deepEqual(ecarte(loin.map(v => ({ ...v })), 1280, 800), loin);   // rien ne se touche : rien ne bouge
+});
+
+test('entretien : le regard compte la hauteur de l\'écran ; ce qu\'il dit voir est bien dans l\'image', async () => {
+  const { meilleurRegard } = await import('../js/entretien.js');
+  // quatre énergies posées comme sur la foreuse : panneau et vannes à hauteur de main, console et réservoir plus bas
+  const P = [[4.6, 1.5, -0.9], [2.2, 0.8, 0.9], [3.1, 1.05, 1.5], [4.9, 1.1, 0.7]].map(p => new THREE.Vector3(...p));
+  for (const [W, H, au] of [[360, 740, 3], [740, 360, 4], [390, 844, 3], [800, 1280, 4], [1280, 800, 4], [1366, 650, 4]]) {
+    let plus = 0;
+    for (const q of [new THREE.Vector3(0.4, 1.7, 0), new THREE.Vector3(3.4, 1.7, -2.3), new THREE.Vector3(7.8, 1.7, 1)]) {
+      const r = meilleurRegard(q, P, { fov: 68, aspect: W / H, W, H, haut: 70, bas: 60 }), cam = new THREE.PerspectiveCamera(68, W / H, 0.05, 60);
+      cam.rotation.order = 'YXZ'; cam.rotation.set(r.tangage, r.lacet, 0); cam.position.copy(q); cam.updateMatrixWorld();
+      for (const i of r.vus) { const s = P[i].clone().project(cam), x = (s.x + 1) / 2 * W, y = (1 - s.y) / 2 * H; assert.ok(s.z < 1 && x > 24 && x < W - 24 && y > 68 && y < H - 58, `${W}×${H} : repère ${i} dit à l'écran, il est à ${x.toFixed(0)}, ${y.toFixed(0)}`); }
+      plus = Math.max(plus, r.vus.length);
+    }
+    assert.ok(plus >= au, `${W}×${H} : ${plus} énergies à l'écran au mieux`);
+  }
+});

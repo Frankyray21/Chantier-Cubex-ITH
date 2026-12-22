@@ -5,7 +5,7 @@ import { hauteurSol } from './sol.js';
 
 // jusqu'où (m) le point (x, z) est entré dans l'emprise b d'une machine, élargie de r (épaules) : 0 ou moins, il est dehors
 const _q = new THREE.Vector3();
-const enfonce = (b, x, z, r) => { if (!b.actif) return 0; _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z) + r; };
+export const enfonce = (b, x, z, r) => { if (!b.actif) return 0; _q.set(x, 0, z).applyMatrix4(b.inv); const l = b.local; return Math.min(_q.x - l.min.x, l.max.x - _q.x, _q.z - l.min.z, l.max.z - _q.z) + r; };
 
 export class Controles {
   constructor(camera, dom, ch) {
