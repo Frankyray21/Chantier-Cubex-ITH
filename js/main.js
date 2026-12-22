@@ -478,7 +478,8 @@ function prepareRenduDirect() {
   if (params.get('partie')) { jeu.demarreReperer(params.get('partie').split(',')); }
 
   // (v62) interface selon l'appareil : souris verrouillée, touche E, aide H, plein écran, vibration, premiers pas, texte
-  window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell,
+  // une fenêtre qui s'ouvre (aide H, plan) relâche tout, et les touches ne vont plus à la foreuse ni à la marche derrière elle
+  const ui = window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell, onFenetre: () => { ctl.touches.clear(); pil?.console.oublieTouches(); },
     tactile: apk || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) });
 
   // (v64) son d'ambiance spatial (suit l'état des machines) et plan du chantier
@@ -492,6 +493,7 @@ function prepareRenduDirect() {
     const dt = Math.min(horloge.getDelta(), 0.05);
     if (window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     else if (window.__vueDessus) { camera.position.set(9, 26, 0.01); camera.lookAt(9, 0, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
+  ctl.occupe = ui.fenetreOuverte; if (pil) pil.console.occupee = ui.fenetreOuverte;
     else ctl.maj(dt);
     arro.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     ch.maj(dt);

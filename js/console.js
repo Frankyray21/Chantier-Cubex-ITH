@@ -397,7 +397,7 @@ export class ConsoleIP67 {
       if (this.racine.hidden) return;
       if (e.target.closest?.('input,textarea')) return;
       const c = e.code;
-      if (on && T.has(c)) return; on ? T.add(c) : T.delete(c);
+      if (on && (T.has(c) || this.occupee?.())) return; on ? T.add(c) : T.delete(c);   // fenêtre ouverte par-dessus (aide, bilan) : la touche est pour elle
       // rangée du bas si Maj était tenue À L'APPUI : Maj pressée ou lâchée entre-temps ne change pas la touche qu'on relâche
       // (4 tenu, Maj, puis 4 relâché laissait l'avance rapide enfoncée)
       const bas = this.majTenue(c) ? 1 : 0;

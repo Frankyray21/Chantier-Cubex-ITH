@@ -62,7 +62,7 @@ export class Controles {
     this.verrouille = false;
     document.addEventListener('pointerlockchange', () => { this.verrouille = document.pointerLockElement === dom; this.onVerrou?.(this.verrouille); });
     addEventListener('keydown', e => {
-      if (e.target.closest?.('input,textarea,select')) return; this.touches.add(e.code);
+      if (e.target.closest?.('input,textarea,select') || this.occupe?.()) return; this.touches.add(e.code);   // aide ou plan ouverts : on ne marche pas derrière
       // E : agir sur l'objet visé au centre de l'écran (ordinateur) ; pas en vue fixe (console de la Cubex)
       if (e.code === 'KeyE' && this.actif && this.marche && !e.repeat) this.onChoix?.(innerWidth / 2, innerHeight / 2);
     });
