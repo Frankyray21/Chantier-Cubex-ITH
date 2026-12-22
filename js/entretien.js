@@ -371,9 +371,10 @@ export class Entretien {
     $('#ent-annule').onclick = () => this.fermeCarte();
     $('#ent-cadenasse').onclick = () => {
       const r = (remise ? remet : cadenasse)(this.fiche, p, id); this.sauve();
-      if (!r.ok && r.avant) {
-        this.toast(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
-          : `Pas encore : d'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`, 4800); return;
+      if (!r.ok && r.avant) {   // le refus s'écrit dans la carte : en message bref, il passait derrière elle au téléphone
+        $('#ent-refus-txt').textContent = fr(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
+          : `D'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`);
+        const refus = $('#ent-refus'); refus.hidden = false; refus.scrollIntoView?.({ block: 'nearest' }); return;
       }
       this.fermeCarte(); this.majPhase(!!r.fini && !remise);
       if (r.fini) this.toast(remise ? 'Foreuse remise en service. Touchez « Voir la fiche remplie ».' : 'Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200);
@@ -424,6 +425,7 @@ export class Entretien {
           : `${fmt(e.valeur)} ${u} : hors spec, ${ecartSpec(t.reglage, e.valeur)}. Spec : ${esc(specDe(t))}. Il fallait tourner la vis jusqu'à la zone verte avant de valider.`);
       };
     } else {
+      <section class="ent-verdict faux" id="ent-refus" role="alert" hidden><h3>Pas encore</h3><p id="ent-refus-txt"></p></section>
       for (const b of document.querySelectorAll('#ent-carte .ent-choix button')) b.onclick = () => {
         const v = repond(t, e, b.dataset.c);
         // la réponse dit à quoi sert ce qu'on a touché et où le lire, et elle reste à l'écran

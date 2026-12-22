@@ -227,14 +227,14 @@ test('entretien : « Menu » au milieu garde les réponses ; revenir demande si 
     // jusqu'au bout : cadenas posés, lignes faites, puis la remise en service avant la fiche corrigée
     e = neuf(); e.ouvre(); e.choisitZone('tram'); const suite = $('#ent-btn-suite'), fait = id => { e.carteEnergie(id); $('#ent-cadenasse').onclick(); };
     if (e.p.phase === 'marche') suite.onclick();
-    fait('air'); assert.match(dits.at(-1), /^Pas encore : d'abord « Électricité 600 V »/); assert.deepEqual(e.p.energies, {});
+    fait('air'); assert.equal($('#ent-refus').hidden, false, 'le refus est écrit dans la carte'); assert.match($('#ent-refus-txt').textContent, /^D'abord «\sÉlectricité 600 V\s»/); assert.equal($('#ent-carte').hidden, false); assert.deepEqual(e.p.energies, {});
     for (const id of ['electricite', 'eau', 'hydraulique', 'air', 'essai']) fait(id);
     assert.equal(e.p.phase, 'arret'); assert.equal(suite.textContent, 'Remettre en service');
     for (const t of e.p.taches) repond(t, e.p.etats[t.id], t.type === 'inspecter' ? (e.p.etats[t.id].defaut ? 'afaire' : 'verifie') : t.type === 'changer' ? t.choix[0] : null);
     suite.onclick(); assert.equal(e.p.phase, 'remise'); assert.equal(suite.textContent, 'Voir la fiche remplie'); assert.match($('#ent-phase').textContent, /^Remise en service · 0 \/ 3$/);
     // la fiche demandée avec le cadenas encore posé : on le dit avant de corriger
     suite.onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, /Terminer en laissant votre cadenas sur la foreuse \?/); $('#ent-rester').onclick();
-    fait('cadenas'); assert.match(dits.at(-1), /^Faites d'abord le tour/); for (const id of ['degage', 'cadenas', 'energies']) fait(id);
+    fait('cadenas'); assert.match($('#ent-refus-txt').textContent, /^Faites d'abord le tour/); for (const id of ['degage', 'cadenas', 'energies']) fait(id);
     suite.onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, /Cadenassage : Foreuse remise en service\. 2 gestes dans le mauvais ordre\./);
   } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });
