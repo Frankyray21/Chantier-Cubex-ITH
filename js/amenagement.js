@@ -546,8 +546,9 @@ export class Amenagement {
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
   origine() {
     for (const e of this.liste.filter(x => x.ajoute)) {
-      e.racine.removeFromParent(); e.solide?.vide();
-      this.liste.splice(this.liste.indexOf(e), 1);
+      e.racine.removeFromParent(); this.liste.splice(this.liste.indexOf(e), 1);
+      // son emprise sort de la liste des obstacles (elle y restait, vide, à chaque remise à l'origine)
+      const k = this.ch.solides.indexOf(e.solide); if (k >= 0) this.ch.solides.splice(k, 1);
     }
     for (const e of this.liste) { e.racine.position.copy(e.origine.p); e.racine.quaternion.copy(e.origine.q); e.racine.visible = true; }
     this.choisit(null); this.fin(); this.majCatalogue();

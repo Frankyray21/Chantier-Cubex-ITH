@@ -11,7 +11,7 @@ function fantome(ch, objet, id, marge = 0.25) {
   const b = new THREE.Box3().setFromObject(objet).expandByScalar(marge), t = b.getSize(new THREE.Vector3());
   const m = new THREE.Mesh(new THREE.BoxGeometry(t.x, t.y, t.z), new THREE.MeshBasicMaterial({ visible: false }));
   b.getCenter(m.position); m.userData.acteur = id; ch.scene.add(m); ch.pickables.push(m);
-  ch.nettoyages.push(() => { ch.scene.remove(m); ch.pickables.splice(ch.pickables.indexOf(m), 1); });
+  ch.nettoyages.push(() => { ch.scene.remove(m); ch.pickables.splice(ch.pickables.indexOf(m), 1); m.geometry.dispose(); m.material.dispose(); });   // rien ne reste en mémoire de la carte graphique d'une partie à l'autre
   return m;
 }
 const dep = (o, dx, dy, dz) => o.position.add(U(dx, dy, dz));
