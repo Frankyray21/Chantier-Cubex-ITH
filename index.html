@@ -507,11 +507,12 @@
     /* entretien : la barre tient sur une rangée ; la carte couvrait « Menu » et la moitié de « Terminer » */
     #ent-hud { flex-wrap: nowrap; } #ent-hud button { padding: 7px 10px; white-space: nowrap; }
     #ent-hud .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ent-hud .pastille:first-child { display: none; }
-    /* ordonner : les boutons et le résultat à droite de la liste, qui montre quatre cartes (une ou deux avant, sur vingt) */
-    #ordonner .panneau { display: grid; grid-template: auto auto auto 1fr / 1fr 200px; column-gap: 12px; padding: 10px 14px; }
-    #ordonner h2, #ordonner .sous { grid-column: 1 / -1; } #ordonner .sous { font-size: 12.5px; line-height: 1.3; margin-bottom: 6px; }
-    #ordonner .defile { grid-area: 3 / 1 / 5 / 2; } #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; margin: 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding-inline: 10px; }
-    #ord-resultat { grid-area: 4 / 2; font-size: 13px; line-height: 1.35; overflow: auto; }
+    /* ordonner : la liste prend toute la hauteur ; titre, mode d'emploi (puis résultat) et boutons sont dans la colonne de droite */
+    #ordonner { padding: 8px; } #ordonner .panneau { width: min(860px, 100%); height: calc(100dvh / var(--zoom) - 16px); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) min(230px, 36vw / var(--zoom)); column-gap: 12px; padding: 8px 12px; }
+    #ordonner .defile { grid-area: 1 / 1 / -1 / 2; } #ordonner h2 { grid-area: 1 / 2; font-size: 16px; line-height: 1.2; margin-bottom: 4px; }
+    #ordonner .sous, #ord-resultat { grid-area: 2 / 2; margin: 0; font-size: 12.5px; line-height: 1.32; overflow: auto; overscroll-behavior: contain; } #ord-resultat { font-size: 13px; } #ord-resultat:empty { display: none; }
+    #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding: 7px 10px; }
+    #cartes { gap: 5px; } .carte { padding: 7px 8px; gap: 8px; font-size: 14px; line-height: 1.3; } .carte .poignee { margin: -7px -8px -7px 0; width: 44px; }
     #plan .panneau { padding: 8px 14px; } #plan .aide { margin: 2px 0 4px; }
     /* équipements : le panneau défile d'un bloc sous son titre, comme l'aménagement (deux listes de moins de 90 points) */
     #sim-equip { overflow-y: auto; overscroll-behavior: contain; } #sim-equip > * { flex: none; } .se-liste, .se-defile { max-height: none; overflow: visible; }
