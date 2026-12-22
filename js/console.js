@@ -89,6 +89,9 @@ body.grand-texte #pilote-conseil:not(.bande) { zoom: 1.15; }   /* « Texte : gra
 #pilote-conseil .repli2, #pilote-conseil .tourne { display: none; }
 #pilote-conseil .tourne.vu { display: block; margin-top: 6px; color: var(--jaune); font-size: 12px; }
 @media (max-width: 700px) { #pilote-conseil { font-size: 12px; } #pilote-hud .titre { display: none; } }
+/* petit téléphone : « Menu » passait à la ligne, sous la consigne qui le couvrait (« Texte : grand », 360 de large) */
+@media (max-width: 420px) { #pilote-hud { gap: 4px; flex-wrap: nowrap; } #pilote-hud .vues { padding: 4px; } #pilote-hud button { padding: 8px 7px; } }
+@media (max-width: 340px) { #pilote-hud button { padding: 8px 4px; } }
 /* (v71) téléphone à l'horizontale, console ouverte : la consigne tient dans une bande d'une ligne au-dessus de la console
    (elle recouvrait la console) ; un toucher la déplie en entier */
 #pilote-conseil.bande { left: max(4px, env(safe-area-inset-left)); right: calc(80px + env(safe-area-inset-right)); top: max(4px, env(safe-area-inset-top)); width: auto;
