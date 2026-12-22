@@ -485,12 +485,6 @@
     .ent-table th:nth-child(2), .ent-table td:nth-child(2) { display: none; } .ent-table td.c { width: 34px; }
   }
   body:has(#ent-choix:not([hidden]), #ent-carte:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
-  /* (v76) le menu tient sans défiler sur les petits téléphones : descriptions retirées à la verticale sous 680 points de
-     haut ; à l'horizontale, « Piloter » et ses trois départs sur une rangée, les huit autres activités sur deux rangées */
-  @media (max-width: 600px) and (max-height: 680px) { .choix small { display: none !important; } .choix > button, .choix > .piloter { min-height: 44px; }
-    .piloter .depart { flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; } }
-  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .choix > button, .choix > .piloter { min-height: 44px; }
-    .piloter { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .choix > .piloter { padding: 6px 12px; } .piloter .depart { margin-top: 0; } }
   /* petits écrans : rien de couvert, et assez de place pour ce qu'on y fait */
   @media (max-width: 600px) { body.pilote #version { display: none; } }   /* il se posait sur « Console » repliée */
   @media (max-height: 480px) and (orientation: landscape) {
@@ -551,6 +545,20 @@
     #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh / var(--zoom) - 36px); } #accueil p { margin-bottom: 8px; }
     .choix { gap: 8px; } .choix button, .piloter { padding: 10px 14px; } .hl-ligne { margin-top: 8px; }
   }
+  /* neuf activités au menu, sans défiler : « Piloter » et ses trois départs tiennent sur une rangée (texte à gauche, départs à
+     droite) entre les huit autres. Au téléphone, trois départs de même largeur, leur texte sur deux lignes au besoin, et pas de
+     descriptions sous 680 points de haut ; sur tablette tenue à la verticale, deux colonnes et les départs sous le texte */
+  @media (max-width: 600px) and (max-height: 680px) { .choix small { display: none !important; } .choix > button, .choix > .piloter { min-height: 44px; } }
+  @media (max-width: 600px) and (orientation: portrait) { .piloter .depart { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .piloter .depart .long { display: none; } .piloter .depart button { padding: 5px 6px; font-size: 13px; line-height: 1.2; text-align: center; } }
+  @media (min-width: 601px) and (max-width: 859px) and (min-height: 961px) { #accueil .panneau { width: min(880px, 100%); } .choix { grid-template-columns: 1fr 1fr; gap: 8px; } .choix > button { min-height: 100%; } .choix > .piloter { grid-column: 1 / -1; } }
+  @media (min-width: 860px) and (min-height: 501px), (min-width: 601px) and (min-height: 501px) and (max-height: 960px) {
+    .choix > .piloter { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-content: center; column-gap: 16px; min-height: 0; } .piloter > :not(.depart) { grid-column: 1; }
+    .piloter .depart { grid-area: 1 / 2 / span 2; align-self: center; margin-top: 0; flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; } }
+  @media (min-width: 860px) and (min-height: 681px) and (max-height: 860px) { .choix { gap: 8px; } .choix > button, .choix > .piloter { padding: 9px 14px; } }
+  @media (min-width: 860px) and (min-height: 501px) and (max-height: 680px) { body.grand-texte #accueil .panneau > p:first-of-type { display: none; } body.grand-texte :is(.choix > button, .choix > .piloter) { padding: 7px 14px; } }
+  @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .choix > button, .choix > .piloter { min-height: 44px; }
+    .choix > .piloter { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 5px 10px; } .piloter .depart { margin-top: 0; } .piloter .depart button { padding: 7px 9px; font-size: 13px; } }
+  @media (max-width: 600px) and (max-height: 500px) and (orientation: landscape) { .choix > button { padding-inline: 8px; font-size: 13px; } }
 </style>
 </head>
 <body>

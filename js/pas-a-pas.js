@@ -62,18 +62,22 @@ const STYLE = `#pas-a-pas { position: fixed; inset: 0; z-index: 15; display: gri
 #pas-a-pas .panneau:focus { outline: none; }
 #pas-a-pas h2 { margin: 0 0 4px; font-size: 21px; } #pas-a-pas h3 { margin: 14px 0 8px; font-size: 17px; }
 #pas-a-pas .sous { margin: 0 0 10px; color: var(--doux); font-size: 13.5px; }
+#pas-a-pas .note-serie { margin: 6px 0 0; }
 #pas-a-pas .barre-pas { height: 6px; border-radius: 3px; background: #3a3f45; margin: 0 0 10px; flex: none; } #pas-a-pas .barre-pas i { display: block; height: 100%; border-radius: 3px; background: var(--jaune); }
 #pas-a-pas .rappel { margin: 0; padding: 6px 0 6px 12px; border-left: 3px solid var(--rouge); font-size: 13.5px; line-height: 1.4; }
 #pas-a-pas .fait { margin: 10px 0 0; padding: 0; list-style: none; color: var(--doux); font-size: 13.5px; } #pas-a-pas .fait li { margin: 3px 0; }
 #pas-a-pas .gestes { display: grid; gap: 8px; } #pas-a-pas .gestes button { text-align: left; background: #262a2e; color: var(--texte); border: 1px solid var(--bord); font-weight: 500; line-height: 1.35; padding: 11px 12px; min-height: 48px; }
 #pas-a-pas .gestes button small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.4; }
 #pas-a-pas .gestes button.faux { border-color: var(--rouge); background: #2e1c19; opacity: 1; cursor: default; } #pas-a-pas .gestes button.plein { border-color: var(--jaune); }
-#pas-a-pas .dit { min-height: 21px; margin: 10px 0 0; font-size: 14px; }
+#pas-a-pas .dit { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #pas-a-pas ul { margin: 0; padding-left: 18px; } #pas-a-pas ul li { margin: 7px 0; } #pas-a-pas ul li p { margin: 2px 0 0; color: var(--doux); }
 #pas-a-pas .pied { margin: 12px 0 0; flex: none; } #pas-a-pas .defile { flex: 1 1 auto; min-height: 0; }
-body:has(#pas-a-pas:not([hidden])) :is(#version, #lien-unreal) { display: none; }
+body:has(#pas-a-pas:not([hidden])) :is(#version, #lien-unreal, #manette) { display: none !important; }
 @media (max-width: 600px) { #pas-a-pas { padding: 10px; } #pas-a-pas .panneau { max-height: calc(100dvh / var(--zoom) - 20px); padding: 12px; } #pas-a-pas h2 { font-size: 18px; } #pas-a-pas .pied button { flex: 1 1 auto; } }
-@media (max-height: 480px) { #pas-a-pas { padding: 8px; } #pas-a-pas .panneau { max-height: calc(100dvh / var(--zoom) - 16px); padding: 10px 14px; } #pas-a-pas .gestes { grid-template-columns: 1fr 1fr; } #pas-a-pas .pied { margin-top: 8px; } #pas-a-pas .fait li:not(:last-child) { display: none; } }`;
+@media (max-height: 700px) { #pas-a-pas .fait li:not(:last-child) { display: none; } #pas-a-pas .fait { margin-top: 6px; } #pas-a-pas h3 { margin-top: 10px; } }
+@media (max-height: 480px) { #pas-a-pas { padding: 8px; } #pas-a-pas .panneau { max-height: calc(100dvh / var(--zoom) - 16px); padding: 10px 14px; } #pas-a-pas .gestes { grid-template-columns: 1fr 1fr; } #pas-a-pas .pied { margin-top: 8px; }
+  #pas-a-pas .jeu { position: relative; } #pas-a-pas .jeu .pied { position: absolute; top: 10px; right: 14px; margin: 0; } #pas-a-pas .jeu :is(h2, h2 + .sous) { margin-right: 220px; }
+  #pas-a-pas h2 { font-size: 17px; } #pas-a-pas .sous { margin-bottom: 6px; font-size: 13px; } #pas-a-pas .rappel { padding-block: 2px; font-size: 13px; line-height: 1.3; } #pas-a-pas h3 { margin: 6px 0; font-size: 15.5px; } #pas-a-pas .barre-pas { margin-bottom: 6px; height: 4px; } }`;
 
 /** Écran du mode : liste des séries, partie, bilan. ouvre(id) : va droit à une série. */
 export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_a_pas.json').then(r => r.json()) }) {
@@ -83,7 +87,7 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
   carte.append(corps, pied); racine.append(carte); document.head.append(el('style', '', '')); document.head.lastElementChild.textContent = STYLE; document.body.append(racine);
   let donnees = null, partie = null, dit = '';
   const bouton = (texte, f, classe = '') => { const b = el('button', classe, texte); b.type = 'button'; b.onclick = f; return b; };
-  const pose = (haut, gestes, bas) => { corps.replaceChildren(...haut, ...(gestes ? [gestes] : [])); pied.replaceChildren(...bas); corps.scrollTop = 0; };
+  const pose = (haut, gestes, bas) => { carte.className = `panneau${partie && !partie.finie ? ' jeu' : ''}`; corps.replaceChildren(...haut, ...(gestes ? [gestes] : [])); pied.replaceChildren(...bas); corps.scrollTop = 0; };
   const menu = () => bouton('Menu', () => { ferme(); onMenu(); }, 'sec'), autres = () => bouton('Autre série', choix, 'sec');
   const nb = s => gestesDe(donnees, s).length;
 
@@ -107,9 +111,9 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
     });
     const barre = el('div', 'barre-pas', '<i></i>'); barre.firstElementChild.style.width = `${Math.round(100 * k / G.length)}%`;
     const fait = el('ol', 'fait'); for (const x of G.slice(Math.max(0, k - 2), k)) fait.append(el('li', '', `✓ ${esc(x.texte)}`));
-    const message = el('p', 'dit', dit); message.setAttribute('role', 'status');
+    const message = el('p', 'dit', dit); message.setAttribute('role', 'status');   // la raison est déjà sur la carte : ici, pour le lecteur d'écran
     pose([el('h2', '', esc(p.titre)), el('p', 'sous', `Geste ${k + 1} sur ${G.length} · ${esc(p.procedure)}, ${esc(p.points)}`), barre,
-      el('p', 'rappel', `${esc(p.rappel.texte)}${p.rappel.page ? ` (page ${p.rappel.page})` : ''}`), ...(p.note ? [el('p', 'sous', esc(p.note))] : []), ...(k ? [fait] : []), el('h3', '', 'Quel est le prochain geste ?')], L, [menu(), autres()]);
+      el('p', 'rappel', `${esc(p.rappel.texte)}${p.rappel.page ? ` (page ${p.rappel.page})` : ''}`), ...(p.note && G[k - 1]?.partie !== p ? [el('p', 'sous note-serie', esc(p.note))] : []), ...(k ? [fait] : []), el('h3', '', 'Quel est le prochain geste ?')], L, [menu(), autres()]);
     corps.append(message);
   }
   function choisit(i) {
