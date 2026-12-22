@@ -1396,7 +1396,8 @@ export class Chantier {
     const n = (lot, nom) => this.noeud(lot, nom);
     // air
     this.acteur('whip_bp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_1'), 'Whip check — air basse pression');
-    this.acteur('whip_hp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_2'), 'Whip check — air haute pression');
+    // celui de la connexion à la foreuse (boyaux_sol.js) : la fiche D05 dit « raccordé à la foreuse sans dispositif de retenue »
+    this.acteur('whip_hp', this.whipCubex || n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_2'), 'Whip check — air haute pression');
     this.acteur('boyau_tresse', n(air, 'SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1'), 'Boyau tressé inox 800 °F (sortie du surcompresseur)');
     const bp = ['SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_1', 'SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_2', 'SM_AEE_P01_07_EMBOUT_MALE_1', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_2', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_3', 'SM_AEE_P01_06_ECROU_A_OREILLES_2'].map(x => n(air, x));
     this.acteur('joint_bp', bp[0], 'Joint du boyau d\'air basse pression', { pick: bp });
