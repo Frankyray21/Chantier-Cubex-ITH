@@ -273,7 +273,7 @@ export function conseilAjout(p) {
     if (h < 0) return ['Tête libre. Montez-la : joystick gauche vers le haut (W), ou avance rapide (colonne 4 en bas, Maj+4).' + mode, `Encore ${f2(h - 0.1)} m : il faut la place d'une tige de 5 pi.`];
     if (h > LEVEE) return ['Tête trop haute pour l\'aide-foreur. Descendez-la : joystick gauche vers le bas (S).' + mode, `De ${f2(h - LEVEE + 0.05)} m : il doit pouvoir y engager la tige à la main.`];
     if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
-    if (!tigeDuRack(p.ch)) return ['Plus de tige à prendre au rack : l\'exercice s\'arrête ici.', `${resteAuRack(p.ch) ? 'Celles qui restent font partie du décor. ' : ''}« Menu » montre le bilan.`];
+    if (!tigeDuRack(p.ch)) return [`Plus de tige à prendre au rack${resteAuRack(p.ch) ? ' : celles qui restent font partie du décor' : ''}. L'exercice s'arrête ici.`, '« Menu » montre le bilan.'];
     const non = devantLeRack(p.ch, p.ch.rackTiges.userData.prochain - 1); if (non) return [non[0], `${non[1]} La foreuse garde son état.`];
     return ['Tête relevée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Il prend une tige au rack et l\'engage à la main dans le saver sub.'];
   }

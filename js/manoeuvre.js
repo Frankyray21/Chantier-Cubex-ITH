@@ -86,7 +86,7 @@ export function devantLeRack(ch, rang) {
   const rack = ch.rackTiges, duRack = b => { for (let o = rack; o; o = o.parent) if (o === b.repere) return true; return b.repere === ch.aide; }; rack.updateWorldMatrix(true, false);
   const P = rack.userData.emplacement(rang).position.clone().applyMatrix4(rack.matrixWorld).addScaledVector(new THREE.Vector3(0, 0, 1).transformDirection(rack.matrixWorld).setY(0).normalize(), -0.33);   // son milieu, debout devant la tige
   const b = occupe((ch.obstacles?.() || ch.solides || []).filter(b => !duRack(b)), P), mur = Math.abs(P.z) > 2.45;   // comme le visiteur (controles.js, bornes)
-  return b || mur ? [`L'aide-foreur n'a pas de place devant le rack : ${mur ? 'la paroi est trop près' : b.repere === ch.foreur ? 'le foreur y est' : 'elle est occupée'}.`, 'Déplacez ou tournez le rack : « Menu », puis « Aménager la place de travail ».'] : null;
+  return b || mur ? [`Pas de place devant le rack pour l'aide-foreur : ${mur ? 'la paroi est trop près' : b.repere === ch.foreur ? 'le foreur y est' : 'un autre équipement y est'}. Déplacez ou tournez le rack.`, '« Menu », puis « Aménager la place de travail ».'] : null;
 }
 /**
  * u de 0 (tige penchée dans le rack, bras tendus) à 1 (tige tenue contre lui). D'abord la tige se redresse sur son pied (k), les
