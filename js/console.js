@@ -463,7 +463,7 @@ export class ConsoleIP67 {
   // ---------- disposition selon l'écran (js/console-echelle.js), le repli et le panneau « Écran » ----------
   echelle() {
     this.tactile = matchMedia('(pointer: coarse)').matches;
-    const avant = this.forme?.forme, f = this.forme = formeConsole({ l: innerWidth, h: innerHeight, tactile: this.tactile, grand: document.body.classList.contains('grand-texte'), marges: margesEcran() }), R = this.racine;
+    const f = this.forme = formeConsole({ l: innerWidth, h: innerHeight, tactile: this.tactile, grand: document.body.classList.contains('grand-texte'), marges: margesEcran() }), R = this.racine;
     this.tel = f.forme === 'paysage' || f.forme === 'portrait';
     R.dataset.forme = f.forme;
     for (const [c, oui] of [['tel', this.tel], ['dense', f.dense && !this.tel], ['basse', !!f.basse], ['tactile', this.tactile]]) R.classList.toggle(c, oui);
@@ -473,7 +473,9 @@ export class ConsoleIP67 {
     const aide = this.touches.find(([id]) => id === 'aide')[1]; aide.hidden = this.tactile && !this.tel; aide.textContent = this.tel ? 'Console' : 'Touches';
     if (aide.hidden && this.page === 'aide') this.page = 'princ';
     this.disposition();
-    if (avant && avant !== f.forme && !this.racine.hidden) this.surForme?.();   // téléphone tourné : la scène libre n'est plus la même
+    // téléphone tourné : la scène libre n'est plus la même, la vue se refait (au retour de la console s'il l'a été pendant un bilan)
+    if (this.racine.hidden || this.formeVue === f.forme) return;
+    const refaire = !!this.formeVue; this.formeVue = f.forme; if (refaire) this.surForme?.();
   }
   replie(oui) {
     this.racine.classList.toggle('replie', !!oui);
