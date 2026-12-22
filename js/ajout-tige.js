@@ -47,6 +47,9 @@ export function tigeDuRack(ch) {
   return r.children.find(o => !o.isMesh && o.position.distanceTo(P) < 0.02 && prenable(o)) || null;
 }
 
+// on en voit encore au rack, mais l'aide ne prend que celles du bout (rack.js) : les autres sont fondues dans le décor. On le dit.
+const resteAuRack = ch => ch.rackTiges?.userData.prochain > 0;
+
 // la pose de départ gardée par la scène (etatInitial) suit ce qui a changé de place : le retour au menu ne le ramène pas ailleurs
 const garde = (ch, racine) => racine.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });
 
@@ -206,7 +209,7 @@ export function commenceAjout(p) {
       const h = place(p);
       if (h < 0) return `La tige de 5 pi ne passe pas sous la tête : montez la tête de ${f2(h - 0.005)} m.`;
       if (h > LEVEE) return `Tête trop haute : l'aide-foreur ne peut pas y lever la tige. Descendez la tête de ${f2(h - LEVEE + 0.005)} m.`;
-      return tigeDuRack(p.ch) ? null : 'Plus de tige à prendre au rack.';
+      return tigeDuRack(p.ch) ? null : `Plus de tige à prendre au rack${resteAuRack(p.ch) ? ' : celles qui restent font partie du décor' : ''}.`;
     },
     envoie() {
       const T = p.tiges.at(-1), M = apporteTige(p.ch, p.anim, { mat: T.g.parent, pose: T.g.quaternion.clone(), x: xEngage(p), dx: p.s.dx, ang: p.s.ang, tours: TOURS_MAIN });
@@ -269,7 +272,7 @@ export function conseilAjout(p) {
     if (h < 0) return ['Tête libre. Montez-la : joystick gauche vers le haut (W), ou avance rapide (colonne 4 en bas, Maj+4).' + mode, `Encore ${f2(h - 0.1)} m : il faut la place d'une tige de 5 pi.`];
     if (h > LEVEE) return ['Tête trop haute pour l\'aide-foreur. Descendez-la : joystick gauche vers le bas (S).' + mode, `De ${f2(h - LEVEE + 0.05)} m : il doit pouvoir y engager la tige à la main.`];
     if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
-    if (!tigeDuRack(p.ch)) return ['Plus de tige à prendre au rack : l\'exercice s\'arrête ici.', ''];
+    if (!tigeDuRack(p.ch)) return ['Plus de tige à prendre au rack : l\'exercice s\'arrête ici.', `${resteAuRack(p.ch) ? 'Celles qui restent font partie du décor. ' : ''}« Menu » montre le bilan.`];
     return ['Tête relevée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Il prend une tige au rack et l\'engage à la main dans le saver sub.'];
   }
   if (ten >= 0 && ten === top - 1 && !(p.joints[ten].e > 0)) {   // tige ajoutée, pas encore vissée à celle des slips
@@ -303,7 +306,7 @@ export function conseilAjout(p) {
     return ['Course finie : la coche de la tige est à la table. Maintenant, ' + FERME, 'Les slips vont tenir le train pendant que la tête s\'en va.'];
   }
   if (s.tables < 0.95) return [`Finissez d'ouvrir : ${OUVRE}.`, ''];
-  const fini = g.foreReprise >= g.jointsSerres ? 'But atteint. Vous pouvez forer jusqu\'à la fin de la course, puis ajouter une autre tige.' : '';
+  const fini = g.foreReprise >= g.jointsSerres ? `But atteint. Vous pouvez forer jusqu\'à la fin de la course${tigeDuRack(p.ch) ? ', puis ajouter une autre tige' : '. C\'était la dernière tige à prendre au rack'}.` : '';
   if (!s.air) return ['On refore. Ouvrez l\'air : clavier 12, colonne 1 en haut (touche 1).' + mode, fini || 'Ici, l\'air haute pression est fourni.'];
   if (!s.eau) return ['Ouvrez l\'eau : clavier 12, colonne 2 en haut (touche 2).' + mode, fini || 'Jamais de forage sans eau : poussière de silice.'];
   if (s.w < 0.5) return ['Rotation avant : joystick droit vers le haut (↑).' + mode, fini];

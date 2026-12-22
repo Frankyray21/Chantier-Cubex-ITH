@@ -203,6 +203,15 @@ test('retour au menu pendant que l\'aide travaille : la tige est au mât, l\'aid
 test('rack vide de tiges à prendre : dit, sans impasse muette', () => {
   const { p, rackTiges } = monte(); rackTiges.userData.prochain = 8;   // les suivantes sont fondues dans le décor
   suis(p, () => /^Plus de tige à prendre au rack/.test(conseilAjout(p)[0])); assert.match(p.envoieAide(), /^Plus de tige/);
+  // on en voit encore huit au rack : l'écran dit pourquoi l'aide ne les prend pas, et par où sortir
+  assert.equal(conseilAjout(p)[1], 'Celles qui restent font partie du décor. « Menu » montre le bilan.'); assert.match(p.envoieAide(), /: celles qui restent font partie du décor\.$/);
+  rackTiges.userData.prochain = 0; assert.equal(conseilAjout(p)[1], '« Menu » montre le bilan.'); assert.equal(p.envoieAide(), 'Plus de tige à prendre au rack.');
+});
+
+test('dernière tige à prendre : le but atteint n\'invite pas à en ajouter une autre', () => {
+  for (const [prochain, dit] of [[10, /puis ajouter une autre tige\.$/], [9, /jusqu'à la fin de la course\. C'était la dernière tige à prendre au rack\.$/]]) {
+    const { p, rackTiges } = monte(); rackTiges.userData.prochain = prochain; suis(p, () => p.avancement().atteint); assert.match(conseilAjout(p)[1], dit);
+  }
 });
 
 test('menu, « Que faire ? » et bilan : le départ existe, et « Mât couché » mène à la suite', async () => {
