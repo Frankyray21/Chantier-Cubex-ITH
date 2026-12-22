@@ -98,7 +98,8 @@ test('D11 : la bit et le marteau sont sur l\'axe du trou, la bit dans les mains 
 test('D12 : le marteau est dans le collet, sur l\'axe du trou, et la main de l\'aide au collet', () => {
   const ch = auMat(); SCENARIOS.D12.applique(ch);
   assert.ok(ch.ecart(ch.marteauTete) < 1e-3, `marteau à ${ch.ecart(ch.marteauTete).toFixed(2)} m de l'axe`);
-  const m = ch.prise(ch.aide), a = ch.animCubex.axe(); assert.ok(Math.hypot(m.x - a.x, m.z - a.z) < 1e-3); assert.equal(ch.aide.userData.posture, 'accroupi');
+  const m = ch.prise(ch.aide), a = ch.animCubex.axe(), e = Math.hypot(m.x - a.x, m.z - a.z); assert.equal(ch.aide.userData.posture, 'accroupi');
+  assert.ok(e > 0.05 && e < 0.12, `mains à ${e.toFixed(2)} m de l'axe : au collet, sans que la tête entre dans la machine`);
 });
 
 test('D13 : le driver sub reste vissé au marteau porté à la main', () => {

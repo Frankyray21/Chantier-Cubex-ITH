@@ -83,7 +83,7 @@ const TAILLE_T1 = 0.966;
 const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
 // postures : [os, axe du travailleur (X latéral, Z avant), angle]. Les bras sont d'abord ramenés le long du corps
 // (le personnage est exporté bras écartés). debout ; mains (penché, bras tendus) ; porte (avant-bras devant, charge) ;
-// accroupi ; pousse (penché, bras tendus vers le haut : appuyer une tige au rack).
+// accroupi (mains au collet, sous les tables : D12) ; pousse (penché, bras tendus vers le haut : appuyer une tige au rack).
 const BRAS_LE_LONG = [['upperarm_l', 'Z', -0.62], ['upperarm_r', 'Z', 0.62], ['lowerarm_l', 'X', -0.14], ['lowerarm_r', 'X', -0.14]];
 const deuxP = (n, x, a) => [[n + '_l', x, a], [n + '_r', x, a]];
 const POSTURES = {
@@ -92,7 +92,7 @@ const POSTURES = {
     ...deuxP('thigh', 'X', -0.25), ...deuxP('calf', 'X', 0.42), ...deuxP('foot', 'X', -0.17), ...deuxP('upperarm', 'X', -1.05), ...deuxP('lowerarm', 'X', -0.25)],
   porte: [...BRAS_LE_LONG, ['spine_01', 'X', 0.08], ...deuxP('upperarm', 'X', -0.25), ...deuxP('lowerarm', 'X', -0.85)],
   accroupi: [...BRAS_LE_LONG, ...deuxP('thigh', 'X', -1.75), ...deuxP('calf', 'X', 2.2), ...deuxP('foot', 'X', -0.45),
-    ['spine_01', 'X', 0.3], ['spine_03', 'X', 0.2], ['neck_01', 'X', -0.35], ...deuxP('upperarm', 'X', -0.75), ...deuxP('lowerarm', 'X', -0.7)],
+    ['spine_01', 'X', 0.4], ['spine_03', 'X', 0.1], ['neck_01', 'X', -0.35], ...deuxP('upperarm', 'X', -0.8), ...deuxP('lowerarm', 'X', 0.14)],
   pousse: [...BRAS_LE_LONG, ['spine_01', 'X', 0.14], ['spine_03', 'X', 0.1], ['neck_01', 'X', -0.2],
     ...deuxP('thigh', 'X', -0.12), ...deuxP('calf', 'X', 0.2), ...deuxP('upperarm', 'X', -1.35), ...deuxP('lowerarm', 'X', -0.35)],
 };

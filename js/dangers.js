@@ -28,12 +28,12 @@ const bande = ch => { const r = ch.equipements?.find(e => e.id === 'r55')?.racin
 // marteau de D12 y étaient posés, dans le mât, à côté du trou.
 const axeTrou = ch => ch.animCubex.axe().setY(0);
 // L'aide-foreur au mât, là où il travaille quand il dévisse une tige (manoeuvre.js) : côté libre, face à la machine, les mains
-// (de la posture demandée) sur l'axe du trou. Rend le point de prise entre ses deux paumes.
-function aideAuTrou(ch, posture) {
+// (de la posture demandée) sur l'axe du trou, ou à recul mètres devant. Rend le point de prise entre ses deux paumes.
+function aideAuTrou(ch, posture, recul = 0) {
   const A = axeTrou(ch), d = A.clone().sub(monde(ch.cubex)).setY(0).normalize(), a = ch.aide;
   a.position.set(A.x, 0, A.z); a.rotation.set(0, Math.atan2(-d.x, -d.z), 0); ch.posture(a, posture);
   const p = ch.prise(a);
-  a.position.set(2 * A.x - p.x, 0, 2 * A.z - p.z); ch.posture(a, posture);
+  a.position.set(2 * A.x - p.x + recul * d.x, 0, 2 * A.z - p.z + recul * d.z); ch.posture(a, posture);
   return ch.prise(a);
 }
 // Changement de bit (D11) : le train est sorti du trou, la tête est levée avec le marteau, la bit est tenue juste dessous.
@@ -141,7 +141,7 @@ export const SCENARIOS = {
   D12: {
     mat: true, modifie: ['aide_foreur', 'marteau_tete'], cibles: ['aide_foreur', 'marteau_tete'],
     applique(ch) {
-      aideAuTrou(ch, 'accroupi');
+      aideAuTrou(ch, 'accroupi', 0.1);   // les mains au collet, sous les tables, la tête devant le gearbox et non dedans
       const A = axeTrou(ch), m = ch.marteauTete;   // la foreuse a pu être déplacée
       m.position.set(A.x, -0.55, A.z); m.quaternion.identity(); m.visible = true;
     },
