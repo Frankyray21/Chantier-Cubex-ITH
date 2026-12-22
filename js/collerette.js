@@ -15,6 +15,7 @@ export function colleretteTrou() {
   for (let i = 0; i < 3; i++) { g.font = '700 150px Arial, sans-serif'; g.fillText('TROU', 256 + 512 * i, 118, 470); g.font = '700 118px Arial, sans-serif'; g.fillText('DESCENDANT', 256 + 512 * i, 268, 470); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const m = new THREE.Mesh(new THREE.CylinderGeometry(RAYON(HAUT) + JEU, RAYON(BAS) + JEU, HAUT - BAS, 48, 1, true), new THREE.MeshStandardMaterial({ name: 'Collerette_Trou', map: t, roughness: 0.55 }));
-  m.name = 'Collerette_Trou_Descendant'; m.position.y = (BAS + HAUT) / 2; m.castShadow = false; m.receiveShadow = true;
+  m.name = 'Collerette_Trou_Descendant'; m.position.y = (BAS + HAUT) / 2; m.rotation.y = -Math.PI / 4;   // un des trois textes fait face à l'allée (vers +x et -z)
+  m.castShadow = false; m.receiveShadow = true;
   return m;
 }
