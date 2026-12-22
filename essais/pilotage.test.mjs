@@ -200,6 +200,20 @@ test('eau coupée en forant : la foreuse s\'arrête toute seule, l\'alarme et la
   assert.ok(p.demarre()); fore(); joue(p, 3); assert.ok(p.fore && p.s.fond < f - 0.01, 'eau ouverte : elle fore'); assert.deepEqual(dits, []);
 });
 
+test('arrêt d\'urgence en forant : seul son message s\'affiche, et il fait chercher la cause ; rien ne pousse à rouvrir l\'air', () => {
+  for (const tenu of [true, false]) {
+    const { p, ch, dits } = monte(); Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }); p.s.air = p.s.eau = true; joue(p, 3); assert.deepEqual(dits, []);
+    p.urgence(true); if (!tenu) p.cmd.joyD = p.cmd.joyG = 0; joue(p, 6);
+    assert.deepEqual(dits.splice(0).map(d => d.t), ['Arrêt d\'urgence : groupe arrêté, air fermé. Trouvez la cause avant de tirer le bouton.']); assert.deepEqual([...p.actives.keys()], ['estop']);
+    assert.match(conseil(p, ch), /^Arrêt d'urgence enfoncé\. Trouvez d'abord la cause.*bouton rouge.*redémarrez le groupe/);
+    // démarrer quand même : refusé, et dit à chaque appui
+    for (let i = 0; i < 2; i++) { assert.equal(p.demarre(), false); dit(dits, /^Arrêt d'urgence enfoncé : trouvez d'abord la cause/); }
+    p.cmd.joyD = p.cmd.joyG = 0; p.urgence(false); joue(p, 1); assert.deepEqual([...p.actives.keys()], []); assert.match(conseil(p, ch), /^Démarrez le groupe/); assert.ok(p.demarre());
+    // air resté fermé, groupe en marche : là, le message sur l'air est utile
+    p.cmd.joyG = -1; joue(p, 2); dit(dits, /^Marteau au fond, air coupé.*Ouvrez l'air/);
+  }
+});
+
 test('train échappé hors de portée de la tête : le pilotage le sait', () => {
   const { p, dits } = monte(); assert.equal(p.perdu(), false);
   // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre

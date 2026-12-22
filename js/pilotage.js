@@ -317,9 +317,10 @@ export class Pilotage {
 
   // ---------- groupe hydraulique et arrêt d'urgence (clavier 8, bouton vert / rouge ; E-STOP) ----------
   demarre() {
-    if (this.s.estop) { this.alarme('estop', 'Arrêt d\'urgence enfoncé : tirez le bouton rouge avant de redémarrer.', true); return false; }
+    for (const k of ['estopD', 'neutre']) this.efface(k);   // un refus se redit à chaque appui
+    if (this.s.estop) { this.alarme('estopD', 'Arrêt d\'urgence enfoncé : trouvez d\'abord la cause, puis tirez le bouton rouge avant de redémarrer.', true); return false; }
     if (Math.abs(this.cmd.joyG) > 0.1 || Math.abs(this.cmd.joyD) > 0.1) { this.alarme('neutre', 'Joysticks hors du neutre : le groupe ne démarre pas.'); return false; }
-    this.efface('neutre'); this.efface('eau'); this.s.pompe = true; this.evenement('pompe'); return true;
+    this.efface('eau'); this.s.pompe = true; this.evenement('pompe'); return true;
   }
   arrete() { this.s.pompe = false; }
   // arrêt automatique sur manque d'eau : transmetteur LOW WATER PRESSURE « shut off » (F21, rep. 1), le même que l'entretien
@@ -330,8 +331,8 @@ export class Pilotage {
   }
   urgence(enfonce) {
     this.s.estop = enfonce;
-    if (enfonce) { this.s.pompe = false; this.s.air = false; this.alarme('estop', 'Arrêt d\'urgence : groupe arrêté, air fermé.', true); }
-    else this.efface('estop');
+    if (enfonce) { this.s.pompe = false; this.s.air = false; this.alarme('estop', 'Arrêt d\'urgence : groupe arrêté, air fermé. Trouvez la cause avant de tirer le bouton.', true); }
+    else { this.efface('estop'); this.efface('estopD'); }
   }
 
   // ---------- mise en place : mât, glissière, pivot, stingers ----------
@@ -567,7 +568,7 @@ export class Pilotage {
           }
           if (auFond && s.air && s.w > 0.5 && !pousse) this.alarme('poussee', 'Marteau au fond, mais rien ne le pousse : pas de foration. Montez Pull-Down ou baissez Hold Back.');
           else this.efface('poussee');
-          if (auFond && s.v < -0.01 && !s.air) this.alarme('air', 'Marteau au fond, air coupé : pas de foration. Ouvrez l\'air (clavier 12, colonne 1).');
+          if (auFond && s.v < -0.01 && !s.air && s.pompe) this.alarme('air', 'Marteau au fond, air coupé : pas de foration. Ouvrez l\'air (clavier 12, colonne 1).');
           else this.efface('air');
         }
         mini = Math.max(mini, lim);
