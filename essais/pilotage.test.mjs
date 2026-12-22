@@ -137,3 +137,29 @@ test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
     if (refuse) dit(dits, /L'aide-foreur est à moins de 1,5 m du mât/); else assert.deepEqual(dits.splice(0), []);
   }
 });
+
+test('slips : ils ne se ferment pas sur une tige qui tourne', () => {
+  const { p, dits } = monte();
+  p.cmd.mode = 'forage'; p.cmd.joyD = 0.5; joue(p, 1); dits.length = 0;
+  p.cmd.boutons.add('slips:haut'); joue(p, 2); assert.equal(p.tenue, -1); assert.ok(p.s.tables >= 0.3); dit(dits, /tige qui tourne : arrêtez la rotation/);
+  p.cmd.boutons.clear(); p.cmd.joyD = 0; joue(p, 2); p.cmd.boutons.add('slips:haut'); joue(p, 2);
+  assert.equal(p.tenue, p.tiges.length - 1, 'rotation arrêtée, coche à la table : la tige du haut est prise');
+});
+
+test('bout de course : la tête le dit au lieu de s\'arrêter sans raison', () => {
+  const { p, dits } = monte();
+  p.cmd.mode = 'forage'; p.s.air = p.s.eau = true; p.cmd.pullDown = 1; p.cmd.joyD = 1; p.cmd.joyG = -1; joue(p, 40);
+  assert.ok(p.s.profondeur > 0.2, 'elle a foré'); dit(dits, /Tête au bas de sa course.*Relâchez l'avance/);
+  const f = p.s.fond; joue(p, 5); assert.ok(f - p.s.fond < 0.01, 'le trou ne s\'approfondit plus sans la tête');
+  p.cmd.joyD = 0; p.cmd.joyG = 1; joue(p, 40); dit(dits, /Tête en haut de sa course/);
+});
+
+test('train échappé hors de portée de la tête : le pilotage le sait', () => {
+  const { p, dits } = monte(); assert.equal(p.perdu(), false);
+  // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre
+  p.tiges.pop(); p.joints.pop(); p.saver = { e: 0, casse: false };
+  const n = p.tiges.length; for (let i = 0; i < n; i++) p.tiges[i].x = X_JOINT - (n - i) * L_TIGE;
+  p.tenue = n - 1; p.s.tables = 0; p.s.dx = 0.6; p.cmd.mode = 'forage'; joue(p, 0.1); assert.equal(p.perdu(), false);
+  tient(p, 'forage', 'slips:bas', 1.5);
+  dit(dits, /Train échappé/); assert.equal(p.perdu(), true);
+});

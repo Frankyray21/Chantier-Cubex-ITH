@@ -130,6 +130,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
       return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', ''];
     }
+    if (p.perdu()) return ['Le train est tombé dans le trou, hors de portée de la tête : la remontée s\'arrête ici. Avisez le superviseur.', 'Les slips se sont ouverts sans que le train pende à la tête. Pour recommencer l\'exercice, rechargez la page.'];
     const rack = ch.rackTiges?.userData;
     if (rack && rack.prochain >= rack.capacite) return ['Le rack est plein : la remontée s\'arrête ici.', 'Les tiges sorties sont au rack ; la suite du train reste dans le trou, prise par les slips.'];
     if (top < 1) return ['Dernière tige du trou.', ''];

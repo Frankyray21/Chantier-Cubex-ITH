@@ -162,6 +162,8 @@ export class Pilotage {
   // course de la tête quand le haut de la tige vissée au saver sub est en x, engagement e
   dxDe(xHaut, e) { return xHaut + (TOURS - e) * PAS + SAVER_BAS - MAST.carriageX; }
   bout() { return MAST.carriageX + this.s.dx - SAVER_BAS; }   // bout du saver sub (repère du mât)
+  // train tombé trop bas dans le trou : la tête, même au bas de sa course, n'atteint plus la tige du haut
+  perdu() { const n = this.tiges.length; return n > 0 && !this.s.transport && this.saver.e <= 0 && this.dxDe(this.haut(n - 1), 0) < DX_MIN; }
   haut(i) { return this.tiges[i].x + L_TIGE; }
 
   // ---------- alarmes ----------
@@ -367,6 +369,12 @@ export class Pilotage {
     const travers = this.tiges.findIndex((t, i) => t.x < X_TABLE - 0.02 && this.haut(i) > X_TABLE - 0.02 && t.g.visible !== false);
     if (travers < 0) { s.tables = Math.max(0, s.tables - dt / 1.2); return; }
     const ecart = this.haut(travers) - X_TABLE;
+    // tige qui tourne avec la tête : ses méplats ne se présentent pas aux mâchoires
+    if (this.tenue < 0 && Math.abs(s.w) > 0.3 && this.saver.e > 0 && this.grappes().at(-1).includes(travers)) {
+      s.tables = Math.max(0.3, s.tables - dt / 1.2);
+      if (s.tables <= 0.3) this.alarme('coche', 'Les slips frappent la tige qui tourne : arrêtez la rotation avant de les fermer.', true);
+      return;
+    }
     if (Math.abs(ecart) <= TOL_COCHE || this.tenue === travers) {
       s.tables = Math.max(0, s.tables - dt / 1.2);
       if (s.tables <= 0.02 && this.tenue < 0) { this.tenue = travers; this.recaleTenue = -ecart; }
@@ -483,6 +491,10 @@ export class Pilotage {
       }
       if (dx < mini) { dx = mini; if (s.v < -0.01) s.pAvance = 90; }
       s.dx = Math.min(DX_MAX, Math.max(DX_MIN, dx));
+      // bout de course du chariot : la tête s'arrêtait sans rien dire (en forant, la foration aussi)
+      if (s.v < -0.01 && s.dx <= DX_MIN + 1e-6) this.alarme('course', 'Tête au bas de sa course : elle ne descend plus. Relâchez l\'avance (joystick gauche).');
+      else if (s.v > 0.01 && s.dx >= DX_MAX - 1e-6) this.alarme('course', 'Tête en haut de sa course : elle ne monte plus. Relâchez l\'avance (joystick gauche).');
+      else this.efface('course');
       if (fore) s.pAvance = 30 + 70 * this.cmd.pullDown;
       this.fore = fore;
       if (gT) this.placeGrappe(gT, top, this.bout() - (TOURS - this.saver.e) * PAS - L_TIGE);
