@@ -135,6 +135,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, on
   let tourneDit = false;
   const verifieOrientation = () => {
     if (!cell || tourneDit || accueilVisible() || !matchMedia('(orientation: portrait)').matches) return;
+    if (!$('#toast').hidden) { setTimeout(verifieOrientation, 500); return; }   // la consigne de l'activité se lit d'abord
     tourneDit = true; toast('Conseil : tournez le téléphone à l\'horizontale pour mieux voir le chantier.', 4200);
   };
   new MutationObserver(verifieOrientation).observe($('#accueil'), { attributes: true, attributeFilter: ['hidden'] });

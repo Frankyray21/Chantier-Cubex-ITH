@@ -109,11 +109,12 @@
   #bandeau::before { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px #000; animation: pouls 1.2s infinite; }
   #bandeau.entre .corps { animation: entre .28s ease-out; }
   @keyframes entre { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { #bandeau::before, #bandeau.entre .corps, #toast.anim { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { #bandeau::before, #bandeau.entre .corps, #toast.anim, #toast .anim { animation: none !important; } }
   @keyframes pouls { 50% { transform: scale(1.45); } }
   /* message bref */
   #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
-  #toast.anim { animation: monte .3s ease-out; }
+  #toast.anim, #toast .anim { animation: monte .3s ease-out; }
+  #toast div + div { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--bord); }   /* deux messages de suite, l'un sous l'autre */
   #accueil:not([hidden]) ~ #toast { z-index: 25; pointer-events: none; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
@@ -672,7 +673,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
   <div class="pied" style="margin:14px 0 0"><button id="hl-fermer" class="sec">Fermer</button><button id="hl-valider" class="sec">Valider</button><button id="hl-telecharger">Télécharger le jeu</button></div>
 </div></div>
 <div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
-<div id="toast" hidden role="status" aria-live="polite"></div>
+<div id="toast" hidden role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="aide-touches" hidden><div class="panneau" role="dialog" aria-labelledby="aide-titre">
   <h2 id="aide-titre">Commandes</h2>
   <dl id="aide-ordi">
