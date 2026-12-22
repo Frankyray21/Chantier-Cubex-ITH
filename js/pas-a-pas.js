@@ -68,6 +68,7 @@ const STYLE = `#pas-a-pas { position: fixed; inset: 0; z-index: 15; display: gri
 #pas-a-pas .fait { margin: 10px 0 0; padding: 0; list-style: none; color: var(--doux); font-size: 13.5px; } #pas-a-pas .fait li { margin: 3px 0; }
 #pas-a-pas .gestes { display: grid; gap: 8px; } #pas-a-pas .gestes button { text-align: left; background: #262a2e; color: var(--texte); border: 1px solid var(--bord); font-weight: 500; line-height: 1.35; padding: 11px 12px; min-height: 48px; }
 #pas-a-pas .gestes button small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.4; }
+@media (pointer: fine) { #pas-a-pas .gestes button[data-touche]::before { content: attr(data-touche) '. '; color: var(--doux); } }   /* les touches 1 à 4, au clavier */
 #pas-a-pas .gestes button.faux { border-color: var(--rouge); background: #2e1c19; opacity: 1; cursor: default; } #pas-a-pas .gestes button.plein { border-color: var(--jaune); }
 #pas-a-pas .dit { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #pas-a-pas ul { margin: 0; padding-left: 18px; } #pas-a-pas ul li { margin: 7px 0; } #pas-a-pas ul li p { margin: 2px 0 0; color: var(--doux); }
@@ -84,8 +85,10 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
   const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = fr(h); return e; };
   const racine = el('div'), carte = el('div', 'panneau'), corps = el('div', 'defile'), pied = el('div', 'pied');
   racine.id = 'pas-a-pas'; racine.hidden = true; carte.tabIndex = -1; carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-label', 'Changer le marteau, geste par geste');
-  carte.append(corps, pied); racine.append(carte); document.head.append(el('style', '', '')); document.head.lastElementChild.textContent = STYLE; document.body.append(racine);
-  let donnees = null, partie = null, dit = '';
+  // la réponse au dernier choix, pour le lecteur d'écran (à l'écran, elle est sur la carte et dans les gestes faits)
+  const message = el('p', 'dit'); message.setAttribute('role', 'status');
+  carte.append(corps, pied); racine.append(carte, message); document.head.append(el('style', '', '')); document.head.lastElementChild.textContent = STYLE; document.body.append(racine);
+  let donnees = null, partie = null;
   const bouton = (texte, f, classe = '') => { const b = el('button', classe, texte); b.type = 'button'; b.onclick = f; return b; };
   const pose = (haut, gestes, bas) => { carte.className = `panneau${partie && !partie.finie ? ' jeu' : ''}`; corps.replaceChildren(...haut, ...(gestes ? [gestes] : [])); pied.replaceChildren(...bas); corps.scrollTop = 0; };
   const menu = () => bouton('Menu', () => { ferme(); onMenu(); }, 'sec'), autres = () => bouton('Autre série', choix, 'sec');
@@ -102,7 +105,7 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
     pose([el('h2', '', 'Changer le marteau, geste par geste'), el('p', 'sous', 'Choisissez à chaque fois le prochain geste. Un geste trop tôt est refusé, avec la raison et la page de la procédure.')], L, [menu()]);
     carte.focus({ preventScroll: true });
   }
-  function joue(s) { partie = new Partie(donnees, s); dit = ''; montre(); }
+  function joue(s) { partie = new Partie(donnees, s); message.textContent = ''; montre(); carte.focus({ preventScroll: true }); }
   function montre() {
     const { G, k } = partie, g = G[k], p = g.partie, L = el('div', 'gestes');
     partie.offre.forEach((i, n) => {
@@ -111,16 +114,14 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
     });
     const barre = el('div', 'barre-pas', '<i></i>'); barre.firstElementChild.style.width = `${Math.round(100 * k / G.length)}%`;
     const fait = el('ol', 'fait'); for (const x of G.slice(Math.max(0, k - 2), k)) fait.append(el('li', '', `✓ ${esc(x.texte)}`));
-    const message = el('p', 'dit', dit); message.setAttribute('role', 'status');   // la raison est déjà sur la carte : ici, pour le lecteur d'écran
     pose([el('h2', '', esc(p.titre)), el('p', 'sous', `Geste ${k + 1} sur ${G.length} · ${esc(p.procedure)}, ${esc(p.points)}`), barre,
       el('p', 'rappel', `${esc(p.rappel.texte)}${p.rappel.page ? ` (page ${p.rappel.page})` : ''}`), ...(p.note && G[k - 1]?.partie !== p ? [el('p', 'sous note-serie', esc(p.note))] : []), ...(k ? [fait] : []), el('h3', '', 'Quel est le prochain geste ?')], L, [menu(), autres()]);
-    corps.append(message);
   }
   function choisit(i) {
     const r = partie.choisit(i); if (!r) return;
     const y = corps.scrollTop;
     if (partie.finie) return bilan();
-    dit = r.juste ? '' : `✕ ${esc(r.texte)}`; montre();
+    message.textContent = `${r.juste ? '✓' : '✕'} ${r.texte}`; montre();
     if (!r.juste) corps.scrollTop = y;   // même question : la liste ne saute pas sous le doigt
     carte.focus({ preventScroll: true });
   }
@@ -145,7 +146,7 @@ export function installePasAPas({ onMenu, lis = () => fetch('donnees/gestes_pas_
       racine.hidden = false; if (!donnees) { pose([el('p', '', 'Chargement…')], null, [menu()]); }
       try { donnees ||= await lis(); } catch (_) { pose([el('p', '', 'Les gestes ne se chargent pas. Vérifiez le réseau, ou préparez le hors ligne dans le menu.')], null, [menu()]); return; }
       if (racine.hidden) return;   // refermé pendant le chargement
-      const s = id && donnees.series.find(x => x.id === id); if (s) { joue(s); carte.focus({ preventScroll: true }); } else choix();
+      const s = id && donnees.series.find(x => x.id === id); if (s) joue(s); else choix();
     },
     ferme, racine, get partie() { return partie; },
   };
