@@ -155,6 +155,28 @@ test('consignes de js/piloter.js : la commande nommée est cerclée sur la conso
   assert.deepEqual(visees('Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', 'forage'), []);
 });
 
+test('message bref : le temps de le lire, et une faute attend qu\'on touche', async t => {
+  register('./carte-import.mjs', import.meta.url);
+  const { Jeu, dureeMessage } = await import('../js/jeu.js');
+  assert.equal(dureeMessage('Groupe hydraulique en marche.', 1800), 3000);                       // 3 s au moins
+  assert.equal(dureeMessage('Sortez de la zone du mât : personne à moins de 1,5 m.', 2600), 4800);  // 12 mots (« : » n'en est pas un)
+  assert.equal(dureeMessage('Bref.', 7000), 7000);                                              // jamais moins que demandé
+  const el = { hidden: true, textContent: '', classList: { add() { }, remove() { } } }, ecoutes = new Map();
+  const avant = [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener];
+  globalThis.document = { querySelector: () => el };
+  globalThis.addEventListener = (e, f) => ecoutes.set(e, f); globalThis.removeEventListener = e => ecoutes.delete(e);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const jeu = Object.create(Jeu.prototype);
+  jeu.toast('Groupe hydraulique arrêté.', 1800); t.mock.timers.tick(2900); assert.equal(el.hidden, false); t.mock.timers.tick(200); assert.equal(el.hidden, true);
+  const faute = '⚠ Forage sans eau : poussière de silice. Ouvrez l\'eau.';   // 8 mots : 3,2 s
+  jeu.toast(faute, 1000); t.mock.timers.tick(3000); assert.equal(ecoutes.size, 0);   // pas encore lue : un toucher ne l'efface pas
+  t.mock.timers.tick(600000); assert.equal(el.hidden, false, 'une faute disparaît toute seule');
+  ecoutes.get('pointerdown')(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
+  jeu.toast(faute); t.mock.timers.tick(5000); jeu.toast('Tige rangée au rack.');          // un autre message la remplace
+  assert.equal(ecoutes.size, 0); t.mock.timers.tick(3100); assert.equal(el.hidden, true);
+  [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
+});
+
 // ---------- faux éléments de page, juste ce que demarrage.js touche ----------
 class Faux {
   constructor(nom, attrs = {}) {

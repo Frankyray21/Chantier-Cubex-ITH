@@ -4,6 +4,8 @@ import { SCENARIOS, jouable } from './dangers.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
+/** Durée d'un message bref (ms) : celle qu'on demande, jamais moins que le temps de le lire (0,4 s par mot, 3 s au moins). */
+export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Jeu {
@@ -184,11 +186,19 @@ export class Jeu {
   }
 
   // ---------------- utilitaires ----------------
+  // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
+  // quand elle arrive, on regarde la machine, pas le texte
   toast(t, ms = 2600) {
     // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
     t = String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
     const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
-    clearTimeout(this._t); this._t = setTimeout(() => el.hidden = true, ms);
+    clearTimeout(this._t); this._attend?.();
+    this._t = setTimeout(() => {
+      if (!t.startsWith('⚠')) { el.hidden = true; return; }
+      const E = ['pointerdown', 'keydown'], fin = () => { this._attend(); el.hidden = true; };
+      this._attend = () => { for (const e of E) removeEventListener(e, fin, true); this._attend = null; };
+      for (const e of E) addEventListener(e, fin, true);
+    }, dureeMessage(t, ms));
   }
 
   accueil() {
