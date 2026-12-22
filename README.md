@@ -3,6 +3,21 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Rondes d'améliorations (v81)
+
+- Deux activités de plus : « Ajouter une tige » (à la console, du début à la fin) et « Changer le marteau » (45 gestes à
+  choisir dans l'ordre de la procédure, avec le refus, la raison et la page). Après le mât levé, le bilan mène à la suite.
+- Piloter : après une fausse manœuvre, la consigne ramène toujours au bout du travail ; le Hold Back retient le train ; sans
+  eau, la foreuse s'arrête et dit pourquoi ; la tête tourne à droite pour visser et forer, à gauche pour dévisser.
+- L'aide-foreur contourne la foreuse au lieu de la traverser ; à pied, on ne passe plus au travers des gens, du rack, de la
+  console ni du chariot, et le chemin de l'entrée jusqu'à la foreuse est libre.
+- Scène : câble 600 V et fil de l'arrêt d'urgence sans bout coupé, lampes tenues à quelque chose, harnais et longe portés,
+  dangers D07, D19 et D20 fidèles à leur fiche, trou descendant identifié.
+- Premier chargement : le poids se lit avant tout téléchargement, et sur données cellulaires rien ne part sans un oui. Une
+  mise à jour coupée reprend où elle en était ; un jeu qui ne démarre pas dit pourquoi et offre de recharger.
+- Démonstration sur tablette : l'écran reste allumé pendant une activité, un chargement et un téléchargement.
+- « Recommencer » sans réseau : la page n'est rechargée que si elle peut rouvrir ; sinon la partie reste en cours.
+
 ## Rondes d'améliorations (v80)
 
 - Console de pilotage : au téléphone et à la tablette, touches de 44 points au moins et textes de 12 à 14 points ; la

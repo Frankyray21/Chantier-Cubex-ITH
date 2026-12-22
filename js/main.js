@@ -259,7 +259,7 @@ function prepareRenduDirect() {
   const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;
   // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
   const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click(),
-    onMarteau: () => { document.querySelector('.btn-accueil').click(); marteau('pose-marteau'); } });
+    onMarteau: () => { document.querySelector('.btn-accueil').click(); marteau('pose-marteau'); }, onRepart: (id, nom) => recharge(id, nom) });
   window.__cubex.pil = pil;
   // (v60) équipements simulés : panneaux du R-55 et du surcompresseur, scénarios, démonstration
   const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
@@ -434,6 +434,12 @@ function prepareRenduDirect() {
   // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (dans les 10 s) recharge la page et mène
   // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
   const neuf = { id: null, fin: 0 };
+  // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
+  async function recharge(id, nom) {
+    if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
+    try { sessionStorage.setItem('cubex-depart', id); } catch (_) { }
+    location.reload();
+  }
   const repart = async (id, nom, suite = '') => {
     if (neuf.id !== id || performance.now() > neuf.fin) {
       neuf.id = id; neuf.fin = performance.now() + 10000;
@@ -441,10 +447,7 @@ function prepareRenduDirect() {
       return;
     }
     neuf.id = null;
-    // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
-    if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
-    try { sessionStorage.setItem('cubex-depart', id); } catch (_) { }
-    location.reload();
+    await recharge(id, nom);
   };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
@@ -506,7 +509,7 @@ function prepareRenduDirect() {
   if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: (t, ms) => jeu.toast(t, ms),
     empeche: () => am.presents('cubex').length ? null : 'La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».',
     commence: () => !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || !!ac?.derniere()),
-    repart: id => { try { sessionStorage.setItem('cubex-depart', id); } catch (_) { } location.reload(); },
+    repart: id => recharge(id, { 'btn-piloter-ajout': 'Ajouter une tige', 'btn-piloter-transport': 'Mât couché' }[id] || 'Train dans le trou'),
     entre: () => { if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();

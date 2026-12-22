@@ -12,7 +12,7 @@ import { commenceAjout, conseilAjout, MESSAGES_AJOUT } from './ajout-tige.js';
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
 const f2 = x => Math.abs(x).toFixed(2).replace('.', ',');
 
-export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: messageBref, onMenu, onMarteau }) {
+export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: messageBref, onMenu, onMarteau, onRepart }) {
   const p = ch.pilote; if (!p) return null;
   const toast = (t, ms) => messageBref(con.nomme(t), ms);   // les touches y portent le nom écrit sur la console, comme dans la consigne
   const eCubex = am.liste?.find(e => e.id === 'cubex');
@@ -117,7 +117,8 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
 #pil-bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 18px 16px; }
 #pil-bilan h2 { margin: 18px 0 10px; font-size: 21px; } #pil-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
 #pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; } #pil-bilan :is(.suite, .suite + .pied) { justify-content: flex-start; }
-body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }`));
+body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
+body:has(#pil-bilan:not([hidden])) #toast { z-index: 16; pointer-events: none; }`));
   document.body.append(fenetre);
   function montreBilan() {
     const b = p.bilan(); dit = cleBilan(); if (b.atteint) fini = true;
@@ -136,10 +137,10 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
   btnReprend.onclick = () => { fermeBilan(); con.masque(false); con.majVues(vue); ctl.actif = true; };
   btnMenu.onclick = () => { fermeBilan(); onMenu(); };
   btnMarteau.onclick = () => { fermeBilan(); onMarteau(); };
-  // même chemin que « Piloter » après un cycle de tiges (main.js) : le chantier se recharge et rouvre la console
-  const repart = id => { try { sessionStorage.setItem('cubex-depart', id); } catch (_) { } location.reload(); };
-  btnRefait.onclick = () => repart(p.ajout ? 'btn-piloter-ajout' : p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage');
-  btnSuite.onclick = () => repart('btn-piloter-ajout');
+  // même chemin que « Piloter » après un cycle de tiges (main.js) : le chantier se recharge et rouvre la console, sauf si la
+  // page ne rouvrirait pas (pas de réseau, jeu gardé en partie) : la partie reste alors en cours, et un message le dit
+  btnRefait.onclick = () => onRepart(p.ajout ? 'btn-piloter-ajout' : p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage', btnRefait.textContent);
+  btnSuite.onclick = () => onRepart('btn-piloter-ajout', btnSuite.textContent);
   // au clavier : Échap reprend la console, Tab reste dans la fenêtre
   addEventListener('keydown', e => {
     if (fenetre.hidden || e.key !== 'Escape' && e.key !== 'Tab') return;
