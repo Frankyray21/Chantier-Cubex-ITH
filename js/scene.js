@@ -14,6 +14,7 @@ import { enFloat32 } from './rapide.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { poseElectricite, brancheCubex } from './electricite.js';
+import { pendAmpoule, pendProjecteur, porteLampeTete } from './lampes.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
@@ -576,6 +577,7 @@ export class Chantier {
     decal('T_Decal_Panneau_Roger.png', 177.2, -71, 140, 43, 29, -Math.PI / 2);
     decal('T_Decal_Leviers.png', 175.1, -40, 186, 2.8, 66, -Math.PI / 2);
     decal('T_Decal_MRI.png', 400, -131.2, 124, 24, 52, Math.PI);
+    porteLampeTete(this.suitChariot, new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.5, metalness: 0.7 }));
     // lumière DEL du mât, dirigée vers le collet
     const sp = new THREE.SpotLight(0xfff4e0, 6, 9, 0.6, 0.5, 1.5);
     sp.position.copy(U(661, -74.5, 262.8)); sp.target.position.copy(U(690, -40, 0));
@@ -681,6 +683,7 @@ export class Chantier {
       const axe = s.target.position.clone().sub(s.position).normalize();
       const boite = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), matBoite);
       boite.position.copy(s.position).addScaledVector(axe, -0.172); boite.lookAt(s.target.position); S.add(boite);
+      if (i < 3) pendProjecteur(S, boite, matBoite);   // le 4e est caché dans la gaine de ventilation
       const verre = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), matVerre);
       verre.position.copy(s.position); verre.lookAt(s.target.position); S.add(verre);
       // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : pas de halo
@@ -691,7 +694,7 @@ export class Chantier {
     [[150, 0], [900, 0], [3559, 0], [2400, 0]].forEach(([X, Y]) => {
       const p = new THREE.PointLight(0xffd6aa, 10, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
       const ampoule = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), matAmpoule);
-      ampoule.position.copy(p.position); S.add(ampoule);
+      ampoule.position.copy(p.position); S.add(ampoule); pendAmpoule(S, p.position, matBoite);
       halos.ajoute({ position: p.position, couleur: 0xffd6aa, force: X === 2400 ? 30 : 16, rayon: 0.7, avance: 0.12,   // (à 2400 : avec la lampe de la barricade)
         source: { eclat: matAmpoule.color.r, aire: Math.PI * 0.05 * 0.05 } });
     });
