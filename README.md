@@ -1156,6 +1156,19 @@ manuellement de la même manière que les tiges de forage » : le jeu l'engage d
 la pose d'abord sur la tige du bas. Le nombre de tours faits à la main n'est écrit nulle part pour une tige (2 dans le calcul,
 jamais affiché).
 
+### Changer le marteau, geste par geste
+
+Menu « Changer le marteau » (js/pas-a-pas.js) : à chaque étape, trois ou quatre cartes, une seule est le prochain geste. Les
+deux suivantes y sont toujours : ce sont les gestes qu'on ferait en sautant une étape. Une carte choisie trop tôt est refusée,
+avec la raison, le point et la page de ce qui doit être fait avant. Le bilan donne les gestes trouvés du premier coup, ceux à
+revoir et les pages à relire. Séries : changement complet (34 gestes : on enlève la bit et le marteau, on pose les nouveaux),
+ses quatre parties, la bit installée à la main et le nettoyage du collet.
+Tout est dans donnees/gestes_pas_a_pas.json : PRO-OP-ITH-016 (novembre 2021), points 1 à 34, pages 2 à 7 ; PRO-OP-ITH-001
+(février 2025), points 6 à 11, pages 3 et 4 ; PRO-OP-ITH-014, points 3 g à k, d'après la fiche D12 (page inconnue). Les gestes
+sont ceux de la procédure ; les raisons sont déduites de l'ordre des points, la procédure ne les écrit pas toutes. Aucune
+pression, aucun couple ni aucun poids n'y est écrit. Manquent : PRO-OP-ITH-001, pages 5 à 9, et le texte complet de
+PRO-OP-ITH-014. Essais : `node --test essais/pas-a-pas.test.mjs` (10 essais, écran joué avec une erreur à chaque geste).
+
 ## Sol du chantier de forage (v36)
 
 Sol d'après les photos et vidéos de terrain (js/sol.js, tout calculé dans le shader, aucun fichier de plus) :

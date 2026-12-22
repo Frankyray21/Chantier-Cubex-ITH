@@ -8,6 +8,7 @@ import { Amenagement, presDuMat } from './amenagement.js';
 import { REGLES } from './regles.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
+import { installePasAPas } from './pas-a-pas.js';
 import { Arrosage } from './arrosage.js';
 import { adapteTextures, libereImages } from './qualite.js';
 import { installeHorsLigne } from './hors-ligne.js';
@@ -432,6 +433,9 @@ function prepareRenduDirect() {
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
+  // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
+  const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click() }); window.__cubex.pas = pas;
+  $('#btn-marteau').onclick = () => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(); };
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
