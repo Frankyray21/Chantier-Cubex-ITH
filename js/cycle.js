@@ -107,7 +107,7 @@ export function remonteTrain(ch, anim, cyc, dessous) {
   const O = outils(anim), J = X_JOINT;
   const ET = etapes([
     { d: 4, titre: 'Descendre la tête', texte: 'Le foreur descend la tête : la boîte du saver sub vient coiffer la broche de la tige restée dans les tables.' },
-    { d: 6, titre: 'Visser le saver sub', texte: 'Rotation à droite, lente (environ 70 tr/min) : le saver sub se visse sur la broche, la tige retenue par les tables. Vissé au contact, sans serrer : l\'aide pourra le dévisser à la main.' },
+    { d: 6, titre: 'Visser le saver sub', texte: 'Rotation à droite, lente : le saver sub se visse sur la broche, la tige retenue par les tables. Vissé au contact, sans serrer : l\'aide pourra le dévisser à la main.' },
     { d: 3, titre: 'Ouvrir les tables', texte: 'Les vérins ouvrent les deux moitiés de table : le train pend maintenant à la tête.' },
     { d: 6, titre: 'Remonter le train', texte: 'L\'avance remonte le train d\'une longueur de tige (5 pi) : la tige suivante sort du trou.' },
     { d: 3.5, titre: 'Fermer les tables', texte: 'Les tables se referment sur la coche de la tige suivante. Le joint tige sur tige est prêt à dévisser.' },
