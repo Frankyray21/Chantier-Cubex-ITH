@@ -14,7 +14,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { hauteurSol } from './sol.js';
 import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
-import { trajet, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
+import { trajet, gesteRack, milieuPieds, bottesFixes, penche, PRES_RACK, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
 import { chemin } from './chemin.js';
 
 const X_TABLE = X_JOINT, TOL = 0.035;   // coche à la table, à ± 3,5 cm (pilotage.js)
@@ -32,7 +32,7 @@ const avantDe = y => new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
 
 export const ETAPES_AJOUT = [
   { titre: 'Aller au rack', texte: 'L\'aide-foreur va chercher une tige au rack. Rien ne bouge au mât (PRO-OP-ITH-004, point 22).' },
-  { titre: 'Prendre la tige', texte: 'Il fléchit les genoux, redresse la tige du bout du rack, puis la soulève à deux mains.' },
+  { titre: 'Prendre la tige', texte: 'Il redresse la tige du bout du rack, fléchit les genoux, puis la soulève à deux mains.' },
   { titre: 'Porter au mât', texte: 'Il porte la tige debout contre lui, à pas lents, jusqu\'au mât.' },
   { titre: 'Placer la tige', texte: 'Il place la tige sous la tête, au-dessus de la tige prise par les slips.' },
   { titre: 'Engager à la main', texte: 'Il monte la tige dans la boîte du saver sub et la visse à la main, vers la droite, par quarts de tour. La machine la serrera.' },
@@ -75,9 +75,9 @@ export function apporteTige(ch, anim, o) {
   const mesure = (nom) => {                                       // où tombent les mains dans une posture (repère de l'aide)
     const p0 = aide.position.clone(), y0 = aide.rotation.y, n0 = aide.userData.posture;
     aide.position.set(0, 0, 0); aide.rotation.set(0, 0, 0); ch.posture(aide, nom);
-    const m = ch.prise(aide), h = m.y - aide.position.y;
+    const m = ch.prise(aide), h = m.y - aide.position.y, pieds = milieuPieds(aide);
     aide.position.copy(p0); aide.rotation.set(0, y0, 0); ch.posture(aide, n0 || 'debout');
-    return { av: m.z, cote: m.x, h };
+    return { av: m.z, cote: m.x, h, pieds };
   };
   const mPorte = mesure('porte');
   const devant = (cible, yaw, recul = 0) => { const f = avantDe(yaw), r = new THREE.Vector3(f.z, 0, -f.x);
@@ -86,7 +86,7 @@ export function apporteTige(ch, anim, o) {
   const A = devant(axe, yMat, 0.04), A2 = recule(A, yMat, 0.5);   // devant le mât
   const qRack = rack.getWorldQuaternion(new THREE.Quaternion()), pSlot = slot.p.clone().applyMatrix4(rack.matrixWorld), qSlot = qRack.clone().multiply(slot.q);
   const yRack = yawDe(new THREE.Vector3(0, 0, 1).applyQuaternion(qRack).setY(0));
-  const R = devant(pSlot, yRack, -0.04), R2 = recule(R, yRack, 0.94);   // devant le rack, assez près pour saisir la tige basse
+  const R = devant(pSlot, yRack, PRES_RACK), R2 = recule(R, yRack, 0.94);   // devant le rack, assez près pour saisir la tige
   const aLui = P => Math.hypot(P.x - axe.x, P.z - axe.z);
   const F = aLui(R2) >= 1.6 || aLui(S) < aLui(R2) ? R2 : S, yF = yawDe(axe.clone().sub(F).setY(0));   // il attend là, à plus de 1,5 m, face au mât
 
@@ -101,8 +101,8 @@ export function apporteTige(ch, anim, o) {
   const DUREE = ET.at(-1).t + ET.at(-1).d;
 
   // la tige tenue debout : sa prise est à prisH de son pied ; elle passe un peu plus bas que la boîte du saver sub.
-  // Au rack, il la saisit à PRIS0 du pied (genoux fléchis), puis descend sa prise en la soulevant.
-  const prisH = Math.min(1.1, Math.max(0.25, mPorte.h + hauteurSol(A.x, A.z) - bas.y)), PRIS0 = 0.8;
+  // Au rack, il la saisit plus haut, puis descend sa prise en fléchissant et en la soulevant (gesteRack, manoeuvre.js).
+  const prisH = Math.min(1.1, Math.max(0.25, mPorte.h + hauteurSol(A.x, A.z) - bas.y));
   let pris = prisH;
   const Q0 = new THREE.Quaternion(), qa = new THREE.Quaternion(), pa = new THREE.Vector3(), v = new THREE.Vector3();
   // orientation au mât : l'inclinaison du mât (qDroit), et le tour sur l'axe (psi), rendu à la tige pour qu'elle ne vrille pas
@@ -112,12 +112,13 @@ export function apporteTige(ch, anim, o) {
     qa.setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, aide.rotation.y), 0.1);
     pa.copy(ch.prise(aide)).addScaledVector(v.copy(Y).applyQuaternion(qa), -prisH);
   };
-  const mains = (poids = 1, phi = 0) => {                         // la gauche au-dessus, la droite en dessous, de part et d'autre de l'axe
+  const mains = (poids = 1, phi = 0, auRack = false) => {         // la gauche au-dessus, la droite en dessous, de part et d'autre de l'axe
     G.updateWorldMatrix(true, false);
     const ax = Y.clone().applyQuaternion(G.getWorldQuaternion(new THREE.Quaternion())), pied = G.getWorldPosition(new THREE.Vector3());
     const cote = ch.coteGauche(aide), vers = aide.position.clone().sub(pied).setY(0).normalize();
     const main = (c, h) => pied.clone().addScaledVector(ax, pris + h).add(c.applyAxisAngle(ax, phi).multiplyScalar(R_MAIN).addScaledVector(vers, 0.012));
-    ch.mainsSur(aide, main(cote.clone(), 0.11), main(cote.clone().negate(), -0.09), poids);
+    const cG = main(cote.clone(), 0.11), cD = main(cote.clone().negate(), -0.09); if (auRack) penche(aide, cG, cD, poids);
+    ch.mainsSur(aide, cG, cD, poids);
   };
   const chez = (parent) => { if (G.parent !== parent) parent.attach(G); };
   const auMat = (x, tours) => { chez(mat); G.position.set(x + tours * PAS, MAST.rodY, 0); G.quaternion.copy(o.pose); mesh.rotation.y = ang0 - psi - tours * Math.PI * 2; };   // vissée à droite, vue d'en haut
@@ -137,18 +138,13 @@ export function apporteTige(ch, anim, o) {
       auRack(); if (t < T1.D) marche(T1, t, 'debout'); else marche(T1b, t - T1.D, 'debout');
       return;
     }
-    if (t < ET[2].t) {                                            // fléchit, saisit la tige, la redresse sur son pied, la soulève
-      const tt = t - ET[1].t, u = lin((tt - PRISE) / 3.5), w = lisse(tt / PRISE); fixe(R, yRack);
-      if (u < 0.55) {
-        const k = lisse(u / 0.55); pris = PRIS0;
-        ch.posture(aide, { debout: 1 - w, porte: 0.58 * w * k, pousse: 0.58 * w * (1 - k), accroupi: 0.42 * w });
-        if (u > 0) { enMain(); G.position.copy(pSlot); G.quaternion.slerpQuaternions(qSlot, Q0, k); } else auRack();
-        mains(w); return;
-      }
-      const k = lisse((u - 0.55) / 0.45); enMain(); pris = PRIS0 + (prisH - PRIS0) * k;
-      ch.posture(aide, 'porte'); tenue();                         // là où il la portera
-      ch.posture(aide, { porte: 0.58 + 0.42 * k, accroupi: 0.42 * (1 - k) });
-      G.quaternion.slerpQuaternions(Q0, qa, k); G.position.lerpVectors(pSlot, pa, k); mains(); return;
+    if (t < ET[2].t) {                                            // saisit la tige, la redresse sur son pied, fléchit, la soulève
+      const tt = t - ET[1].t, u = lin((tt - PRISE) / 3.5), w = lisse(tt / PRISE), g = gesteRack(u, prisH); fixe(R, yRack); pris = g.pris;
+      if (g.l > 0) { ch.posture(aide, 'porte'); tenue(); }        // là où il la portera
+      ch.posture(aide, { debout: 1 - w, pousse: w * g.pose.pousse, porte: w * g.pose.porte, accroupi: w * g.pose.accroupi }); bottesFixes(aide, mPorte.pieds);
+      if (u > 0) enMain(); else auRack();
+      if (g.l > 0) { G.quaternion.slerpQuaternions(Q0, qa, g.l); G.position.lerpVectors(pSlot, pa, g.l); } else if (u > 0) { G.position.copy(pSlot); G.quaternion.slerpQuaternions(qSlot, Q0, g.k); }
+      mains(w, 0, true); return;
     }
     if (t < ET[3].t) {                                            // recule d'un pas, se tourne et porte la tige au mât
       const tt = t - ET[2].t; if (tt < T2.D) marche(T2, tt, 'porte'); else marche(T3, tt - T2.D, 'porte');

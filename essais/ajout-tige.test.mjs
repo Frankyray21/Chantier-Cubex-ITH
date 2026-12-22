@@ -47,6 +47,20 @@ function monte() {
   commenceAjout(p); assert.ok(p.demarre());
   return { p, ch, rackTiges, dits };
 }
+/** Aide-foreur à squelette, aux proportions du personnage du jeu, avec les vraies postures et les vrais bras de la scène (scene.js). */
+async function avecSquelette(ch) {
+  const { Chantier } = await import('../js/scene.js'), o = ch.aide, modele = G(), os = {}, monde = {}, s = Math.sin(0.62), c = Math.cos(0.62);
+  const os1 = (nom, parent, x, y, z) => { const b = os[nom] = G(); b.name = nom; monde[nom] = [x, y, z]; const q = monde[parent] || [0, 0, 0]; b.position.set(x - q[0], y - q[1], z - q[2]); (os[parent] || modele).add(b); };
+  os1('pelvis', '', 0, 0.93, 0); os1('spine_01', 'pelvis', 0, 1.02, 0); os1('spine_03', 'spine_01', 0, 1.2, 0); os1('neck_01', 'spine_03', 0, 1.42, 0);
+  for (const [k, d] of [['_l', 1], ['_r', -1]]) {   // exporté bras écartés
+    os1('upperarm' + k, 'spine_03', 0.17 * d, 1.38, 0); os1('lowerarm' + k, 'upperarm' + k, (0.17 + 0.26 * s) * d, 1.38 - 0.26 * c, 0); os1('middle_01' + k, 'lowerarm' + k, (0.17 + 0.61 * s) * d, 1.38 - 0.61 * c, 0);
+    os1('thigh' + k, 'pelvis', 0.09 * d, 0.9, 0); os1('calf' + k, 'thigh' + k, 0.09 * d, 0.49, 0); os1('foot' + k, 'calf' + k, 0.09 * d, 0.09, 0); os1('ball' + k, 'foot' + k, 0.09 * d, 0.03, 0.14);
+  }
+  o.add(modele); for (const n of ['posture', 'prise', 'coteGauche', 'mainsSur', 'hauteurOs']) ch[n] = Chantier.prototype[n];
+  Object.assign(o.userData, { modele, os, repos: new Map(Object.values(os).map(b => [b, b.quaternion.clone()])), leve: 0 }); ch.posture(o, 'debout');
+  o.userData.pieds = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(n => ch.hauteurOs(o, os[n]));
+  return os;
+}
 const joue = (p, s, dt = 0.05) => { for (let i = 0; i < Math.round(s / dt); i++) p.pas(dt); };
 const lache = p => { p.cmd.joyG = p.cmd.joyD = 0; p.cmd.boutons.clear(); };
 const tient = (p, bouton, s) => { p.cmd.boutons.add(bouton); joue(p, s); lache(p); joue(p, 0.6); };
@@ -220,4 +234,23 @@ test('départ au menu : l\'exercice s\'ouvre ; un autre exercice ou un cycle com
   for (const id of ['btn-piloter-transport', null]) { t += 20000; repart.length = 0; assert.ok(!touche(id)); assert.match(dit.pop(), /autre exercice/); touche(id); assert.deepEqual(repart, [id || 'btn-piloter-forage']); }
   // deux boutons différents touchés de suite : chacun demande son second toucher
   t += 20000; repart.length = 0; touche('btn-piloter-transport'); touche(null); assert.deepEqual(repart, []); assert.equal(ouvre, 2);
+});
+
+test('au rack, prendre une tige ou la ranger : les bottes restent où elles se posent, hors des tiges, et les mains tiennent la tige', async () => {
+  const { sortieTige } = await import('../js/manoeuvre.js'), monde = o => o.getWorldPosition(new THREE.Vector3());
+  const suit = (os, ch, M, tige, ta, tb, nom) => {   // de ta (posé devant le rack) à tb (il repart)
+    const pieds = ['foot_l', 'foot_r', 'ball_l', 'ball_r'], devant = 2 - 0.045; let ou = null, pose = null;   // devant des tiges, à leur pied (rack réduit)
+    for (let t = ta; t <= tb + 1e-9; t += 0.05) {
+      M.poser(Math.min(t, tb)); ch.scene.updateMatrixWorld(true); const P = pieds.map(n => monde(os[n])); ou ||= P;
+      P.forEach((q, i) => assert.ok(Math.hypot(q.x - ou[i].x, q.z - ou[i].z) < 0.02, `${nom}, ${t.toFixed(2)} s : ${pieds[i]} glisse de ${(100 * Math.hypot(q.x - ou[i].x, q.z - ou[i].z)).toFixed(0)} cm`));
+      for (const q of P.slice(2)) assert.ok(q.z + 0.09 < devant, `${nom}, ${t.toFixed(2)} s : le bout de la botte est dans les tiges`);
+      const w = tige.getWorldPosition(new THREE.Vector3()), ax = new THREE.Vector3(0, 1, 0).applyQuaternion(tige.getWorldQuaternion(new THREE.Quaternion())), d = ch.prise(ch.aide).sub(w); d.addScaledVector(ax, -d.dot(ax));
+      if (t > ta + 0.85 && t < tb - 0.65) assert.ok(d.length() < 0.03, `${nom}, ${t.toFixed(2)} s : les mains sont à ${(100 * d.length()).toFixed(0)} cm de la tige`);
+      if (pose) assert.ok(monde(os.neck_01).distanceTo(pose) < 0.12, `${nom}, ${t.toFixed(2)} s : le corps saute`); pose = monde(os.neck_01);
+    }
+  };
+  { const { p, ch } = monte(), os = await avecSquelette(ch); suis(p, () => !!p.aideM); const M = p.aideM.M, E = M.ETAPES; suit(os, ch, M, M.tige.g, E[1].t, E[2].t, 'prendre'); }
+  { const { p, ch, rackTiges } = monte(), os = await avecSquelette(ch), h = p.tiges.at(-1); rackTiges.userData.prochain = 11; rackTiges.children[11].visible = false;
+    const M = sortieTige(ch, p.anim, { G: h.g, mesh: h.mesh, xh0: h.x, dx: p.s.dx, ang: p.s.ang, spin0: 0, tours: 1 }), E = M.ETAPES; for (let t = 0; t < E[5].t; t += 0.1) M.poser(t);
+    suit(os, ch, M, h.g, E[5].t, E[6].t + 0.6, 'ranger'); }
 });
