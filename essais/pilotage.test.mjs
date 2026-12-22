@@ -253,3 +253,7 @@ test('train perdu : le jeu dit pourquoi et ramène juste avant l\'erreur ; train
   }
   assert.ok(p.saver.e >= TOURS - 0.05, 'vissé');
 });
+
+test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {
+  assert.equal(typeof (await import('../js/piloter.js')).installePilotage, 'function');
+});

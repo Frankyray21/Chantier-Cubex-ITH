@@ -200,9 +200,9 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const [a, b] = conseil(), k = a + '|' + b;
       // (v71) écran tactile : la consigne sans ses rappels de clavier
       if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = con.tactile ? sansClavier(a) : a; con.conseilEtat.textContent = b; }
-      const P = perdu(), b = con.btnAide, R = 'Reprendre avant l\'erreur';
-      if (P && b.textContent !== R) b.textContent = R; else if (!P && b.textContent === R) con.disposition();   // il redevient « Faire signe »
-      b.disabled = !P && !!p.aidePeut();
+      const P = perdu(), bt = con.btnAide, R = 'Reprendre avant l\'erreur';
+      if (P && bt.textContent !== R) bt.textContent = R; else if (!P && bt.textContent === R) con.disposition();   // il redevient « Faire signe »
+      bt.disabled = !P && !!p.aidePeut();
     }
   }
 
