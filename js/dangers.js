@@ -8,6 +8,7 @@ import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { TOURS } from './cycle.js';
 import { BASCULE } from './leviers_console.js';
 import { cleAuRaccord, teteBasse } from './cle.js';
+import { ecartMat, metres } from './amenagement.js';
 
 const RAD = Math.PI / 180;
 
@@ -83,6 +84,16 @@ export function jouable(ch, id) {
   if (sc.modifie.some(range)) return false;
   if (sc.mat && (range('cubex') || ch.matDebout?.() === false)) return false;
   return sc.possible ? sc.possible(ch) : true;
+}
+
+// Ce que « Aménager » ou le pilotage a laissé trop près, quand le jeu sait le mesurer (une personne et le mât, le ruban et le
+// R-55) : ce qui ne va pas, avec sa règle ; null sinon. « Repérer » répondait « Rien d'anormal ici » et enlevait un point.
+export function malPlace(ch, id) {
+  const E = ch.equipements?.find(e => e.id === 'cubex'), qui = id === 'aide_foreur' ? ch.aide : id === 'foreur' ? ch.foreur : null;
+  if (qui) { const d = ch.mat && E?.racine.visible !== false ? ecartMat(ch, monde(qui)) : 9; return d < 1.5 ? `${id === 'foreur' ? 'le foreur' : 'l\'aide-foreur'} est à ${metres(d)} m du mât, il faut 1,5 m quand une pièce bouge (PRO-OP-ITH-004, point 15).` : null; }
+  if (id !== 'barricade') return null;
+  const b = bande(ch), d = b ? b.ruban - b.r55 : 9;
+  return d < 3 ? `la barricade est ${d > 0.05 ? `à ${metres(d)} m du` : 'contre le'} compresseur R-55, il faut 3 m (PRO-OP-ITH-004, point 2).` : null;
 }
 
 export const SCENARIOS = {

@@ -100,6 +100,22 @@ test('repérer : toucher tout ce qui se touche ne donne plus la note parfaite', 
   assert.match(t, new RegExp(`${tot} / ${tot} points`)); assert.match(t, /rien signalé sans raison/); assert.match(t, /Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort/);
 });
 
+test('repérer : une personne laissée à moins de 1,5 m du mât, ou le ruban à moins de 3 m du R-55 : « bien vu », avec la règle, sans point en moins', () => {
+  const j = jeu(), ch = j.ch, dit = id => { j.dits.length = 0; j.choix(id); return j.dits.join(' | '); }; ch.mat = new THREE.Vector3(6.25, 0, -0.38); ch.animCubex = { axe: () => new THREE.Vector3(6.85, 1.1, -0.4), termine() { } };
+  ch.aide.position.set(12.15, 0, 0); ch.foreur.position.set(3.91, 0, 1.55); j.demarreReperer(['D05']);
+  // chantier d'origine : rien à leur reprocher, un point en moins comme avant
+  for (const id of ['aide_foreur', 'foreur', 'barricade']) assert.match(dit(id), /^Rien d'anormal ici/); assert.equal(j.partie.rates, 3);
+  // laissés trop près dans « Aménager » : jamais « rien d'anormal »
+  ch.aide.position.set(6.25, 0, 0.62); assert.match(dit('aide_foreur'), /^Bien vu : l'aide-foreur est à 1,0 m du mât, il faut 1,5 m quand une pièce bouge \(PRO-OP-ITH-004, point 15\)\. .*ni point en moins/);
+  ch.foreur.position.set(6.25, 0, 1.1); assert.match(dit('foreur'), /^Bien vu : le foreur est à moins de 1,5 m du mât/, '1,48 m ne se lit pas « 1,5 m »');
+  ch.barricade.position.x = -3.97; assert.match(dit('barricade'), /^Bien vu : la barricade est à 1,0 m du compresseur R-55, il faut 3 m \(PRO-OP-ITH-004, point 2\)/);
+  ch.barricade.position.x = -5.5; assert.match(dit('barricade'), /est contre le compresseur R-55/);
+  assert.equal(j.partie.rates, 3, 'aucun point en moins'); assert.ok(!j.partie.erreurs[0].trouvee, 'ce n\'est pas l\'erreur cachée');
+  // à 1,5 m et à 3 m, ou sans foreuse : plus rien à redire
+  ch.foreur.position.set(6.25, 0, 1.13); ch.barricade.position.x = -1.95; for (const id of ['foreur', 'barricade']) assert.match(dit(id), /^Rien d'anormal/);
+  ch.equipements.push({ id: 'cubex', racine: Object.assign(new THREE.Group(), { visible: false }) }); assert.match(dit('aide_foreur'), /^Rien d'anormal/);
+});
+
 test('fiche : « point » seulement devant un numéro', () => {
   const j = jeu(), ref = id => { j.fiche(dangers.dangers.find(d => d.id === id), true); return /<p class="ref">(.*?)<\/p>/.exec(document.querySelector('#fiche-contenu').innerHTML)[1]; };
   assert.equal(ref('D09'), 'PRO-OP-ITH-004 · point 15'); assert.equal(ref('D11'), 'PRO-OP-ITH-001 · Encadré du début (règles générales)');

@@ -462,9 +462,13 @@ function prepareRenduDirect() {
     neuf.id = null;
     await recharge(id, nom);
   };
+  // « chantier conforme » : seulement au départ d'origine. Un équipement déplacé, rangé ou ajouté est gardé dans l'appareil, et le
+  // jeu ne vérifie pas tout le chantier : il dit « modifié »
+  let enTransport = false;
+  const etiquette = am.onFin = () => { $('#hud-visite .pastille').textContent = 'Visite libre : ' + (enTransport ? 'Cubex en position de transport' : am.modifie() ? 'chantier modifié' : 'chantier conforme'); };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
-    $('#hud-visite .pastille').textContent = transport ? 'Visite libre : Cubex en position de transport' : 'Visite libre : chantier conforme';
+    enTransport = transport; etiquette();
     jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
   };
   $('#btn-visite').onclick = () => visite(false);

@@ -47,6 +47,20 @@ test('aménager : la distance au mât est dite, avec la règle, quand on place u
   dit = null; cubex.racine.visible = false; am.distances(aide); assert.equal(dit, null, 'pas de mât, pas de distance');
 });
 
+test('« chantier conforme » : seulement tant que rien n\'a changé de place, dans l\'appareil aussi', async () => {
+  const e = (id, x, z, plus = {}) => { const r = personne(x, z); return { id, type: id, racine: r, origine: { p: r.position.clone(), q: r.quaternion.clone() }, ajoute: false, ...plus }; };
+  const aide = e('aide', 12.15, 0, { travailleur: true }), r55 = e('r55', 0, 0), rodbot = e('rodbot', 9, 1, { ajoute: true }), L = [aide, r55];
+  const am = Object.assign(Object.create(Amenagement.prototype), { ch: { equipements: L } }); assert.equal(am.modifie(), false);
+  aide.racine.position.set(9, 0, 1.2); assert.equal(am.modifie(), true); aide.choisie = { p: aide.origine.p.clone(), q: aide.origine.q.clone() }; assert.equal(am.modifie(), false, 'laissé au rack par une manœuvre : la place choisie n\'a pas changé');
+  aide.choisie.p.set(6.2, 0, 0.6); assert.equal(am.modifie(), true); aide.choisie.p.copy(aide.origine.p);
+  r55.racine.rotation.y = 0.2; assert.equal(am.modifie(), true); r55.racine.rotation.y = 0; r55.racine.visible = false; assert.equal(am.modifie(), true, 'rangé'); r55.racine.visible = true;
+  L.push(rodbot); assert.equal(am.modifie(), true, 'ajouté'); rodbot.racine.visible = false; assert.equal(am.modifie(), false, 'ajouté, puis retiré'); am.attendus = [{ type: 'rodbot' }]; assert.equal(am.modifie(), true, 'ajouté, encore en chargement');
+  // l'étiquette de la visite passe par là, à l'ouverture et après chaque changement ; le menu ne promet plus un chantier conforme
+  const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../' + f, import.meta.url), 'utf8'), main = await lit('js/main.js');
+  assert.equal(main.match(/chantier conforme'/g).length, 1); assert.match(main, /const etiquette = am\.onFin = .*am\.modifie\(\) \? 'chantier modifié' : 'chantier conforme'/); assert.match(main, /enTransport = transport; etiquette\(\);/);
+  assert.match(await lit('js/amenagement.js'), /this\.sauve\(\); this\.onFin\?\.\(\);/); assert.doesNotMatch((await lit('index.html')).match(/id="btn-visite"[^\n]*/)[0], /conforme/);
+});
+
 test('zone du mât : le joueur compte comme les deux travailleurs, et le mât couché sur tout son trajet', () => {
   const mat = new THREE.Vector3(6.25, 0, -0.38), ch = { mat, aide: personne(12.15, 0), foreur: personne(3.85, 2.15) }, loin = new THREE.Vector3(24.4, 1.7, 0.4);
   assert.equal(presDuMat(ch, mat.clone(), loin), null);
