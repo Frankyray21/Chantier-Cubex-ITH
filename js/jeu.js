@@ -3,6 +3,8 @@ import { SCENARIOS, jouable } from './dangers.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
+const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -175,7 +177,7 @@ export class Jeu {
       const sens = f && (f.haut ? '✕ Plus haut' : '✕ Plus bas'), v = f?.voisine, mot = f?.haut ? 'avant' : 'après';
       const note = !faux ? '' : !f ? `<small>✓ ${esc(e.point)}</small>` : !indices.includes(i) ? `<small>${sens}.</small>`
         : `<small>${sens} : ${mot} « ${esc(v.texte_court)} ». Pourquoi : ${pointDe(v) === pointDe(e) ? `les deux sont au ${pointDe(e)}, dans cet ordre` : `${esc(e.point)}, ${mot} ${lePoint(v)}`}.</small>`;
-      li.innerHTML = `<span class="rang">${i + 1}</span><span class="txt">${esc(e.texte_court)}${e.conditionnelle ? `<em>Conditionnelle : ${esc(e.conditionnelle)}</em>` : ''}${note}</span><span class="poignee" aria-hidden="true"></span>`;
+      li.innerHTML = `<span class="rang">${i + 1}</span><span class="txt">${fr(`${esc(e.texte_court)}${e.conditionnelle ? `<em>Conditionnelle : ${esc(e.conditionnelle)}</em>` : ''}${note}`)}</span><span class="poignee" aria-hidden="true"></span>`;
       L.appendChild(li);
     });
     this.activeGlisser(L);
@@ -245,9 +247,7 @@ export class Jeu {
 
   // ---------------- utilitaires ----------------
   toast(t, ms = 2600) {
-    // espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
-    t = String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
-    const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
+    const el = $('#toast'); el.textContent = fr(t); el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
     clearTimeout(this._t); this._t = setTimeout(() => el.hidden = true, ms);
   }
 

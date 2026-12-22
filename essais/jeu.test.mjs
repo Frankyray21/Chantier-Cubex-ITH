@@ -61,7 +61,7 @@ test('ordonner : le signe double la couleur, une carte déplacée est la seule �
   const cartes = () => document.querySelector('#cartes').children, R = document.querySelector('#ord-resultat'), fausses = () => cartes().filter(c => c.classList.contains('faux'));
   assert.match(R.textContent, /^19 \/ 20 étapes dans le bon ordre\. Une seule carte à déplacer/); assert.equal(R.children.length, 0);
   assert.equal(fausses().length, 1); assert.equal(fausses()[0].dataset.id, 'E01');
-  assert.match(fausses()[0].textContent, /✕ Plus haut : avant « Installer barricade.*» ?\. Pourquoi : PRO-OP-ITH-004 point 1, avant le point 2\./);
+  assert.match(fausses()[0].textContent, /✕ Plus haut\u00a0: avant «\u00a0Installer barricade.*\u00a0»\. Pourquoi\u00a0: PRO-OP-ITH-004 point 1, avant le point 2\./);
   assert.match(cartes()[0].textContent, /✓ PRO-OP-ITH-004 point 2/);
   // au clavier : la carte monte d'un rang, elle seule perd son signe
   const c = fausses()[0]; document.querySelector('#cartes').onkeydown({ key: 'ArrowUp', target: c, preventDefault() { } });
