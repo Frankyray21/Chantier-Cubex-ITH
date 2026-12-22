@@ -107,14 +107,15 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
   const fenetre = el('div'), carte = el('div', 'panneau'), contenu = el('div'), pied = el('div', 'pied');
   fenetre.id = 'pil-bilan'; fenetre.hidden = true; carte.tabIndex = -1;
   carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-modal', 'true'); carte.setAttribute('aria-label', 'Bilan du pilotage');
-  // mât levé, trou vide : la suite, au lieu d'une impasse (le marteau geste par geste, ou un train déjà dans le trou)
-  const btnMarteau = el('button', '', 'Suite : visser le marteau'), btnSuite = el('button', 'sec', 'Suite : ajouter une tige');
+  // mât levé, trou vide : la suite, au lieu d'une impasse (le marteau geste par geste, ou un train déjà dans le trou). Les
+  // boutons montent alors sous le résultat : au bas de la fenêtre, un téléphone couché ne montrait pas la suite
+  const btnMarteau = el('button', '', 'Suite : visser le marteau'), btnSuite = el('button', 'sec', 'Suite : ajouter une tige'), suite = el('div', 'pied suite');
   const btnMenu = el('button', 'sec', 'Menu'), btnRefait = el('button', 'sec', 'Recommencer'), btnReprend = el('button', '', 'Reprendre la console');
-  pied.append(btnMenu, btnRefait, btnReprend, btnSuite, btnMarteau); carte.append(contenu, pied); fenetre.append(carte);
+  suite.append(btnMarteau, btnSuite); pied.append(btnMenu, btnRefait, btnReprend); carte.append(contenu, pied); fenetre.append(carte);
   document.head.append(el('style', '', `#pil-bilan { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
 #pil-bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 18px 16px; }
 #pil-bilan h2 { margin: 18px 0 10px; font-size: 21px; } #pil-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
-#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; }
+#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; } #pil-bilan :is(.suite, .suite + .pied) { justify-content: flex-start; }
 body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }`));
   document.body.append(fenetre);
   function montreBilan() {
@@ -126,7 +127,8 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       ${b.liste.length ? `<h3>Fautes et bon geste</h3><ul>${b.liste.map(f => `<li><b>${f.titre}</b>${f.n > 1 ? ` · ${f.n} fois` : ''}<p>${f.geste}${f.regle ? ` (${f.regle})` : ''}</p></li>`).join('')}</ul>` : ''}
       ${b.regles.length ? `<h3>Procédures à revoir</h3><p>${b.regles.join(' ; ')}</p>` : ''}
       <p class="aide">« Recommencer » recharge le chantier : l'exercice repart du début, avec un chantier neuf.</p>`);
-    btnSuite.hidden = !(b.mat && b.atteint); btnMarteau.hidden = btnSuite.hidden;
+    btnSuite.hidden = !(b.mat && b.atteint); btnMarteau.hidden = btnSuite.hidden; btnReprend.className = btnSuite.hidden ? '' : 'sec';
+    if (btnSuite.hidden) carte.append(pied); else contenu.querySelector('p').after(suite, pied);
     con.masque(true); ctl.actif = false; fenetre.hidden = false; carte.scrollTop = 0; carte.focus({ preventScroll: true });
   }
   const fermeBilan = () => { fenetre.hidden = true; };
@@ -141,7 +143,7 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
   addEventListener('keydown', e => {
     if (fenetre.hidden || e.key !== 'Escape' && e.key !== 'Tab') return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); btnReprend.click(); return; }
-    const l = [btnMenu, btnRefait, btnReprend, btnSuite, btnMarteau].filter(b => !b.hidden), i = l.indexOf(document.activeElement), z = l.length - 1;
+    const l = [btnMarteau, btnSuite, btnMenu, btnRefait, btnReprend].filter(b => !b.hidden), i = l.indexOf(document.activeElement), z = l.length - 1;
     if (i < 0 || (e.shiftKey ? i === 0 : i === z)) { e.preventDefault(); l[e.shiftKey ? z : 0].focus(); }
   }, true);
 
