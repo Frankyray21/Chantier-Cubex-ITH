@@ -9,6 +9,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { hauteurSol } from './sol.js';
 import { outils, leviers, TOURS, CASSE, PAS } from './cycle.js';
+import { chemin, ligneArrondie } from './chemin.js';
 
 const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
 const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
@@ -35,12 +36,14 @@ const ecartAngle = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.
 
 /**
  * Trajet à pied de P à Q : pivot sur place en piétinant (un pas par 45°), marche à vitesse v avec accélération et
- * freinage, pivot final vers y1. recule : marche à reculons (le regard reste y0). Rend { D, en(t) }.
+ * freinage, pivot final vers y1. recule : marche à reculons (le regard reste y0). via : points de passage (chemin.js), quand
+ * quelque chose est entre P et Q ; il tourne alors en marchant. Rend { D, en(t) }.
  */
-export function trajet(P, Q, y0, y1, v, recule = false) {
-  const d = Q.clone().sub(P).setY(0), L = d.length(), cap = recule || L < 0.05 ? y0 : yawDe(d);
+export function trajet(P, Q, y0, y1, v, recule = false, via = []) {
+  const ligne = via.length ? ligneArrondie([P, ...via, Q]) : null;
+  const d = Q.clone().sub(P).setY(0), L = ligne ? ligne.L : d.length(), cap = recule || L < 0.05 ? y0 : ligne ? ligne.cap(0) : yawDe(d), capQ = ligne ? ligne.cap(L) : cap;
   const w = v < 0.8 ? 1.2 : 1.8;                                 // vitesse de pivot (rad/s), plus lente chargé
-  const a1 = ecartAngle(y0, cap), a2 = ecartAngle(cap, y1);
+  const a1 = ecartAngle(y0, cap), a2 = ecartAngle(capQ, y1);
   const t1 = Math.abs(a1) > 0.02 ? Math.max(0.35, Math.abs(a1) / w) : 0, t3 = Math.abs(a2) > 0.02 ? Math.max(0.35, Math.abs(a2) / w) : 0;
   const ta = Math.min(v / ACC, Math.sqrt(L / ACC)), vm = ACC * ta, t2 = L < 1e-3 ? 0 : 2 * ta + Math.max(0, L - vm * ta) / vm;
   const D = t1 + t2 + t3;
@@ -58,12 +61,12 @@ export function trajet(P, Q, y0, y1, v, recule = false) {
       const u = lisse(t / t1); out.yaw = y0 + a1 * u; pos.copy(P);
       out.pas = pas1 * u; out.amp = 0.45 * Math.sin(Math.PI * Math.min(1, t / t1));
     } else if (t < t1 + t2) {
-      const tt = t - t1, x = s(tt); pos.copy(P).addScaledVector(d, L > 0 ? x / L : 0); out.yaw = cap;
+      const tt = t - t1, x = s(tt); if (ligne) ligne.pos(x, pos); else pos.copy(P).addScaledVector(d, L > 0 ? x / L : 0); out.yaw = ligne ? ligne.cap(x) : cap;
       out.pas = pas1 + (recule ? -1 : 1) * x / lpas * Math.PI;
       const vit = tt < ta ? ACC * tt : tt > t2 - ta ? ACC * (t2 - tt) : vm;
       out.amp = Math.min(1, vit / 0.6 + 0.15) * Math.min(1, tt / 0.25, (t2 - tt) / 0.25 + 0.2);
     } else {
-      const u = t3 ? lisse((t - t1 - t2) / t3) : 1; pos.copy(Q); out.yaw = cap + a2 * u;
+      const u = t3 ? lisse((t - t1 - t2) / t3) : 1; pos.copy(Q); out.yaw = capQ + a2 * u;
       out.pas = pas1 + pas2 + Math.abs(a2) / (Math.PI / 4) * Math.PI * u;
       out.amp = t3 ? 0.45 * Math.sin(Math.PI * Math.min(1, (t - t1 - t2) / t3)) : 0;
     }
@@ -121,8 +124,9 @@ export function sortieTige(ch, anim, o) {
   const yFin = yawDe(axe.clone().sub(R2).setY(0));               // il finit tourné vers le mât
 
   // trajets et durées
-  const T1 = trajet(S, A, yS, yMat, V_VIDE), T2 = trajet(A, A2, yMat, yMat, 0.5, true);
-  const T3 = trajet(A2, R, yMat, yRack, V_CHARGE), T4 = trajet(R, R2, yRack, yFin, 0.5, true);
+  const via = (a, b) => chemin(ch.obstacles?.() || ch.solides || [], a, b, [aide]);   // il contourne ce qui est entre les deux
+  const T1 = trajet(S, A, yS, yMat, V_VIDE, false, via(S, A)), T2 = trajet(A, A2, yMat, yMat, 0.5, true);
+  const T3 = trajet(A2, R, yMat, yRack, V_CHARGE, false, via(A2, R)), T4 = trajet(R, R2, yRack, yFin, 0.5, true);
   const ET = ETAPES_SORTIE.map(e => ({ ...e }));
   ET[1].d = T1.D + 0.3;
   ET[2].d = Math.max(1, Math.round(TOURS_MAIN * 4)) * QUART;
