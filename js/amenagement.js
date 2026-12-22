@@ -18,8 +18,9 @@ import { Solide } from './solides.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 
-// lignes de boyaux au sol (boyaux_sol.js) : machine du départ, machine de l'arrivée (null = mur, fixe)
-const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'] };
+// lignes de boyaux au sol (boyaux_sol.js) et bout du câble 600 V (electricite.js) : machine du départ, machine de
+// l'arrivée (null = mur, fixe)
+const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'], eau: [null, 'cubex'], cable: [null, 'cubex'] };
 
 const RAD = Math.PI / 180;
 const CLE = 'chantierCubex.amenagement.v1';
@@ -542,7 +543,9 @@ export class Amenagement {
       if (e && !ids.includes(e.id)) continue;
       const m = ids.map(id => { const x = id && orig(id); if (!x) return { M: new THREE.Matrix4(), v: true }; x.racine.updateMatrixWorld(true); return { M: x.racine.matrixWorld, v: x.racine.visible }; });
       L.grp.visible = m[0].v && m[1].v;
+      if (L.enroule) L.enroule.visible = !L.grp.visible;   // foreuse rangée : le câble reste enroulé à son crochet
       if (!L.grp.visible) continue;
+      if (L.pose) { L.pose(m[0].M, m[1].M); continue; }
       poseLigne(L, m[0].M, m[1].M);
       L.grp.traverse(o => { const ei = ch.etatInitial.get(o); if (ei) { ei.p.copy(o.position); ei.q.copy(o.quaternion); } });
     }

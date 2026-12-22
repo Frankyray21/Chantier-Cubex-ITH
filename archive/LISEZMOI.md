@@ -22,6 +22,9 @@ François ne reconnaît pas cette pièce au chantier : retirée de la scène.
   - `SM_AEE_P03_07_TRANSFORMATEUR_600_V_120_V_1` — transformateur 600/120 V
 
 Restent dans la scène : câble minier 600 V, crochets, arrêt d'urgence et son câble, boîte de défaut à la terre.
+Depuis le retrait, le câble et le fil de l'arrêt d'urgence ne vont plus à l'armoire : `js/electricite.js` les retrace, le
+câble du fond de la galerie jusqu'au panneau électrique de la Cubex, le fil jusque dans la boîte de défaut à la terre.
+Si l'armoire revient un jour, c'est ce tracé qu'il faut reprendre.
 
 ## Surcompresseur sur patin ouvert (remplacé en version 26, 2026-12-01)
 

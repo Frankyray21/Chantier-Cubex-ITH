@@ -13,6 +13,7 @@ import { repareNormales } from './normales.js';
 import { enFloat32 } from './rapide.js';
 import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from './sol.js';
 import { raccordeBoyauxSol } from './boyaux_sol.js';
+import { poseElectricite, brancheCubex } from './electricite.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
@@ -720,7 +721,7 @@ export class Chantier {
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
-    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => { this.lotElec = o; this.archive(o, ARCHIVE_P03); this.baisseCable600(o); }));
+    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => { this.lotElec = o; this.archive(o, ARCHIVE_P03); poseElectricite(this, o); }));
     taches.push(this.pose('SM_AEE_P04_Balisage.glb', 2700, -200, 0).then(o => this.lotBalisage = o));
     taches.push(this.charge('Lot_Securite_Complet.glb').then(g => { this.lotSecu = g.scene; S.add(g.scene); }));
     // ---------- décor ----------
@@ -781,6 +782,7 @@ export class Chantier {
     const gainesHD = gaines.map(g => { const h = gHD.clone(); h.position.copy(g.position); h.rotation.copy(g.rotation); h.scale.copy(g.scale); return h; });
     this.lodTranches(gaines, gainesHD, /./, { rayon: 5, occultant: false });
     await raccordeBoyauxSol(this);   // boyaux au sol : chaque bout sur son raccord (avant les acteurs et la fusion du décor)
+    brancheCubex(this);              // câble 600 V : son bout entre dans le panneau électrique de la foreuse
     this.organiseLots();
     this.construitAjouts();
     await this.organiseTravailleurs();
@@ -1073,7 +1075,7 @@ export class Chantier {
     this.scene.updateMatrixWorld(true);
     const ancres = [];
     this.scene.traverse(o => {
-      if (!o.isMesh || o.isSkinnedMesh) return;
+      if (!o.isMesh || o.isSkinnedMesh || o.userData.sansAncre) return;
       const b = new THREE.Box3().setFromObject(o);
       if (b.isEmpty() || b.max.z - b.min.z > 1 || b.max.y < 0.3) return;
       if (b.min.z < -2.3 || b.max.z > 2.3) ancres.push(b);
@@ -1403,40 +1405,6 @@ export class Chantier {
   // (pour que la paroi ne garde pas d'ancre plate à leur place). (v80) le modèle servi n'en contient plus : rien à dire alors.
   archive(lot, noms) { for (const nom of noms) lot.getObjectByName(nom)?.removeFromParent(); }
 
-  // Câble 600 V à la hauteur de la poitrine : 4 à 5 pi du banc, soit 1,2 à 1,5 m (PRO-OP-ITH-004, point 6 ; fiche D02 et étape
-  // E09). Le modèle l'accroche à 2 m. Le câble et ses trois crochets descendent de 68 cm, jusqu'à la descente vers la boîte de
-  // défaut à la terre. L'arrêt d'urgence, qui était à cette hauteur, passe 30 cm plus bas avec son fil ; les deux crochets de
-  // plastique jaunes qui tiennent ce fil sont regroupés du côté de la foreuse, à plus de 3 m de l'aide de l'erreur D03.
-  // Le câble est coupé en deux maillages : le tronçon entre le premier et le dernier crochet (acteur, décroché par D02), et le reste.
-  baisseCable600(lot) {
-    const BAISSE = 0.68, X = [-1.2, 1.8, 1.85, 3.2], n = nom => this.noeud(lot, nom);   // repère du lot : crochets 1 et 3, début et fin de la descente
-    for (const i of [1, 2, 3]) n('SM_AEE_P03_02_CROCHET_AU_MUR_' + i).position.y -= BAISSE;
-    for (const nom of ['SM_AEE_P03_09_ARRET_D_URGENCE_1', 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1', 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2', 'SM_AEE_P03_11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1']) n(nom).position.y -= 0.3;
-    n('SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1').position.x = -1.52; n('SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2').position.x = -1.68;
-    const cab = n('SM_AEE_P03_01_CABLE_MINIER_600_V_1'); let m = null; cab?.traverse(o => { if (!m && o.isMesh) m = o; }); if (!m) return;
-    lot.updateWorldMatrix(true, true);
-    const M = lot.matrixWorld.clone().invert().multiply(m.matrixWorld), Mi = M.clone().invert(), g = m.geometry, P = g.attributes.position, Q = g.attributes.normal;
-    const v = new THREE.Vector3(), pos = new Float32Array(P.count * 3), nor = new Float32Array(P.count * 3), xl = new Float32Array(P.count), pente = BAISSE / (X[3] - X[2]);
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(M); xl[i] = v.x;
-      const dans = v.x > X[2] && v.x < X[3]; v.y -= BAISSE * Math.min(1, Math.max(0, (X[3] - v.x) / (X[3] - X[2])));
-      v.applyMatrix4(Mi).toArray(pos, i * 3);
-      if (Q) { v.fromBufferAttribute(Q, i); if (dans) v.x -= pente * v.y; v.normalize().toArray(nor, i * 3); }   // le nœud n'est ni tourné ni étiré
-    }
-    const idx = g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), T = g.attributes.uv, dedans = [], dehors = [];
-    for (let t = 0; t < idx.length; t += 3) { const c = (xl[idx[t]] + xl[idx[t + 1]] + xl[idx[t + 2]]) / 3; (c > X[0] && c < X[1] ? dedans : dehors).push(idx[t], idx[t + 1], idx[t + 2]); }
-    const part = L => {   // seulement les sommets de ce bout (sa boîte et son empreinte au sol en dépendent)
-      const ou = new Map(), garde = [], q = new THREE.BufferGeometry(), I = L.map(i => { if (!ou.has(i)) { ou.set(i, garde.length); garde.push(i); } return ou.get(i); });
-      const prend = (n, lit) => { const a = new Float32Array(garde.length * n); garde.forEach((i, k) => { for (let c = 0; c < n; c++) a[k * n + c] = lit(i, c); }); return new THREE.BufferAttribute(a, n); };
-      q.setAttribute('position', prend(3, (i, c) => pos[i * 3 + c])); if (Q) q.setAttribute('normal', prend(3, (i, c) => nor[i * 3 + c])); if (T) q.setAttribute('uv', prend(2, (i, c) => T.getComponent(i, c)));
-      q.setIndex(I); return q;
-    };
-    m.geometry = part(dedans);
-    const reste = new THREE.Mesh(part(dehors), m.material); reste.name = 'Cable_600V_Reste'; reste.castShadow = m.castShadow; reste.receiveShadow = m.receiveShadow;
-    reste.position.copy(m.position); reste.quaternion.copy(m.quaternion); reste.scale.copy(m.scale);
-    // les deux morceaux sous un même groupe : c'est lui, l'acteur « câble 600 V » (l'arrosage évite toute sa longueur)
-    const cable = new THREE.Group(); cable.name = 'Cable_600V'; m.parent.add(cable); cable.add(m, reste); this.cable600 = cable; this.cableTroncon = m;
-  }
   // milieu du câble 600 V (monde) à la place x le long du mur : là où l'aide-foreur met les mains (D03)
   axeCable(x) {
     const b = new THREE.Box3(), v = new THREE.Vector3(); this.scene.updateMatrixWorld(true);
@@ -1465,7 +1433,7 @@ export class Chantier {
     // électricité
     // armoire 600 V de la console : retirée de la scène (archive/LISEZMOI.md)
     const cab = this.cable600 || n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
-    this.acteur('cable_600v', cab, 'Câble minier 600 V');
+    this.acteur('cable_600v', cab, 'Câble minier 600 V', { pick: [cab, this.cable600Haut].filter(Boolean) });
     this.acteur('crochets_plastique', n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), 'Crochets de plastique jaunes',
       { pick: [n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2')] });
     this.acteur('arret_urgence', n(el, 'SM_AEE_P03_09_ARRET_D_URGENCE_1'), 'Arrêt d\'urgence', { cible: false });
@@ -1570,7 +1538,7 @@ export class Chantier {
     fl.rotation.x = -Math.PI / 2; fl.scale.set(1.8, 0.75, 1); fl.position.copy(U(1130, -195, 1.5)); fl.visible = false; S.add(fl);
     this.flaque = fl; this.acteur('flaque', fl, 'Flaque d\'eau');
     // tronçon du câble 600 V décroché, au sol dans la flaque (D02), caché au départ ; ses bouts tiennent encore aux crochets 1 et 3
-    const chemin = new THREE.CatmullRomCurve3([[930, -257, 141], [950, -246, 45], [1000, -215, 3], [1130, -190, 3], [1208, -224, 30], [1230, -257, 141]].map(p => U(...p)));
+    const chemin = new THREE.CatmullRomCurve3([[930, -265, 141], [950, -250, 45], [1000, -215, 3], [1130, -190, 3], [1208, -226, 30], [1230, -265, 141]].map(p => U(...p)));
     const cs = new THREE.Mesh(new THREE.TubeGeometry(chemin, 80, 0.024, 10), new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.6 }));
     cs.castShadow = true; cs.visible = false; S.add(cs); this.cableSol = cs;
     this.acteur('cable_sol', cs, 'Câble minier 600 V (au sol)');
