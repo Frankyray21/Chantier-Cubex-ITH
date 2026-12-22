@@ -85,13 +85,13 @@ async function commande() {
   assert.match((await lit('scene.js')).replace(/\/\/.*/g, ''), /if \(this\.zoneOccupee\) dt = 0;\s*let derniere = false;/, 'scene.js : l\'horloge de la manœuvre s\'arrête');
   const el = {}, $ = q => (el[q] ||= { hidden: true, disabled: false, textContent: '', style: {}, classList: { toggle() { }, remove() { } }, querySelector: r => $(q + ' ' + r), replaceChildren(...n) { this.textContent = n.map(x => x.textContent ?? x).join(' · '); } });
   const debout = new THREE.Vector3(6.85, 0.52, -0.4), couche = new THREE.Vector3(6.24, 2.69, -0.4), E = [{ titre: 'Étape', texte: 'La machine bouge.' }], man = b => ({ bouton: b, fait: b + ' : fait', ETAPES: E, aide: b === 'Sortir la tige' });
-  const c = { dits: [], file: ['Dévisser la tige', 'Sortir la tige', 'Tige suivante'].map(man), t: 0, tMat: 0, joue: null, mat: false, moi: new THREE.Vector3(10.85, 1.65, -0.4) };
+  const c = { dits: [], etiquette: 0, file: ['Dévisser la tige', 'Sortir la tige', 'Tige suivante'].map(man), t: 0, tMat: 0, joue: null, mat: false, moi: new THREE.Vector3(10.85, 1.65, -0.4) };
   const ch = { mat: new THREE.Vector3(6.25, 0, -0.38), aide: personne(12.15, 0), foreur: personne(3.91, 1.55), pilote: { cubex: new THREE.Object3D(), axe0: debout.clone() },
     animCubex: { DUREE: 10, ETAPES: E, temps: () => c.t, etape: () => E[0], enCours: () => !!c.joue, derniere: () => null, prochaine: () => (c.joue ? null : c.file[0]), axe: () => (c.transport ? couche.clone() : debout.clone()), lance: () => { c.joue = c.file.shift(); c.t = 0; return true; } },
     repliCubex: { ETAPES: Array(7).fill(E[0]), transport: false, replie: () => !!c.transport && !c.mat, enCours: () => c.mat, etape: () => E[0], progres: () => c.tMat / 10, lance: () => (c.mat = true) } };
   const code = main.slice(main.indexOf('  const ac = ch.animCubex, cmd ='), main.indexOf('  // ---------- boutons ----------'));
   const B = new Function('ch', 'am', 'jeu', 'ctl', 'camera', '$', 'fr', 'majOmbres', 'document', 'presDuMat', 'entreZone', code + 'return { lanceDevissage, lanceRepli, majCommande };')(
-    ch, { presents: () => [1] }, { mode: 'visite', toast: t => c.dits.push(t) }, { actif: true }, { position: c.moi }, $, t => t, () => { }, { createElement: () => ({ textContent: '' }) }, presDuMat, entreZone);
+    ch, { presents: () => [1], onFin: () => c.etiquette++ }, { mode: 'visite', toast: t => c.dits.push(t) }, { actif: true }, { position: c.moi }, $, t => t, () => { }, { createElement: () => ({ textContent: '' }) }, presDuMat, entreZone);
   // une seconde de jeu : la machine avance (sauf zone occupée), puis le panneau se met à jour
   c.passe = (n = 1) => { for (let i = 0; i < n * 20; i++) { const dt = ch.zoneOccupee ? 0 : 0.05; if (c.joue && (c.t += dt) >= 10) c.joue = null; if (c.mat && (c.tMat += dt) >= 10) { c.mat = false; c.transport = false; } B.majCommande(0.05); } };
   c.a = x => c.moi.set(6.85 + x, 1.65, -0.4); c.texte = () => $('#commande-cubex .etape').textContent; c.ou = () => (c.mat ? c.tMat : c.t);
@@ -112,7 +112,9 @@ test('1,5 m pendant la manœuvre : lancée à 4 m, le joueur qui avance à 0,7 m
   // « Sortir la tige » : foreuse au neutre, l'aide y travaille ; le joueur à côté n'arrête rien
   c.dits.length = 0; c.a(0.7); c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
   essaie('Tige suivante', c.lanceDevissage);
-  c.transport = c.ch.repliCubex.transport = true; essaie('Déplier le mât', c.lanceRepli);
+  c.transport = c.ch.repliCubex.transport = true; assert.equal(c.etiquette, 0); essaie('Déplier le mât', c.lanceRepli);
+  // l'étiquette de la visite disait encore « Cubex en position de transport » avec le mât debout
+  assert.equal(c.etiquette, 1, 'relue une fois, le mât relevé'); assert.match(await (await import('node:fs/promises')).readFile(new URL('../js/main.js', import.meta.url), 'utf8'), /repliCubex\?\.replie\(\) === false \? 'Cubex, mât relevé' : 'Cubex en position de transport'/);
 });
 
 test('règle d\'un objet touché en visite : l\'objet existe, la procédure et le point cités sont ceux des fiches', async () => {

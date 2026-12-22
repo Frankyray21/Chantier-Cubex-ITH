@@ -407,13 +407,13 @@ function prepareRenduDirect() {
     if (rc?.replie()) {
       const k = 'replie';
       if (k === cle) return;
-      if (cle && cle.startsWith('repli')) majOmbres();
+      if (cle && cle.startsWith('repli')) { majOmbres(); am.onFin?.(); }   // l'étiquette de la visite suit le mât
       cle = k; btnDev.disabled = true; btnDev.textContent = 'Mât replié';
       cmd.querySelector('.progres i').style.width = '100%';
       const e = rc.ETAPES.at(-1); ecrit(e.titre, e.texte);
       return;
     }
-    if (cle && cle.startsWith('repli')) { majOmbres(); cle = null; }
+    if (cle && cle.startsWith('repli')) { majOmbres(); am.onFin?.(); cle = null; }
     if (rc?.transport) {
       // mât déplié en partant du transport : prêt à forer, trou vide
       if (cle === 'pret') return;
@@ -465,7 +465,7 @@ function prepareRenduDirect() {
   // « chantier conforme » : seulement au départ d'origine. Un équipement déplacé, rangé ou ajouté est gardé dans l'appareil, et le
   // jeu ne vérifie pas tout le chantier : il dit « modifié »
   let enTransport = false;
-  const etiquette = am.onFin = () => { $('#hud-visite .pastille').textContent = 'Visite libre : ' + (enTransport ? 'Cubex en position de transport' : am.modifie() ? 'chantier modifié' : 'chantier conforme'); };
+  const etiquette = am.onFin = () => { $('#hud-visite .pastille').textContent = 'Visite libre : ' + (enTransport ? ch.repliCubex?.replie() === false ? 'Cubex, mât relevé' : 'Cubex en position de transport' : am.modifie() ? 'chantier modifié' : 'chantier conforme'); };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
     enTransport = transport; etiquette();
