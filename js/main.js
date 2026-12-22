@@ -105,7 +105,9 @@ window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais
   // Texte et Son
   if (apk) { const e = $('#regl-qualite'); if (e) e.hidden = true; }
   else if (sel) {
-    sel.value = choixQualite && nomQ[choixQualite] ? choixQualite : 'auto';
+    // qualité forcée par l'adresse (repli après un manque de mémoire graphique) : le menu montre celle-là. Il montrait le
+    // choix gardé, « Auto » le plus souvent : choisir « Auto » ne changeait rien et l'appareil restait en économie.
+    sel.value = nomQ[qualite] ? qualite : 'auto';
     $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
     sel.addEventListener('change', () => {
       try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
