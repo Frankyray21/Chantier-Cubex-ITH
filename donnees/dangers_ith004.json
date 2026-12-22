@@ -28,7 +28,8 @@
     {
       "id": "D01",
       "titre": "Barricade à moins de 3 m du matériel",
-      "description": "Le ruban DANGER de l'entrée est posé à 1 m du compresseur R-55 au lieu de 3 m minimum. Variante : un bidon ou le coffre à outils est déposé dans la bande de 3 m entre le ruban et le R-55.",
+      "description": "Le ruban DANGER de l'entrée est posé à 1 m du compresseur R-55 au lieu de 3 m minimum.",
+      "description_variante": "Un bidon d'huile est déposé dans la bande de 3 m entre le ruban DANGER de l'entrée et le compresseur R-55.",
       "regle": {
         "procedure": "PRO-OP-ITH-004",
         "point": "2 + STANDARD DE POSITIONNEMENT DES ÉQUIPEMENTS",
@@ -122,7 +123,7 @@
       "regle": {
         "procedure": "PRO-OP-ITH-004",
         "point": "4 (mise en garde sur les inspections)",
-        "texte": "Dans le cas des CUBEX et des surcompresseurs, une attention particulière doit être portée sur les boyaux tressés haute-température (800 degrés F) des compresseurs. Pour des raisons de sécurité, seul le type de boyau tel que présenté ci-dessous doit être utilisé."
+        "texte": "Dans le cas des CUBEX et des surcompresseurs, une attention particulière doit être portée sur les boyaux tressés haute-température (800 degrés F) des compresseurs. Pour des raisons de sécurité, seul [ce] type de boyau […] doit être utilisé."
       },
       "objets_scene": [
         { "objet": "SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1", "modification": "remplacer le matériau tressé inox par un caoutchouc noir uni (même matériau que les boyaux BP)." }
