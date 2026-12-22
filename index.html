@@ -348,6 +348,7 @@
   .pp-pied { display: flex; gap: 8px; justify-content: flex-end; } .pp-pied button { padding: 8px 14px; }
   /* lien Unreal : sur tablette et téléphone, seulement sur l'accueil (en jeu, il était sous la manette) */
   body.tactile.en-jeu #lien-unreal { display: none; }
+  body.pilote #lien-unreal { display: none; }   /* à l'ordinateur, il se posait sur la console : un clic à côté d'une commande faisait quitter la partie */
   /* texte grand : panneaux, bandeaux et boutons agrandis de 15 % (la scène ne change pas) */
   /* --zoom : les hauteurs et largeurs comptées en part d'écran (dvh, vw) sont divisées par lui, sinon l'agrandissement les
      porte à 115 % de l'écran et le bas des fiches (« Continuer ») sort de l'écran sans pouvoir défiler */

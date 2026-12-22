@@ -201,6 +201,13 @@ test('bilans de « Repérer » et du pilotage : le pied reste au bas de la fenê
   assert.match(pil, /bas\.append\(suite, pied\); carte\.append\(contenu, bas\);/, 'tous les boutons du bilan sont dans ce pied');
 });
 
+test('rien ne se pose sur ce qu\'on touche ni ne coupe ce qu\'on lit : lien Unreal et ligne d\'état de la console', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [html, con] = await Promise.all(['index.html', 'js/console.js'].map(f => readFile(new URL('../' + f, import.meta.url), 'utf8')));
+  assert.match(html, /body\.pilote #lien-unreal \{ display: none; \}/, 'un clic à côté d\'une commande ferait quitter la partie');
+  assert.match(con, /@container \(max-width: 572px\) \{ #console-ip67\[data-forme=paysage\] \.ip-mini \{ height: 36px; \} \}/, 'téléphone couché : la ligne d\'état passe sur deux rangs');
+});
+
 test('écran de la console : une alarme y tient en une ligne (son titre), la console ne bouge pas sous les doigts', async () => {
   const { readFile } = await import('node:fs/promises'), src = (await readFile(new URL('../js/pilotage.js', import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
   let n = 0;
