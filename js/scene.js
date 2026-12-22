@@ -898,6 +898,9 @@ export class Chantier {
     tex.needsUpdate = true; RELIEF.uRelief.value = 1;
     if (!RELIEF.uEau.value) RELIEF.uEau.value = this.carteEau(nx, nz, pas, Z);
     if (!this.eclats3D) this.semeEclats(data, nx, nz, pas, Z);
+    // les travailleurs étaient posés sur l'ancien relief (retour au menu après D08 : le foreur restait à 6 cm du sol) :
+    // ils prennent la hauteur du nouveau, sans que leur posture change
+    for (const o of [this.foreur, this.aide]) if (o?.parent === this.scene) o.position.y = hauteurSol(o.position.x, o.position.z);
     this.reliefMs = +(performance.now() - t0).toFixed(0);
     return true;
   }
