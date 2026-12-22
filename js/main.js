@@ -153,7 +153,7 @@ let partieEnCours = () => false;
     $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
     // (v82) une partie en cours, ou un jeu qui ne rouvrirait pas sans réseau : la page ne se recharge pas sans un oui (demarrage.js)
     const oui = Object.assign(document.createElement('button'), { type: 'button', className: 'sec', textContent: 'Recharger maintenant' }), avantJeu = {};
-    $('#regl-qualite').after(oui);
+    ($('#regl-qualite') || sel).after(oui);
     const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
     installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
       garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
