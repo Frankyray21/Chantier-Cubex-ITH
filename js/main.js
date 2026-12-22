@@ -539,4 +539,10 @@ function prepareRenduDirect() {
   window.__cubex.pret = true;
   // (v71) le fond noir s'en va ; l'activité touchée pendant le chargement démarre
   try { dem.pret(); } catch (e) { console.error(e); }
-})().catch(e => { console.error(e); dem.erreur(`Erreur de chargement (${e.message}). Rechargez la page.`); });
+})().catch(e => {
+  console.error(e);
+  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien, on dit quoi faire
+  const reseau = navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message));
+  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider » avant de descendre sous terre.'
+    : `Erreur de chargement (${e.message}). Rechargez la page.`);
+});
