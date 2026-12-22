@@ -148,6 +148,24 @@ test('boyaux au sol : aucun ne passe à travers lui-même, ni à travers le join
   }
 });
 
+// Sous leurs raccords, ils pliaient à 5 cm de rayon, puis pendaient tout droit jusqu'au sol (1,4 m derrière la vanne d'air).
+test('boyaux au sol : ils quittent chaque raccord et touchent le sol en courbe souple, sans coude ni bout droit qui pend', () => {
+  const { lignes } = JSON.parse(readFileSync(new URL('../donnees/boyaux_sol.json', import.meta.url), 'utf8')), V = p => new THREE.Vector3(...p);
+  for (const { id, r, pts, depart, arrivee } of lignes) {
+    const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + V(pts[i]).distanceTo(V(pts[i - 1])));
+    const en = x => { let i = 1; while (i < s.length - 1 && s[i] < x) i++; return V(pts[i - 1]).lerp(V(pts[i]), (x - s[i - 1]) / (s[i] - s[i - 1])); };
+    let droit = 0;
+    for (let x = 0.08; x < s.at(-1) - 0.08; x += 0.02) {   // rayon du cercle qui passe par trois points, à 8 cm l'un de l'autre
+      const [a, b, c] = [en(x - 0.08), en(x), en(x + 0.08)], R = a.distanceTo(b) * b.distanceTo(c) * c.distanceTo(a) / (2 * b.clone().sub(a).cross(c.clone().sub(a)).length() || 1e-9);
+      assert.ok(R >= 0.165, `${id} : plié à ${(R * 100).toFixed(1)} cm de rayon, à ${x.toFixed(2)} m de son départ`);   // 16,5 cm : le même boyau, là où il tourne au sol
+      droit = b.y > r + 0.03 && R > 3 ? droit + 0.02 : 0; assert.ok(droit < 1, `${id} : pend tout droit sur 1 m, à ${x.toFixed(2)} m de son départ`);
+    }
+    // chaque bout sort de son raccord dans l'axe (t : le sens où le boyau quitte le raccord)
+    for (const [bout, a, b] of [[depart, pts[0], pts[2]], [arrivee, pts.at(-1), pts.at(-3)]])
+      assert.ok(V(b).sub(V(a)).normalize().dot(V(bout.t)) > 0.97, `${id} : sort de travers de son raccord ${bout.P}`);
+  }
+});
+
 test('boyaux au sol : le long boyau haute pression est couché droit, sans zigzag', () => {
   const { pts } = JSON.parse(readFileSync(new URL('../donnees/boyaux_sol.json', import.meta.url), 'utf8')).lignes.find(l => l.id === 'hp');
   const sol = pts.filter(p => p[0] > 2.95 && p[0] < 11.7 && p[1] < 0.05).filter((p, i) => i % 3 === 0); let vire = 0;   // un point tous les 12 cm
