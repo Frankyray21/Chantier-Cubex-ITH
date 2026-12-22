@@ -567,7 +567,7 @@ export class Arrosage {
 
   prend() {
     if (!this.pret || this.tenu) return false;
-    this.tenu = true; this.boyau.reveille(); document.body.classList.add('arrosage'); this._majInterface();
+    this.tenu = true; this._allait = null; this.boyau.reveille(); document.body.classList.add('arrosage'); this._majInterface();
     if (!this._dit) { this._dit = true; this.toast?.('Entre chaque tige, le foreur arrose : il nettoie la foreuse et chasse les cuttings du collet.', 5600); }
     return true;
   }
@@ -630,7 +630,13 @@ export class Arrosage {
     if (this.tenu) {
       // le boyau retient le visiteur au bout de sa longueur
       const A = boyau.ancre, ddx = cam.position.x - A.x, ddz = cam.position.z - A.z, dist = Math.hypot(ddx, ddz), max = L_BOYAU - 1.6;
-      if (dist > max) { cam.position.x = A.x + ddx * max / dist; cam.position.z = A.z + ddz * max / dist; if (this.temps - (this._tendu || -9) > 6) { this._tendu = this.temps; this.toast?.('Le boyau d\'arrosage est tendu : il ne va pas plus loin.', 2600); } }
+      if (dist > max) {
+        // ramené à bout de boyau, sauf si une machine s'y trouve (il se retrouvait dedans) : il revient où le boyau allait encore
+        const x = A.x + ddx * max / dist, z = A.z + ddz * max / dist, libre = !this.ch.solides.some(b => b.touche(x, z, 0.2)), P = this._allait;
+        if (libre || P) { cam.position.x = libre ? x : P.x; cam.position.z = libre ? z : P.z; }
+        if (this.temps - (this._tendu || -9) > 6) { this._tendu = this.temps; this.toast?.('Le boyau d\'arrosage est tendu : il ne va pas plus loin.', 2600); }
+      }
+      (this._allait ||= new THREE.Vector3()).copy(cam.position);
       cam.updateMatrixWorld();
       const o = cam.getWorldPosition(this._a), d = cam.getWorldDirection(this._b);
       // premier obstacle sur le rayon : sol (calcul) ou objet (profondeur lue au centre de l'écran, une image plus tôt)
