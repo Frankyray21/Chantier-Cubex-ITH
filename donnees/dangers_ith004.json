@@ -255,7 +255,7 @@
       },
       "regles_complementaires": [
         "PRO-OP-ITH-016 mise en contexte : marteau 6\" = 211 lb (Sandvik, Epiroc) ; risques de TMS et de blessures par chute du marteau",
-        "PRO-OP-ITH-004 point 23 : chariot de transport ou cloche et chaîne de V-30 ; transport manuel à deux seulement en dernier recours (voir incohérences)"
+        "PRO-OP-ITH-004 point 23 : chariot de transport ou cloche et chaîne de V-30 ; transport manuel à deux seulement en dernier recours"
       ],
       "objets_scene": [
         { "objet": "Aide_foreur + SM_Marteau_6po", "modification": "attacher le marteau aux bras de l'aide-foreur (pose de port à bras), entre le rack et le mât." },

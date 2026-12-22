@@ -100,3 +100,10 @@ test('D12 : le marteau est dans le collet, sur l\'axe du trou, et la main de l\'
   assert.ok(ch.ecart(ch.marteauTete) < 1e-3, `marteau à ${ch.ecart(ch.marteauTete).toFixed(2)} m de l'axe`);
   const m = ch.prise(ch.aide), a = ch.animCubex.axe(); assert.ok(Math.hypot(m.x - a.x, m.z - a.z) < 1e-3); assert.equal(ch.aide.userData.posture, 'accroupi');
 });
+
+test('D13 : le driver sub reste vissé au marteau porté à la main', () => {
+  const ch = auMat(), rel = () => { ch.scene.updateMatrixWorld(true); return ch.marteau.matrixWorld.clone().invert().multiply(ch.driverSub.matrixWorld).elements.slice(); };
+  const avant = rel(), y = ch.boite(ch.driverSub).max.y; SCENARIOS.D13.applique(ch);
+  assert.ok(ch.driverSub.visible); rel().forEach((v, i) => assert.ok(Math.abs(v - avant[i]) < 1e-6, `case ${i}`));
+  assert.ok(ch.boite(ch.driverSub).max.y < y, 'il a suivi le marteau'); assert.ok(SCENARIOS.D13.cibles.includes('driver_sub'));
+});

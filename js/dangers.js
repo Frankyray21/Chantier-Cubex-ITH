@@ -147,19 +147,22 @@ export const SCENARIOS = {
     },
   },
   D13: {
-    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6'],
+    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6', 'driver_sub'],
     applique(ch) {
       const a = U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.posture(ch.aide, 'porte'); ch.aide.updateMatrixWorld(true);
       // le marteau repose dans les mains de l'aide-foreur (prise entre les deux paumes)
-      const mart = ch.marteau, avant = new THREE.Vector3(Math.sin(ch.aide.rotation.y), 0, Math.cos(ch.aide.rotation.y));
-      const pr = ch.prise(ch.aide);
+      const mart = ch.marteau, sub = ch.driverSub, pr = ch.prise(ch.aide);
+      mart.updateWorldMatrix(true, false); sub.updateWorldMatrix(true, false);
+      const visse = mart.matrixWorld.clone().invert().multiply(sub.matrixWorld);   // place du driver sub au bout du marteau
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ch.aide.rotation.y, Math.PI / 2, 'YXZ'));
       pose(mart, pr); mart.quaternion.copy(mart.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); mart.updateMatrixWorld(true);
       // milieu du marteau entre les mains, le dessus du corps à hauteur des paumes
       const bx = new THREE.Box3().setFromObject(mart), cx = bx.getCenter(new THREE.Vector3());
       pose(mart, monde(mart).add(new THREE.Vector3(pr.x - cx.x, pr.y - 0.02 - bx.max.y, pr.z - cx.z)));
-      ch.driverSub.visible = false;
+      // le driver sub reste vissé au bout du marteau (il disparaissait avec lui du chariot)
+      mart.updateWorldMatrix(true, false);
+      sub.parent.matrixWorld.clone().invert().multiply(mart.matrixWorld).multiply(visse).decompose(sub.position, sub.quaternion, sub.scale);
     },
   },
   D14: {
