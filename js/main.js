@@ -252,15 +252,18 @@ function prepareRenduDirect() {
   const zoomB = () => (document.body.classList.contains('grand-texte') ? 1.15 : 1);
   let tailleB = [0, 0];   // taille du bandeau à l'écran, lue quand son texte change
   const montre = (id, point) => {
-    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements')) { bandeau.hidden = true; survol = null; return; }
+    // équipement visé (null : un objet du chantier) : le bandeau le suit quand on le glisse, et s'en va quand on le retire
+    const E = id?.startsWith('equip:') ? am.liste.find(e => e.id === id.slice(6)) : null;
+    if (!id || !(jeu.mode === 'reperer' || jeu.mode === 'visite' || jeu.mode === 'amenager' || jeu.mode === 'equipements') || E === undefined || E && !E.racine.visible) { bandeau.hidden = true; survol = null; return; }
     const invite = jeu.mode === 'amenager' || (id === 'chariot' && chariot.ouvert) ? 'Glissez pour déplacer'
       : jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(id) ? 'Touchez pour déplacer le chariot'
       : jeu.mode === 'reperer' ? 'Touchez pour signaler une erreur'
+      : id === 'cubex' && jeu.mode === 'visite' && ch.pilote?.prend ? 'Touchez pour : reprendre la console'
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
       : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
       : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
-    if (!survol || survol.id !== id) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
-    survol = { id, point: point.clone() }; bandeau.hidden = false;
+    if (!survol || survol.id !== id || survol.invite !== invite) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
+    survol = { id, invite, point: point.clone(), racine: E?.racine, local: E ? E.racine.worldToLocal(point.clone()) : null }; bandeau.hidden = false;
   };
   const nomDe = id => id.startsWith('equip:') ? am.nom(id.slice(6)) : ch.acteurs[id]?.nom || id;
   const viseAm = (x, y) => { const v = am.vise(x, y); return v ? { id: 'equip:' + v.e.id, point: v.point, e: v.e } : null; };
@@ -276,7 +279,8 @@ function prepareRenduDirect() {
     const v = vise(x, y); if (!v) return false;
     montre(v.id, v.point);
     if (jeu.mode === 'reperer') jeu.choix(v.id);
-    else if (jeu.mode === 'visite' && v.id === 'cubex') (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)();   // directement sur la foreuse
+    // directement sur la foreuse ; console déjà prise : elle seule la commande, les manœuvres du bouton ne se jouent plus
+    else if (jeu.mode === 'visite' && v.id === 'cubex') { if (ch.pilote?.prend) piloter(); else (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)(); }
     else if (jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(v.id)) chariot.ouvre();   // directement sur le chariot
     return true;
   };
@@ -428,6 +432,8 @@ function prepareRenduDirect() {
     if (!pil) return;
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
+    // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole), on le dit
+    if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) { jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Rechargez la page pour la piloter.', 4200); return; }
     if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
@@ -480,6 +486,8 @@ function prepareRenduDirect() {
     sons.maj(dt);
     am.majFlottant();
     chariot.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
+    // l'invite et sa place suivent l'état : manœuvre lancée ou finie, mode changé, équipement glissé ou retiré
+    if (survol && !bandeau.hidden) montre(survol.id, survol.local ? survol.local.applyMatrix4(survol.racine.matrixWorld) : survol.point);
     if (survol && !bandeau.hidden) {   // le bandeau suit l'objet à l'écran
       const p = survol.point.clone().project(camera);
       if (p.z > 1) bandeau.hidden = true;
