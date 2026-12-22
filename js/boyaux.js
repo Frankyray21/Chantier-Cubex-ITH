@@ -7,6 +7,8 @@
 //   - mémoire de forme : le boyau a « pris son pli » (caoutchouc armé). Chaque particule est rappelée doucement vers
 //     sa place dans la pose, déplacée avec la tête selon sa position le long du boyau (1 au raccord de la tête, 0 au
 //     raccord fixe) ; la gravité, la longueur constante et la flexion font le reste (boucle qui pend, se tend) ;
+//   - boucle pendante (boyau d'air du mât) : la forme gardée est celle d'un U de longueur constante, recalculée pour la
+//     hauteur de la tête. Le pli roule le long du boyau, comme en vrai ; sinon le boyau en trop se tassait en zigzag ;
 //   - gravité, amortissement, sol avec frottement, boîtes d'obstacle (mât) ;
 //   - faisceaux : les boyaux d'un même faisceau restent serrés sous la spirale de protection et ne se traversent pas.
 // Pas fixe (1/60 s), indépendant de la fréquence d'image : la simulation est continue et ne revient jamais en arrière.
@@ -21,8 +23,9 @@ export class Boyau {
    * pts : tracé de pose (monde, m), du raccord A (mobile) au raccord B ; r : rayon extérieur (m)
    * A, B : Object3D portant chaque raccord (null = monde) ; n : nombre de particules
    * raideur : 0 à 1 (flexion) ; amorti : par sous-pas
+   * boucle : longueur (m) de l'arche raide au départ de A ; le reste du boyau pend en U jusqu'à B (null = tracé de pose)
    */
-  constructor(pts, { r, A = null, B = null, n = 0, raideur = 0.6, memoire = 0.004, pli = 0.3, amorti = 0.996, frottement = 0.6, nom = '' }) {
+  constructor(pts, { r, A = null, B = null, n = 0, raideur = 0.6, memoire = 0.004, pli = 0.3, amorti = 0.996, frottement = 0.6, nom = '', boucle = null }) {
     this.r = r; this.A = A; this.B = B; this.nom = nom; this.raideur = raideur; this.memoire = memoire; this.pli = pli; this.amorti = amorti; this.frottement = frottement;
     const courbe = pts.map(p => new THREE.Vector3(...p));
     // rééchantillonnage à pas égal le long du tracé
@@ -69,6 +72,7 @@ export class Boyau {
     this.MBinv0 = B ? B.matrixWorld.clone().invert() : null; this.dB = new THREE.Matrix4(); this._u = new THREE.Vector3();
     this.cible = new Float32Array(n * 3);
     this._v = new THREE.Vector3();
+    this.boucle = boucle === null ? null : Math.min(n - 4, Math.max(1, Math.round(boucle / this.h)));   // dernière particule de l'arche
   }
 
   // place les particules tenues par les raccords (après déplacement des objets porteurs)
@@ -115,6 +119,7 @@ export class Boyau {
     const { n, repos, w, cible } = this, v = this._v;
     if (this.A) this.dA.multiplyMatrices(this.A.matrixWorld, this.MAinv0);
     if (this.B) this.dB.multiplyMatrices(this.B.matrixWorld, this.MBinv0);
+    if (this.boucle !== null) return this.ciblesBoucle();
     const u = this._u;
     for (let i = 0; i < n; i++) {
       const o = i * 3; v.set(repos[o], repos[o + 1], repos[o + 2]);
@@ -126,6 +131,37 @@ export class Boyau {
         cible[o] += (u.x - repos[o]) * k; cible[o + 1] += (u.y - repos[o + 1]) * k; cible[o + 2] += (u.z - repos[o + 2]) * k;
       }
     }
+  }
+
+  // Boucle pendante : l'arche suit la tête d'un bloc, puis le boyau descend, tourne en demi-cercle et remonte au raccord B.
+  // La longueur est constante : quand la tête monte de 1 m, le bas du U monte de 50 cm. Le pli change donc de place le long
+  // du boyau : ses distances et son écart de repos (d2, d4, lap) sont relus sur la forme du moment.
+  ciblesBoucle() {
+    const { n, h, repos, cible, d2, d4 } = this, v = this._v, u = this._u, ia = this.boucle, ib = n - 2;
+    for (let i = 0; i < n; i++) {
+      if (i > ia && i < ib) continue;
+      const o = i * 3; v.set(repos[o], repos[o + 1], repos[o + 2]);
+      if (i <= ia ? this.A : this.B) v.applyMatrix4(i <= ia ? this.dA : this.dB);
+      cible[o] = v.x; cible[o + 1] = v.y; cible[o + 2] = v.z;
+    }
+    const a = ia * 3, b = ib * 3, L = (ib - ia) * h;
+    u.set(0, 1, 0); if (this.B) u.transformDirection(this.dB);          // le haut du mât (il se couche pour le transport)
+    const H = (cible[a] - cible[b]) * u.x + (cible[a + 1] - cible[b + 1]) * u.y + (cible[a + 2] - cible[b + 2]) * u.z;   // hauteur du départ sur l'arrivée
+    v.set(cible[b] - cible[a] + H * u.x, cible[b + 1] - cible[a + 1] + H * u.y, cible[b + 2] - cible[a + 2] + H * u.z);
+    const R = v.length() / 2, reste = L - Math.PI * R, desc = (reste + H) / 2, monte = (reste - H) / 2;
+    if (R > 1e-6) v.multiplyScalar(0.5 / R);
+    for (let i = ia + 1; i < ib; i++) {
+      const o = i * 3, t = (i - ia) * h; let bas, cote;                 // plus bas que le départ de bas, écarté de cote
+      if (desc < 0 || monte < 0) { const f = t / L; bas = H * f; cote = 2 * R * f; }   // trop court pour un U : tendu entre ses deux bouts
+      else if (t <= desc) { bas = t; cote = 0; }
+      else if (t < desc + Math.PI * R) { const g = (t - desc) / R; bas = desc + R * Math.sin(g); cote = R * (1 - Math.cos(g)); }
+      else { bas = H + L - t; cote = 2 * R; }
+      cible[o] = cible[a] - u.x * bas + v.x * cote; cible[o + 1] = cible[a + 1] - u.y * bas + v.y * cote; cible[o + 2] = cible[a + 2] - u.z * bas + v.z * cote;
+    }
+    const d = (i, j) => { const x = cible[i * 3] - cible[j * 3], y = cible[i * 3 + 1] - cible[j * 3 + 1], z = cible[i * 3 + 2] - cible[j * 3 + 2]; return Math.sqrt(x * x + y * y + z * z); };
+    for (let i = 0; i < n - 2; i++) d2[i] = d(i, i + 2);
+    for (let i = 0; i < n - 4; i++) d4[i] = d(i, i + 4);
+    for (const { k, L: E } of this.lap) for (let i = k; i < n - k; i++) for (let c = 0; c < 3; c++) E[i * 3 + c] = cible[i * 3 + c] - 0.5 * (cible[(i - k) * 3 + c] + cible[(i + k) * 3 + c]);
   }
 
   contraintes() {
@@ -272,7 +308,7 @@ export class SystemeBoyaux {
     const fixe = m => (m ? Array.from(m.elements) : null);
     const E = [PAS, G, s, this.iterations, this.boites.map(bx => [bx.min.x, bx.min.y, bx.min.z, bx.max.x, bx.max.y, bx.max.z])];
     for (const b of this.boyaux) E.push([b.n, b.h, b.r, b.raideur, b.memoire, b.pli, b.amorti, b.frottement, b.x, b.xp, b.d2, b.d4, b.fixe, b.repos, b.w,
-      b.lap.map(l => [l.k, l.L]), b.ancres.map(a => [a.i, a.local.x, a.local.y, a.local.z, monde(a.obj)]), monde(b.A), fixe(b.MAinv0), monde(b.B), fixe(b.MBinv0)]);
+      b.lap.map(l => [l.k, l.L]), b.boucle, b.ancres.map(a => [a.i, a.local.x, a.local.y, a.local.z, monde(a.obj)]), monde(b.A), fixe(b.MAinv0), monde(b.B), fixe(b.MBinv0)]);
     for (const f of this.faisceaux) E.push([f.i0, f.i1, f.serre, f.boyaux.map(b => this.boyaux.indexOf(b)), f.idx]);
     return E;
   }
@@ -298,7 +334,7 @@ export function creeBoyauxMat(routes, sc, { iterations = 12, ancresB = {} } = {}
   const groupes = {};
   for (const r of routes) {
     const b = sys.ajoute(new Boyau(r.pts, { r: r.r, A: sc, B: ancresB[r.groupe] || null, n: r.groupe === 'air' ? 0 : 120,
-      raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe }));
+      raideur: r.groupe === 'air' ? 0.8 : 0.9, memoire: 0.004, pli: r.groupe === 'air' ? 0.25 : 0.35, nom: r.groupe, boucle: r.boucle ?? null }));
     (groupes[r.groupe] ||= []).push(b);
   }
   // faisceaux : sous la spirale, là où les 4 boyaux de la pose sont serrés (à moins de 6,5 cm de leur centre) et au-dessus de 1,89 m

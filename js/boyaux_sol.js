@@ -132,8 +132,12 @@ export async function raccordeBoyauxSol(ch) {
   const utilises = new Set(Object.values(joints).flatMap(j => j.grp));
   for (const lot of [air, eau]) for (const g of pieces(lot)) if (!utilises.has(g)) g.removeFromParent();
 
-  // boyau d'air du mât (simulé) : raccord complet 2 po vissé dans le pied du mât, boyau qui arrive selon -Z
-  raccord(joints.bp, 'complet', [6.865, 0.35, 0.30], [0, 0, 1]);
+  // boyau d'air du mât (simulé) : son bout fixe pend sous une patte soudée à l'aile arrière du mât, à côté de la course de
+  // la tête. Avant, le raccord était au pied du mât : tables fermées, il restait seul en l'air, à 40 cm de toute pièce.
+  // Hauteur estimée d'après la photo du chantier (la boucle remonte vers le haut du mât) : place exacte à confirmer.
+  const pied = [6.17, 2.74, 0.12];
+  raccord(joints.bp, 'complet', pied, [0, -1, 0]);
+  joints.bp.dernier.attach(patteMat(...pied));
   // il est vissé dans le mât : il suit le mât quand on le replie pour le transport
   if (ch.suitMat && joints.bp.dernier) {
     joints.bp.dernier.traverse(o => { if (o.isMesh) o.userData.anime = true; });
@@ -196,6 +200,17 @@ export function poseLigne(L, MA = I4, MB = I4) {
   remplaceGeo(L.tubes[0], tube(p1, l.r, L.radial));
   remplaceGeo(L.tubes[1], tube(p2, l.r, L.radial));
   if (L.gaine) remplaceGeo(L.gaine, tube(tr.sous(l.gaine[0] * k + 0.02, l.gaine[1] * k), l.r + 0.006, L.radial));
+}
+
+// Patte du raccord d'air sur le mât : cornière qui part de l'aile arrière (z -0,155) et passe à côté du vérin ; (x, y, z) =
+// face du raccord, sous la cornière ; l'embout la traverse et un contre-écrou le tient.
+function patteMat(x, y, z) {
+  const acier = new THREE.MeshStandardMaterial({ color: 0x3b3d3f, metalness: 0.6, roughness: 0.6 }), g = new THREE.Group(); g.name = 'Patte_Boyau_Air';
+  const z0 = -0.17, z1 = z + 0.05, L = z1 - z0, pose = (geo, px, py, pz) => { const m = new THREE.Mesh(geo, acier); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); };
+  pose(new THREE.BoxGeometry(0.07, 0.01, L), x, y + 0.005, (z0 + z1) / 2);
+  pose(new THREE.BoxGeometry(0.008, 0.05, L), x - 0.031, y + 0.035, (z0 + z1) / 2);
+  pose(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 6), x + 0.006, y + 0.02, z);
+  return g;
 }
 
 // Piquage du réseau d'eau de la mine : mamelon galvanisé sortant du mur, vanne à bille 1 po (poignée jaune).

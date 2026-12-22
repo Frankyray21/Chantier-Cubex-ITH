@@ -78,3 +78,31 @@ test('tube : chaque anneau est à un rayon de son point du tracé, normales unit
     const a = 0, z = rad; assert.ok(Math.hypot(pos[a * 3] - pos[z * 3], pos[a * 3 + 1] - pos[z * 3 + 1], pos[a * 3 + 2] - pos[z * 3 + 2]) < 1e-6);
   }
 });
+
+// ---------- boucle pendante du boyau d'air (gros boyau du mât) ----------
+// Tête en bas, le boyau en trop se tassait en zigzag (1 600° de virages, plis de 7 cm de rayon) : il doit rester une seule
+// boucle souple, à toute hauteur de la tête, manœuvres (-1,05 à +0,72 m) et course complète du pilotage (-1,36 à +1,42 m).
+const air = sys => sys.boyaux.find(b => b.nom === 'air');
+const point = (b, i) => new THREE.Vector3(b.x[i * 3], b.x[i * 3 + 1], b.x[i * 3 + 2]);
+const virages = b => { let t = 0, r = Infinity; for (let i = 2; i < b.n - 2; i++) { const u = point(b, i).sub(point(b, i - 2)), v = point(b, i + 2).sub(point(b, i)), a = u.angleTo(v); r = Math.min(r, (u.length() + v.length()) / 2 / Math.max(a, 1e-6)); t += point(b, i).sub(point(b, i - 1)).angleTo(point(b, i + 1).sub(point(b, i))); } return { total: t * 180 / Math.PI, rayon: r }; };
+
+for (const iterations of [8, 12]) test(`boyau d'air : une seule boucle souple, tête en bas comme en haut (${iterations} itérations)`, () => {
+  const { sys, tete } = monte(iterations), b = air(sys);
+  sys.boyaux = [b]; sys.faisceaux = [];
+  sys.stabilise(2);
+  let y = 0; const va = (cible, s) => { const n = Math.round(s / PAS), y0 = y; for (let i = 1; i <= n; i++) { y = y0 + (cible - y0) * i / n; tete.position.y = y; tete.updateMatrixWorld(true); sys.pas(PAS); } };
+  for (const [cible, s] of [[-1.05, 3], [0.72, 6], [-1.05, 4], [-1.36, 1], [1.42, 7]]) {
+    va(cible, s); const v = virages(b);
+    assert.ok(v.total < 450, `tête à ${cible} m : ${v.total.toFixed(0)}° de virages`);
+    assert.ok(v.rayon > 0.15, `tête à ${cible} m : pli de ${v.rayon.toFixed(3)} m de rayon`);
+    // le bas de la boucle reste au-dessus des tables (0,55 m)
+    let bas = Infinity; for (let i = 0; i < b.n; i++) bas = Math.min(bas, b.x[i * 3 + 1] - b.r); assert.ok(bas > 0.55, `tête à ${cible} m : bas de la boucle à ${bas.toFixed(2)} m`);
+  }
+});
+
+test('boyau d\'air : il ne passe pas dans les boyaux hydrauliques au-dessus de la tête', () => {
+  const { sys } = monte(12); sys.stabilise(2); const a = air(sys);
+  for (const b of sys.boyaux) if (b !== a) for (let i = 2; i < a.boucle; i++) for (let j = 0; j < b.n; j++) {
+    const d = point(a, i).distanceTo(point(b, j)); assert.ok(d > a.r + b.r - 0.004, `faisceau ${b.nom} : ${(d * 100).toFixed(1)} cm entre les axes`);
+  }
+});
