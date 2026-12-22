@@ -533,6 +533,14 @@
   }
   /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
   @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }
+  /* cibles de 44 points : le menu se resserre d'autant pour tenir toujours sans défiler */
+  @media (pointer: coarse) and (max-width: 600px) and (orientation: portrait) { #accueil .panneau { padding: 12px 14px; } .choix { gap: 6px; } .hl-ligne { margin-top: 6px; } .piloter .depart { margin-top: 4px; } }
+  @media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) { #accueil .panneau { padding: 8px 16px; } .choix > button, .choix > .piloter { padding: 7px 10px; } .piloter .depart { margin-top: 5px; } }
+  @media (pointer: coarse) and (min-width: 601px) and (max-width: 859px) and (min-height: 501px) and (max-height: 1180px) { .choix button, .piloter { padding: 7px 14px; } }
+  @media (pointer: coarse) and (min-width: 860px) and (min-height: 681px) and (max-height: 820px) {
+    #accueil { padding: 8px 16px 28px; } #accueil .panneau { max-height: calc(100dvh / var(--zoom) - 36px); } #accueil p { margin-bottom: 8px; }
+    .choix { gap: 8px; } .choix button, .piloter { padding: 10px 14px; } .hl-ligne { margin-top: 8px; }
+  }
 </style>
 </head>
 <body>
