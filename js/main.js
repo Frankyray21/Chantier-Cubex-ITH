@@ -51,6 +51,22 @@ const mobile = qualite ? qualite === 'mobile' || legere
 // (v59) effets de l'appareil (ombres, nombre de roches et de gouttes, distance de rendu) : allégés sur tablette et dans
 // l'appli Android ; les textures, elles, restent en pleine résolution en qualité max (adapteTextures reçoit « mobile »).
 const tablette = mobile || apk;
+// Version Unreal : une autre page, jamais gardée avec le jeu. Le lien est au menu dès le chargement, et regarde si elle
+// répond avant d'y aller : sans réseau, un toucher fermait la partie sur la page d'erreur du navigateur.
+const lienUnreal = $('#lien-unreal');
+if (lienUnreal) {
+  // (v56) elle pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
+  if (mobile) lienUnreal.textContent = 'Version Unreal (ordinateur, 390 Mo)';
+  // (v57) appli Android : elle n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
+  if (apk) { lienUnreal.href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; lienUnreal.textContent = 'Version Unreal (en ligne, ordinateur)'; }
+  lienUnreal.addEventListener('click', async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // autre onglet : la partie reste ouverte
+    e.preventDefault();
+    const repond = navigator.onLine !== false && await fetch(lienUnreal.href, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout?.(8000) }).then(r => r.ok || r.type === 'opaque', () => false);
+    if (repond) location.href = lienUnreal.href;
+    else Jeu.prototype.toast.call({}, 'La version Unreal a besoin du réseau : elle n\'est pas gardée dans l\'appareil. Votre partie reste ouverte.', 5000);
+  });
+}
 // (v60) jeu hors ligne : service worker et fenêtre « Télécharger / Valider » (dans l'appli Android : validation seulement)
 const horsLigne = installeHorsLigne({ apk });
 let renderer;
@@ -468,10 +484,6 @@ function prepareRenduDirect() {
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
-  // (v56) la version Unreal pèse 390 Mo : sur tablette et téléphone, le lien le dit (elle est faite pour l'ordinateur)
-  if (mobile && $('#lien-unreal')) $('#lien-unreal').textContent = 'Version Unreal (ordinateur, 390 Mo)';
-  // (v57) appli Android : la version Unreal n'est pas dans l'APK, le lien ouvre la page en ligne dans le navigateur
-  if (apk && $('#lien-unreal')) { $('#lien-unreal').href = 'https://frankyray21.github.io/Chantier-Cubex-ITH/unreal/'; $('#lien-unreal').textContent = 'Version Unreal (en ligne, ordinateur)'; }
   // vues de contrôle pour les captures : ?vue=dessus | ?vue=ensemble | ?partie=D01,D04,...
   if (params.get('vue') === 'dessus') { $('#accueil').hidden = true; ctl.actif = false; window.__vueDessus = true; }
   if (params.get('cam')) { window.__cam = params.get('cam').split(',').map(Number); $('#accueil').hidden = true; }
@@ -481,6 +493,7 @@ function prepareRenduDirect() {
   // une fenêtre qui s'ouvre (aide H, plan) relâche tout, et les touches ne vont plus à la foreuse ni à la marche derrière elle
   const ui = window.__cubex.ui = installeInterface({ ctl, jeu, renderer, toast: (t, ms) => jeu.toast(t, ms), cell, onFenetre: () => { ctl.touches.clear(); pil?.console.oublieTouches(); },
     tactile: apk || matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) });
+  ctl.occupe = ui.fenetreOuverte; if (pil) pil.console.occupee = ui.fenetreOuverte;
 
   // (v64) son d'ambiance spatial (suit l'état des machines) et plan du chantier
   const sons = installeSons({ ch, camera, ctl, eq, arro }); window.__cubex.sons = sons;
@@ -493,7 +506,6 @@ function prepareRenduDirect() {
     const dt = Math.min(horloge.getDelta(), 0.05);
     if (window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     else if (window.__vueDessus) { camera.position.set(9, 26, 0.01); camera.lookAt(9, 0, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
-  ctl.occupe = ui.fenetreOuverte; if (pil) pil.console.occupee = ui.fenetreOuverte;
     else ctl.maj(dt);
     arro.maj(dt, ctl.actif && jeu.mode === 'visite' && !window.__cam && !window.__vueDessus);
     ch.maj(dt);
