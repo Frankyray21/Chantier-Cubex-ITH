@@ -76,7 +76,8 @@ if (!apk) installeVeille({ verrou: navigator.wakeLock, doc: document, occupe: ()
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
 catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours
-  dem.erreur('Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets et rechargez la page, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
+  dem.erreur(apk ? 'L’affichage 3D (WebGL) n’a pas pu démarrer. Fermez les autres applis, puis touchez « Recharger le jeu ».'
+    : 'Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets, puis touchez « Recharger le jeu ». Si le message revient, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
   throw e;
 }
 const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 : tablette ? 1.5 : 1.75);
@@ -88,7 +89,7 @@ renderer.setPixelRatio(ratioMax);
 // (v74) si la carte graphique a été reprise pendant que le jeu était à l'arrière-plan (autre appli, écran éteint,
 // ordinateur en veille), rien n'a manqué : le jeu reprend à la même qualité, au retour devant l'écran (contexte.js).
 const perteContexte = installePerteContexte({
-  canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere }), affiche: t => dem.perdu(t),
+  canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere, apk }), affiche: (t, bouton) => dem.perdu(t, bouton),
   recharge: () => location.reload(),
   descend: cran => { const u = new URL(location.href); u.searchParams.set('qualite', cran); location.replace(u.href); },
 });
@@ -614,8 +615,9 @@ function prepareRenduDirect() {
   try { dem.pret(); } catch (e) { console.error(e); }
 })().catch(e => {
   console.error(e);
-  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien, on dit quoi faire
-  const reseau = navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message));
-  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider » avant de descendre sous terre.'
-    : `Erreur de chargement (${e.message}). Rechargez la page.`);
+  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien tant qu'il n'est pas revenu, on dit quoi faire.
+  // (appli Android : les fichiers sont dans l'appli, le réseau n'y est jamais pour rien)
+  const reseau = !apk && (navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message)));
+  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, touchez « Recharger le jeu », puis « Hors ligne : télécharger et valider » avant de descendre sous terre.'
+    : `Erreur de chargement (${e.message}). Touchez « Recharger le jeu ».`);
 });

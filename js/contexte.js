@@ -17,15 +17,16 @@ export const DELAI_RETOUR_MS = 5000;
  *   cachee          la page est à l'arrière-plan au moment de la perte (document.hidden)
  *   depuisRetourMs  temps écoulé depuis le dernier retour au premier plan (Infinity : jamais partie)
  *   mobile          qualité tablette / téléphone en cours ; legere : qualité allégée en cours (dernier cran)
+ *   apk             appli Android : ni page ni onglets, le message parle des autres applis
  * Renvoie { action, cran, message } :
  *   'reprendre'  recharger à la même qualité (au retour devant l'écran si la page est cachée) ;
  *   'descendre'  recharger un cran plus bas (cran : 'mobile' ou 'legere') ;
- *   'bloquer'    dernier cran déjà atteint et perte en plein jeu : message seulement.
+ *   'bloquer'    dernier cran déjà atteint et perte en plein jeu : message et bouton « Recharger le jeu », sans rien relancer seul.
  */
-export function decidePerte({ cachee = false, depuisRetourMs = Infinity, mobile = false, legere = false } = {}) {
+export function decidePerte({ cachee = false, depuisRetourMs = Infinity, mobile = false, legere = false, apk = false } = {}) {
   const veille = cachee || (depuisRetourMs >= 0 && depuisRetourMs < DELAI_RETOUR_MS);
   if (veille) return { action: 'reprendre', cran: null, message: 'Le jeu était en veille : reprise du chantier à la même qualité…' };
-  if (legere) return { action: 'bloquer', cran: null, message: 'Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres onglets et rechargez la page.' };
+  if (legere) return { action: 'bloquer', cran: null, message: `Cet appareil n’a pas assez de mémoire graphique pour le chantier. Fermez les autres ${apk ? 'applis' : 'onglets'}, puis touchez « Recharger le jeu ».` };
   // qualité haute ou maximale (ordinateur, appli Android) : d'abord la qualité tablette, puis l'allégée
   const cran = mobile ? 'legere' : 'mobile';
   return { action: 'descendre', cran, message: cran === 'mobile' ? 'Mémoire graphique pleine : rechargement en qualité tablette…' : 'Mémoire graphique pleine : rechargement en qualité allégée…' };
@@ -34,7 +35,7 @@ export function decidePerte({ cachee = false, depuisRetourMs = Infinity, mobile 
 /**
  * Branche la décision sur une page. Tout ce qui touche au navigateur est passé en paramètre (essais sans navigateur) :
  *   canevas   élément qui reçoit « webglcontextlost » ; doc : document (hidden, visibilitychange)
- *   etat      () => ({ mobile, legere }) ; affiche(texte) : montre le message
+ *   etat      () => ({ mobile, legere, apk }) ; affiche(texte, bouton) : montre le message, avec « Recharger le jeu » si rien ne suit
  *   recharge()            recharge la page telle quelle ; descend(cran) : recharge un cran plus bas
  *   horloge() en ms ; plusTard(fn, ms) : setTimeout
  * Renvoie { derniere() } : la dernière décision prise (essais, mesure).
@@ -50,7 +51,7 @@ export function installePerteContexte({ canevas, doc, etat, affiche, recharge, d
     e.preventDefault();
     if (derniere && derniere.action !== 'bloquer') return;   // une suite est déjà lancée (rechargement en cours ou attendu)
     const d = derniere = decidePerte({ cachee: !!doc.hidden, depuisRetourMs: horloge() - retour, ...etat() });
-    affiche(d.message);
+    affiche(d.message, d.action === 'bloquer');
     if (d.action === 'reprendre') { if (doc.hidden) enAttente = true; else plusTard(recharge, 800); }
     else if (d.action === 'descendre') plusTard(() => descend(d.cran), 800);
   });

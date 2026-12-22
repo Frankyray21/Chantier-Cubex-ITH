@@ -23,10 +23,11 @@ export function texteAttente(progression, retenue) {
 /**
  * Affiche le menu pendant le chargement. Renvoie :
  *   progres(texte, part)  texte de progression (null : inchangé) et part faite, de 0 à 1 (indéfini : inchangée) ;
- *   erreur(texte)         le chargement a échoué : message dans le menu, activités grisées ;
+ *   erreur(texte)         le chargement a échoué : message dans le menu et bouton « Recharger le jeu », activités grisées ;
  *   demande(texte, bouton)  rien ne se télécharge avant un oui : la question et son bouton sont dans le menu. Renvoie une promesse
  *                         et accepte() (réponse donnée autrement : l'appareil a retrouvé le Wi-Fi) ;
- *   perdu(texte)          la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte ;
+ *   perdu(texte, bouton)  la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte (bouton : rien ne se
+ *                         relance tout seul, « Recharger le jeu » le propose) ;
  *   pret()                le chantier est prêt : le fond noir s'en va et l'activité retenue démarre.
  */
 export function installeDemarrage() {
@@ -35,6 +36,8 @@ export function installeDemarrage() {
   const etat = $('#accueil-charge'), etatTxt = $('#accueil-charge-txt'), barreMenu = etat?.querySelector('.barre i');
   const txt = $('#charge-txt'), barre = $('#barre i');
   const oui = $('#accueil-charge-oui');
+  // « Recharger le jeu » : l'appli Android et le jeu en plein écran n'ont aucun bouton du navigateur pour le faire
+  const proposeRecharge = (b, oui) => { if (!b) return; b.hidden = !oui; if (oui) { b.textContent = 'Recharger le jeu'; b.onclick = () => location.reload(); } };
   let retenue = null, fini = false, lache = false, question = '', progression = txt?.textContent || 'Chargement du chantier…';   // (le poids du premier chargement est déjà écrit)
   // réglages branchés seulement une fois le jeu chargé (texte, son, mesure) : inertes d'ici là
   const geles = ['#sel-texte', '#sel-son', '#chk-mesure'].map($).filter(e => e && !e.disabled);
@@ -73,6 +76,7 @@ export function installeDemarrage() {
       fini = true; retenue = null; if (choix) { marque(); choix.classList.add('inerte'); }
       if (txt) txt.textContent = texte;
       if (etat && etatTxt) { etat.hidden = false; etat.classList.add('mal'); etatTxt.textContent = texte; }
+      proposeRecharge(oui, true);
     },
     demande(texte, bouton) {
       let accepte = () => { };
@@ -82,11 +86,12 @@ export function installeDemarrage() {
       });
       return { reponse, accepte };
     },
-    perdu(texte) {
+    perdu(texte, bouton = false) {
       fini = true; lache = true; retenue = null; if (choix) marque();
       if (fond) { fond.classList.remove('fond'); fond.hidden = false; }
       if (accueil) accueil.hidden = true;   // le menu laisse la place au message (il le recouvrait)
       if (txt && texte) txt.textContent = texte;
+      proposeRecharge($('#charge-recharge'), bouton);
     },
     pret() {
       if (fini) return;
