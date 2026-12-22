@@ -114,8 +114,18 @@ const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('forma
 // première ouverture dans cet appareil : le poids est dit dès le début (données cellulaires) ; ensuite, plus rien à reprendre.
 // Il compte les fichiers chargés au lancement (essais/manifeste.test.mjs le compare à la liste).
 const POIDS_MO = 63; let titreCharge = 'Chargement du chantier…';
-if (!apk && window.caches && !deja()) caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href)
-  .then(r => { if (!r) titreCharge = `Premier chargement (${POIDS_MO} Mo)…`; }).catch(() => { });
+const modelesLa = () => (window.caches ? caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href).then(r => !!r, () => false) : Promise.resolve(false));
+// Sur données cellulaires (ou économie de données demandée à l'appareil), rien ne part avant un oui, ou le retour du Wi-Fi ;
+// ailleurs, et quand l'appareil ne dit pas sur quel réseau il est, le chargement part tout seul comme avant.
+async function accordDonnees() {
+  if (apk || deja() || await modelesLa()) return;
+  titreCharge = `Premier chargement (${POIDS_MO} Mo)…`;
+  const reseau = navigator.connection, compte = () => reseau?.type === 'cellular' || !!reseau?.saveData;
+  if (!compte()) return;
+  const q = dem.demande(`Premier chargement : ${POIDS_MO} Mo, sur vos données cellulaires. En Wi-Fi, il partira tout seul.`, `Charger maintenant (${POIDS_MO} Mo)`);
+  const change = () => { if (!compte()) q.accepte(); }; reseau.addEventListener?.('change', change);
+  await q.reponse; reseau.removeEventListener?.('change', change);
+}
 function deja() { try { return !!localStorage.getItem('cubex-deja-charge'); } catch (_) { return false; } }
 ch.onProgres = (n, t, nom) => dem.progres(`${titreCharge} ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
@@ -229,8 +239,10 @@ function prepareRenduDirect() {
 }
 
 (async () => {
+  window.__cubex.lance = true;   // à partir d'ici, une erreur a son message dans le menu (catch plus bas)
   const [dangers, etapes, ficheEntretien] = await Promise.all(['donnees/dangers_ith004.json', 'donnees/etapes_mise_en_place.json', 'donnees/entretien_mensuel.json'].map(u => fetch(u).then(r => r.json())));
   ch.pointsEntretien = ficheEntretien.points;   // (v76) repères des pièces de la fiche d'entretien, pris avant la fusion du décor
+  await accordDonnees();
   await ch.construit();
   // (v77) les calculs gardés sont tous faits : la séance est vérifiée puis confirmée (ou effacée) pendant que le reste
   // du lancement continue ; rien n'attend après elle
@@ -239,7 +251,6 @@ function prepareRenduDirect() {
   const jeu = new Jeu(ch, ctl, { dangers, etapes }); window.__cubex.jeu = jeu;
   for (const f of ['demarreReperer', 'accueil']) { const o = jeu[f].bind(jeu); jeu[f] = (...a) => { const r = o(...a); majOmbres(); return r; }; }
   // aménagement de la place de travail (catalogue d'équipements) ; l'aménagement gardé dans ce navigateur est remis
-  window.__cubex.lance = true;   // à partir d'ici, une erreur a son message dans le menu (catch plus bas)
   const am = new Amenagement(ch, ctl, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.am = am;
   await am.restaure().catch(e => console.warn('aménagement non remis :', e));
   // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)

@@ -254,15 +254,16 @@ function page() {
     .ajoute(new Faux('b', { textContent: 'Piloter la Cubex' }), new Faux('small', { textContent: 'Vraies commandes.' }), new Faux('span', { classe: 'depart' }).ajoute(forage, transport));
   const choix = new Faux('div', { classe: 'choix' }).ajoute(reperer, visite, piloter);
   const barreMenu = new Faux('i'), etatTxt = new Faux('span', { id: 'accueil-charge-txt' });
-  const etat = new Faux('div', { id: 'accueil-charge', hidden: true }).ajoute(etatTxt, new Faux('div', { classe: 'barre' }).ajoute(barreMenu));
+  const oui = new Faux('button', { id: 'accueil-charge-oui', hidden: true });
+  const etat = new Faux('div', { id: 'accueil-charge', hidden: true }).ajoute(etatTxt, oui, new Faux('div', { classe: 'barre' }).ajoute(barreMenu));
   const horsLigne = new Faux('button', { id: 'btn-hors-ligne' }).ajoute(texte('Hors ligne'));
   const accueil = new Faux('div', { id: 'accueil', hidden: true }).ajoute(etat, choix, horsLigne);
   const txt = new Faux('div', { id: 'charge-txt' }), barre = new Faux('i');
   const fond = new Faux('div', { id: 'chargement' }).ajoute(txt, new Faux('div', { id: 'barre' }).ajoute(barre));
   const reglages = { '#sel-texte': new Faux('select'), '#sel-son': new Faux('select'), '#chk-mesure': new Faux('input') };
-  const table = { '#accueil': accueil, '#chargement': fond, '#accueil-charge': etat, '#accueil-charge-txt': etatTxt, '#charge-txt': txt, '#barre i': barre, ...reglages };
+  const table = { '#accueil': accueil, '#chargement': fond, '#accueil-charge': etat, '#accueil-charge-txt': etatTxt, '#accueil-charge-oui': oui, '#charge-txt': txt, '#barre i': barre, ...reglages };
   globalThis.document = { querySelector: s => table[s] || null };
-  return { accueil, fond, choix, etat, etatTxt, barreMenu, txt, barre, visite, reperer, piloter, forage, transport, horsLigne, reglages };
+  return { accueil, fond, choix, etat, etatTxt, oui, barreMenu, txt, barre, visite, reperer, piloter, forage, transport, horsLigne, reglages };
 }
 
 test('nom d\'une activité du menu, sans sa description', () => {
@@ -292,6 +293,18 @@ test('menu pendant le chargement : affiché tout de suite, réglages inertes, pr
   d.progres('Préparation de l’affichage… shaders.');    // le texte seul
   assert.equal(p.barre.style.width, '100%'); assert.match(p.etatTxt.textContent, /^Préparation de l’affichage… shaders\./);
   d.progres(null, 7); assert.equal(p.barreMenu.style.width, '100%');   // bornée
+});
+
+test('premier chargement sur données cellulaires : la question reste à l\'écran jusqu\'au oui, une activité peut déjà être retenue', async () => {
+  const p = page(); p.txt.textContent = 'Premier chargement : 63 Mo à télécharger, de préférence en Wi-Fi.';
+  const d = installeDemarrage(); assert.match(p.etatTxt.textContent, /^Premier chargement : 63 Mo.* Touchez déjà une activité/);   // le poids est lu dans la page, avant tout
+  let parti = false; const q = d.demande('Premier chargement : 63 Mo, sur vos données cellulaires.', 'Charger maintenant (63 Mo)'); q.reponse.then(() => { parti = true; });
+  assert.equal(p.oui.hidden, false); assert.equal(p.oui.textContent, 'Charger maintenant (63 Mo)');
+  p.visite.touche(); assert.equal(d.retenue, p.visite); assert.match(p.etatTxt.textContent, /données cellulaires\.$/, 'la question reste');
+  await new Promise(r => setImmediate(r)); assert.equal(parti, false);
+  p.oui.onclick(); await q.reponse; assert.equal(parti, true); assert.equal(p.oui.hidden, true); assert.match(p.etatTxt.textContent, /« Visiter librement » démarrera/);
+  // appareil revenu en Wi-Fi : pas besoin de toucher
+  const r = installeDemarrage().demande('…', 'Charger'); r.accepte(); await r.reponse; assert.equal(p.oui.hidden, true);
 });
 
 test('activité retenue pendant le chargement, lancée une fois quand le chantier est prêt', () => {

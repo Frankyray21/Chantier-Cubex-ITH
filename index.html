@@ -55,6 +55,7 @@
   #chargement.fond > div { display: none; }
   #accueil-charge { margin: 0 0 12px; font-size: 13.5px; color: var(--jaune); }
   #accueil-charge.mal { color: #ffb3a6; }
+  #accueil-charge-oui { display: block; margin: 6px 0 2px; }
   #accueil-charge .barre { height: 4px; background: #23272b; border-radius: 2px; overflow: hidden; margin-top: 4px; }
   /* l'état prend la place de la phrase de présentation, qui revient une fois le chantier prêt : le menu garde sa hauteur
      (les deux ensemble le faisaient défiler sur téléphone tenu à la verticale et toucher le bas de l'écran sur tablette) */
@@ -571,11 +572,15 @@
 <div id="version" style="position:fixed;right:10px;bottom:8px;z-index:50;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none">Version 80 · 2026-12-22</div>
 
 <div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div><button id="charge-recharge" type="button" hidden style="margin-top:16px">Recharger le jeu</button></div></div>
+<script>
+// premier chargement dans cet appareil : le poids se lit dès la première image, avant que rien ne parte (même nombre que POIDS_MO, js/main.js)
+try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-deja-charge')) document.getElementById('charge-txt').textContent = 'Premier chargement : 63 Mo à télécharger, de préférence en Wi-Fi.'; } catch (_) { }
+</script>
 
 <div id="accueil" hidden>
   <div class="panneau">
     <h1>Chantier Cubex ITH <small style="font-size:.5em;opacity:.8">v80</small></h1>
-    <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><div class="barre"><i></i></div></div>
+    <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><button id="accueil-charge-oui" type="button" hidden></button><div class="barre"><i></i></div></div>
     <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>

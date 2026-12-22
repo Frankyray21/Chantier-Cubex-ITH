@@ -24,6 +24,8 @@ export function texteAttente(progression, retenue) {
  * Affiche le menu pendant le chargement. Renvoie :
  *   progres(texte, part)  texte de progression (null : inchangé) et part faite, de 0 à 1 (indéfini : inchangée) ;
  *   erreur(texte)         le chargement a échoué : message dans le menu, activités grisées ;
+ *   demande(texte, bouton)  rien ne se télécharge avant un oui : la question et son bouton sont dans le menu. Renvoie une promesse
+ *                         et accepte() (réponse donnée autrement : l'appareil a retrouvé le Wi-Fi) ;
  *   perdu(texte)          la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte ;
  *   pret()                le chantier est prêt : le fond noir s'en va et l'activité retenue démarre.
  */
@@ -32,10 +34,11 @@ export function installeDemarrage() {
   const accueil = $('#accueil'), fond = $('#chargement'), choix = accueil?.querySelector('.choix');
   const etat = $('#accueil-charge'), etatTxt = $('#accueil-charge-txt'), barreMenu = etat?.querySelector('.barre i');
   const txt = $('#charge-txt'), barre = $('#barre i');
-  let retenue = null, fini = false, lache = false, progression = 'Chargement du chantier…';
+  const oui = $('#accueil-charge-oui');
+  let retenue = null, fini = false, lache = false, question = '', progression = txt?.textContent || 'Chargement du chantier…';   // (le poids du premier chargement est déjà écrit)
   // réglages branchés seulement une fois le jeu chargé (texte, son, mesure) : inertes d'ici là
   const geles = ['#sel-texte', '#sel-son', '#chk-mesure'].map($).filter(e => e && !e.disabled);
-  const ecrit = () => { if (etatTxt && !fini) etatTxt.textContent = texteAttente(progression, retenue ? nomActivite(retenue) : ''); };
+  const ecrit = () => { if (etatTxt && !fini) etatTxt.textContent = question || texteAttente(progression, retenue ? nomActivite(retenue) : ''); };
   const marque = () => { for (const x of choix.querySelectorAll('.retenu')) x.classList.remove('retenu'); retenue?.classList.add('retenu'); };
   // pendant le chargement, toucher une activité la retient (les vrais boutons ne sont branchés qu'à la fin)
   const retient = e => {
@@ -70,6 +73,14 @@ export function installeDemarrage() {
       fini = true; retenue = null; if (choix) { marque(); choix.classList.add('inerte'); }
       if (txt) txt.textContent = texte;
       if (etat && etatTxt) { etat.hidden = false; etat.classList.add('mal'); etatTxt.textContent = texte; }
+    },
+    demande(texte, bouton) {
+      let accepte = () => { };
+      const reponse = !oui || !etatTxt ? Promise.resolve() : new Promise(ok => {
+        accepte = () => { question = ''; oui.hidden = true; ecrit(); ok(); };
+        question = texte; oui.textContent = bouton; oui.hidden = false; oui.onclick = accepte; ecrit();
+      });
+      return { reponse, accepte };
     },
     perdu(texte) {
       fini = true; lache = true; retenue = null; if (choix) marque();
