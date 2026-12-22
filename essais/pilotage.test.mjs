@@ -18,7 +18,7 @@ const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = 
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
 
 // la foreuse à 3,96 m de l'origine de son enveloppe, comme dans la galerie
-function monte({ transport = false } = {}) {
+function monte({ transport = false, places = 4 } = {}) {
   const scene = G(), env = G(), cubex = G(), mat14 = G('F14');
   scene.add(env); env.add(cubex); cubex.position.set(3.96, 0, 0);
   for (const s of [1, -1]) { const c = G('F05'); c.add(boite(-0.15, 0.31, 0.5 * s, 2.7, 0.62, 0.6)); cubex.add(c); }
@@ -30,7 +30,7 @@ function monte({ transport = false } = {}) {
   // le mât debout a son axe X vers le haut ; l'extension le fait glisser le long de cet axe
   const repli = { mobiles: [mat14], poser: ({ bascule, extension }) => { mat14.rotation.set(0, 0, Math.PI / 2 + bascule); mat14.position.set(2.64, 0.15 + EXT_FORAGE - extension, 0); } };
   repli.poser({ bascule: 0, extension: EXT_FORAGE });   // le modèle est monté mât debout
-  const aide = G(), foreur = G(), rackTiges = G(); rackTiges.userData = { prochain: 0, capacite: 4 };
+  const aide = G(), foreur = G(), rackTiges = G(); rackTiges.userData = { prochain: 0, capacite: places };
   aide.position.set(12, 0, 0); foreur.position.set(3.8, 0, -2.2); scene.add(aide, foreur, rackTiges);
   const ch = { scene, cubex, aide, foreur, rackTiges, poseForeur() { }, etatInitial: new Map() };
   premierDevissage(ch, anim, { g: haut, mesh: haut.children[0], spin: 0 }, { g: bas, mesh: bas.children[0], spin: 0 }).poser(0, true);
@@ -264,6 +264,30 @@ test('rotation : « serré à fond » et « la machine s\'arrête là » se dise
     assert.equal(p.actives.size, 0, 'rotation relâchée : plus rien à l\'écran');
     tourne(1, () => p.saver.serre);
   }
+});
+
+test('bilan du pilotage : le but, les gestes réussis et les fautes, avec le bon geste et la règle quand le jeu la cite', () => {
+  const { p, ch } = monte();
+  assert.deepEqual(p.avancement(), { mat: false, sur: 3, fait: 0, atteint: false, fautes: 0 }); assert.deepEqual(p.bilan().gestes, []);
+  // deux fautes : les slips à côté de la coche (deux fois), une commande pendant que l'aide-foreur tient la tige
+  p.cmd.mode = 'forage'; p.cmd.joyG = 1; joue(p, 1); p.cmd.joyG = 0; joue(p, 1);
+  for (let i = 0; i < 2; i++) { tient(p, 'forage', 'slips:haut', 1.6); tient(p, 'forage', 'slips:bas', 1.6); }
+  p.cmd.joyG = -1; joue(p, 1); p.cmd.joyG = 0; joue(p, 1);
+  pretePourAide(p); p.aideM = { M: { DUREE: 2, ETAPES: [{ t: 0 }], poser() { }, fin: { dx: p.s.dx, ang: 0 } }, t: 0, tige: p.tiges.at(-1) };
+  p.cmd.joyG = 0.5; joue(p, 0.5); p.cmd.joyG = 0; joue(p, 2); assert.equal(p.aideM, null);
+  let b = p.bilan();
+  assert.equal(b.fait, 1); assert.equal(b.atteint, false); assert.ok(b.gestes.includes('Une tige sortie et rangée au rack'), b.gestes.join(' | '));
+  assert.deepEqual(b.liste.map(f => [f.titre, f.n, f.regle]), [['Slips fermés à côté de la coche', 2, undefined], ['Commande touchée pendant que l\'aide-foreur manipulait la tige', 1, 'PRO-OP-ITH-001, encadré du début']]);
+  assert.deepEqual(b.regles, ['PRO-OP-ITH-001, encadré du début']); assert.equal(b.fautes, 3);
+  for (let i = 0; i < 2; i++) p.evenement('rangee');
+  b = p.bilan(); assert.equal(b.atteint, true); assert.ok(b.gestes.includes('3 tiges sorties et rangées au rack'));
+  // rack presque plein : le but reste possible
+  const peu = monte({ places: 2 }); assert.equal(peu.p.avancement().sur, 2); assert.ok(ch);
+  // mât couché : relever le mât, puis poser le pied au sol
+  const T = monte({ transport: true }); assert.equal(T.p.avancement().sur, 2);
+  tient(T.p, 'miseEnPlace', 'bascule:haut', 12); assert.equal(T.p.avancement().fait, 1); assert.match(conseil(T.p, T.ch), /descendez l'extension/);
+  tient(T.p, 'miseEnPlace', 'extension:bas', 14); assert.deepEqual(T.p.avancement(), { mat: true, sur: 2, fait: 2, atteint: true, fautes: 0 }); assert.match(conseil(T.p, T.ch), /Mât prêt/);
+  assert.deepEqual(T.p.bilan().gestes, ['Mât relevé', 'Pied du mât posé au sol']);
 });
 
 test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {

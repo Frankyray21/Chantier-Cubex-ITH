@@ -89,8 +89,52 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       if (perdu()) { if (p.reprendAvant()) { majOmbres(); toast('Retour juste avant l\'erreur : le train est repris par les slips.', 3600); } return; }
       const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200);
     },
-    onMenu,
+    onMenu: () => { if (aDire()) montreBilan(); else onMenu(); },
   });
+
+  // ---------- but de la partie et bilan ----------
+  // Le but reste écrit sous la consigne ; le bilan s'ouvre quand il est atteint, puis avec « Menu » s'il y a du nouveau.
+  const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt) e.textContent = txt; return e; };
+  const ligneBut = el('div', 'etat'), fautes = n => n ? `${n} faute${n > 1 ? 's' : ''}` : 'aucune faute';
+  con.conseilEl.append(ligneBut);
+  const quoi = a => a.mat ? 'relever le mât et poser son pied au sol' : a.sur > 1 ? `sortir ${a.sur} tiges` : 'sortir une tige';
+  const cleBilan = () => p.partie ? JSON.stringify([p.partie.gestes, [...p.partie.fautes.values()]]) : '';
+  let dit = '', fini = false, repos = 0;   // dernier bilan montré ; but déjà annoncé ; temps au neutre depuis qu'il est atteint
+  const aDire = () => { const b = p.bilan(); return !!b && (b.gestes.length > 0 || b.fautes > 0) && cleBilan() !== dit; };
+  const fenetre = el('div'), carte = el('div', 'panneau'), contenu = el('div'), pied = el('div', 'pied');
+  fenetre.id = 'pil-bilan'; fenetre.hidden = true; carte.tabIndex = -1;
+  carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-modal', 'true'); carte.setAttribute('aria-label', 'Bilan du pilotage');
+  const btnMenu = el('button', 'sec', 'Menu'), btnRefait = el('button', 'sec', 'Recommencer'), btnReprend = el('button', '', 'Reprendre la console');
+  pied.append(btnMenu, btnRefait, btnReprend); carte.append(contenu, pied); fenetre.append(carte);
+  document.head.append(el('style', '', `#pil-bilan { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
+#pil-bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 18px 16px; }
+#pil-bilan h2 { margin: 18px 0 10px; font-size: 21px; } #pil-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
+#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; }
+body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }`));
+  document.body.append(fenetre);
+  function montreBilan() {
+    const b = p.bilan(); dit = cleBilan(); if (b.atteint) fini = true;
+    const S = `<div class="score"><b>${b.fait} / ${b.sur}</b> ${b.mat ? 'étapes du but' : b.sur > 1 ? 'tiges sorties' : 'tige sortie'}<br><span>But : ${quoi(b)} sans faute · ${fautes(b.fautes)} · ${b.minutes} min</span></div>`;
+    contenu.innerHTML = `<h2>Bilan du pilotage</h2>${b.sur ? S : ''}
+      <p>${!b.atteint ? 'Le but n\'est pas encore atteint : reprenez la console pour continuer.' : b.fautes ? 'But atteint, mais avec des fautes. Voici quoi refaire autrement.' : 'Réussi : but atteint sans aucune faute.'}</p>
+      ${b.gestes.length ? `<h3>Gestes réussis</h3><ul>${b.gestes.map(g => `<li>${g}</li>`).join('')}</ul>` : ''}
+      ${b.liste.length ? `<h3>Fautes et bon geste</h3><ul>${b.liste.map(f => `<li><b>${f.titre}</b>${f.n > 1 ? ` · ${f.n} fois` : ''}<p>${f.geste}${f.regle ? ` (${f.regle})` : ''}</p></li>`).join('')}</ul>` : ''}
+      ${b.regles.length ? `<h3>Procédures à revoir</h3><p>${b.regles.join(' ; ')}</p>` : ''}
+      <p class="aide">« Recommencer » recharge le chantier : l'exercice repart du début, avec un chantier neuf.</p>`;
+    con.masque(true); ctl.actif = false; fenetre.hidden = false; carte.scrollTop = 0; carte.focus({ preventScroll: true });
+  }
+  const fermeBilan = () => { fenetre.hidden = true; };
+  btnReprend.onclick = () => { fermeBilan(); con.masque(false); con.majVues(vue); ctl.actif = true; };
+  btnMenu.onclick = () => { fermeBilan(); onMenu(); };
+  // même chemin que « Piloter » après un cycle de tiges (main.js) : le chantier se recharge et rouvre la console
+  btnRefait.onclick = () => { try { sessionStorage.setItem('cubex-depart', p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); };
+  // au clavier : Échap reprend la console, Tab reste dans la fenêtre
+  addEventListener('keydown', e => {
+    if (fenetre.hidden || e.key !== 'Escape' && e.key !== 'Tab') return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); btnReprend.click(); return; }
+    const l = [btnMenu, btnRefait, btnReprend], i = l.indexOf(document.activeElement);
+    if (i < 0 || (e.shiftKey ? i === 0 : i === 2)) { e.preventDefault(); l[e.shiftKey ? 2 : 0].focus(); }
+  }, true);
 
   // ---------- vues ----------
   window.__pointTable = () => pointTable();
@@ -203,6 +247,11 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       const P = perdu(), bt = con.btnAide, R = 'Reprendre avant l\'erreur';
       if (P && bt.textContent !== R) bt.textContent = R; else if (!P && bt.textContent === R) con.disposition();   // il redevient « Faire signe »
       bt.disabled = !P && !!p.aidePeut();
+      const A = p.avancement(), t = !A?.sur ? '' : A.atteint ? `But atteint : ${quoi(A)} · ${fautes(A.fautes)}.` : `But : ${quoi(A)} sans faute · ${A.fait} sur ${A.sur} · ${fautes(A.fautes)}.`;
+      if (ligneBut.textContent !== t) ligneBut.textContent = t;
+      // but atteint : le bilan attend que les commandes soient relâchées
+      repos = A?.atteint && !fini && !p.bouge() ? repos + 0.2 : 0;
+      if (repos > 0.7) montreBilan();
     }
   }
 
@@ -215,7 +264,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       con.masque(false); place('operateur');
       return true;
     },
-    ferme() { con.masque(true); ctl.marche = true; ctl.oeil = 1.65; const m = document.getElementById('manette'); if (m) m.hidden = !matchMedia('(pointer: coarse)').matches; },
+    ferme() { fermeBilan(); con.masque(true); ctl.marche = true; ctl.oeil = 1.65; const m = document.getElementById('manette'); if (m) m.hidden = !matchMedia('(pointer: coarse)').matches; },
     maj,
     get vue() { return vue; },
     console: con,
