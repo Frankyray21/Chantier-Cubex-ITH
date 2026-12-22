@@ -438,23 +438,31 @@ function prepareRenduDirect() {
   for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
   let neuf = 0;   // jusqu'à quand un second toucher sur « Piloter » recharge la page
-  const piloter = (transport) => {
+  const piloter = (transport, ajout = false) => {
     if (!pil) return;
+    const depart = ajout ? 'btn-piloter-ajout' : transport ? 'btn-piloter-transport' : 'btn-piloter-forage';
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
+    // un autre exercice est commencé à la console : « Ajouter une tige » part d'un chantier neuf, au second toucher (comme plus bas)
+    if (ch.pilote.prend && transport !== undefined && ajout !== !!ch.pilote.ajout) {
+      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', depart); } catch (_) { } location.reload(); return; }
+      neuf = performance.now() + 10000;
+      jeu.toast('Un autre exercice est commencé à la console : la foreuse garde son état. Touchez encore ce bouton pour repartir d\'un chantier neuf.', 8000); return;
+    }
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) jeu.toast('La console est déjà prise : la foreuse garde son état (simulation continue). Rechargez la page pour repartir.', 4200);
     // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole). On le dit, et un
     // second toucher recharge la page et mène à la console (l'appli Android n'a pas de bouton pour recharger)
     if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) {
-      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', transport ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); return; }
+      if (performance.now() < neuf) { try { sessionStorage.setItem('cubex-depart', depart); } catch (_) { } location.reload(); return; }
       neuf = performance.now() + 10000;
       jeu.toast('Le cycle de tiges est commencé : la foreuse garde son état (simulation continue). Touchez encore « Piloter » pour repartir d\'un chantier neuf.', 8000); return;
     }
-    if (!pil.ouvre(transport)) return;
+    if (!pil.ouvre(transport, ajout)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
   };
   $('#btn-piloter').onclick = () => piloter(false);
   $('#btn-piloter-transport').onclick = e => { e.stopPropagation(); piloter(true); };
+  $('#btn-piloter-ajout').onclick = e => { e.stopPropagation(); piloter(false, true); };
   if (!pil) $('#btn-piloter').hidden = true;
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();

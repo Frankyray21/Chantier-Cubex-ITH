@@ -10,11 +10,11 @@ import * as THREE from '../vendor/three.module.min.js';
 import { hauteurSol } from './sol.js';
 import { outils, leviers, TOURS, CASSE, PAS } from './cycle.js';
 
-const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
-const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
-const V_VIDE = 1.0, V_CHARGE = 0.6;     // marche (m/s) : à vide, avec la tige de 20 kg
+export const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
+export const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
+export const V_VIDE = 1.0, V_CHARGE = 0.6;     // marche (m/s) : à vide, avec la tige de 20 kg
 const ACC = 0.8;                        // accélération et freinage de la marche (m/s²)
-const R_MAIN = 0.058;                   // de l'axe de la tige au point de prise de la main (rayon 44,5 mm + gant)
+export const R_MAIN = 0.058;                   // de l'axe de la tige au point de prise de la main (rayon 44,5 mm + gant)
 
 export const ETAPES_SORTIE = [
   { d: 1.5, titre: 'Neutre', texte: 'Le foreur arrête la rotation et met la foreuse au neutre (PRO-OP-ITH-004, point 22). Plus rien ne bouge au mât.' },

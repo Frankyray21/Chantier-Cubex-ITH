@@ -37,7 +37,8 @@ function texRouille() {
 // tiges : scène GLB d'une tige (pied à y = 0, axe Y), clonée nb fois
 // libres : emplacements vides au bout du rack (les tiges sorties du trou viennent s'y ranger, voir manoeuvre.js).
 // groupe.userData.emplacement(i) rend la pose locale { position, rotation } de l'emplacement i.
-export function construitRack(tige, { nb = 12, libres = 0, inclinaison = 17 } = {}) {
+// prenables : nombre de tiges, au bout du côté libre, que l'aide-foreur peut prendre une à une.
+export function construitRack(tige, { nb = 12, libres = 0, prenables = 4, inclinaison = 17 } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'Rack_Tiges';
   const tex = texRouille(); tex.repeat.set(1, 3);
   const acier = new THREE.MeshStandardMaterial({ map: tex, color: 0x8f8072, roughness: 0.86, metalness: 0.35 });
@@ -99,7 +100,8 @@ export function construitRack(tige, { nb = 12, libres = 0, inclinaison = 17 } = 
   for (let i = 0; i < nb; i++) {
     const t = tige.clone(), p = pose(i);
     t.position.copy(p.position); t.rotation.copy(p.rotation);
-    t.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+    // les dernières tiges restent à part de la fusion du décor (scene.js) : l'aide-foreur les prend au rack (ajout-tige.js)
+    t.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (i >= nb - prenables) o.userData.anime = true; } });
     groupe.add(t);
   }
   groupe.userData.emplacement = pose;

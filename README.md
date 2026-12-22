@@ -1141,7 +1141,20 @@ pied) est écrit dessous, et un bilan dit à la fin les gestes réussis, les fau
 Vues : opérateur (derrière le foreur), table (à 2,2 m de l'axe), libre. Clavier : W / S, flèches ↑ / ↓, 1 à 6 (Maj = rangée
 du bas), 7 à 0, M, Espace, G. Une fois la console prise, les boutons de manœuvre jouée disparaissent (la foreuse garde son
 état). Restent à confirmer : les trois premières colonnes du clavier 8, le sens des joysticks, les courses (pivot ± 30°,
-glissière ± 20 cm, stingers), et l'ajout d'une tige en forant.
+glissière ± 20 cm, stingers).
+
+Ajouter une tige en forant (js/ajout-tige.js, départ « Ajouter une tige ») : la course est finie. Slips fermés sur la coche,
+la machine dévisse la tête du train ; la tête remonte de la longueur d'une tige, air et eau fermés, tout au neutre
+(PRO-OP-ITH-004, point 22) ; au signe, l'aide-foreur prend une tige au rack, la porte au mât et l'engage à la main dans le
+saver sub, puis recule à plus de 1,5 m (point 15) ; la machine serre le saver sub, puis le joint du bas ; slips ouverts, on
+refore. La tige est une vraie tige du rack (les quatre du bout restent à part de la fusion du décor, js/rack.js) : le rack en a
+une de moins. Mêmes refus que la remontée ; en plus, la rotation inverse sur la tige qu'on visse est une faute. « Que faire ? »
+suit l'état de la machine, quel que soit le chemin (slips rouverts trop tôt, joint pas serré, tête trop haute…). Le bilan compte
+quatre étapes. « Mât couché » ne finit plus en impasse : son bilan offre « Suite : ajouter une tige ».
+À confirmer : l'endroit où l'aide engage la tige. PRO-OP-ITH-016 (page 2) dit que les petits marteaux s'installent « sur le gear box
+manuellement de la même manière que les tiges de forage » : le jeu l'engage donc au saver sub. La page Simulation de pieces-3d
+la pose d'abord sur la tige du bas. Le nombre de tours faits à la main n'est écrit nulle part pour une tige (2 dans le calcul,
+jamais affiché).
 
 ## Sol du chantier de forage (v36)
 
