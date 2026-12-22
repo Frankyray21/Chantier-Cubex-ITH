@@ -412,7 +412,7 @@ void main() {
     while (this.accS >= 1) { this.accS -= 1;
       const an = (this.rnd() + this.rnd() - 1) * 1.25, c = Math.cos(an), s = Math.sin(an), hx = C.dx * c - C.dz * s, hz = C.dx * s + C.dz * c;
       const u = (1.0 + 3.2 * Math.pow(this.rnd(), 1.6)) * (0.45 + 0.55 * C.pousse), el = 0.15 + 0.8 * this.rnd() + (1 - C.pousse) * 0.4;
-      this._nait(GRAIN, C.x + (this.rnd() - 0.5) * 0.09, C.y + 0.01, C.z + (this.rnd() - 0.5) * 0.09, hx * u * Math.cos(el), u * Math.sin(el), hz * u * Math.cos(el), 1.6, 0.004 + 0.006 * Math.pow(this.rnd(), 1.8), 1);
+      this._nait(GRAIN, C.x + (this.rnd() - 0.5) * 0.09, C.y + 0.01, C.z + (this.rnd() - 0.5) * 0.09, hx * u * Math.cos(el), u * Math.sin(el), hz * u * Math.cos(el), 1.6, 0.003 + 0.002 * Math.pow(this.rnd(), 1.8), 1);   // petit gravier : 3 à 5 mm
     }
   }
 

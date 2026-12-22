@@ -962,9 +962,10 @@ Les détails trop petits pour l'écran s'estompent selon la distance (pas de sci
 
 ## Le jet déplace les éclats de roc (v53)
 
-`js/cailloux.js` (même fichier que le simulateur DU, pieces-3d v721) : éclats de 10 à 45 mm rejetés au collet par le
-forage (rien n'apparaît : ils sortent du trou), poussés par le jet et le courant de la nappe ; les petits filent, les
-gros bougent à peine ; ils roulent, glissent, butent sur la foreuse et restent où ils s'arrêtent.
+`js/cailloux.js` (même code que le simulateur DU, pieces-3d v721) : gravier rejeté au collet par le forage (rien
+n'apparaît : il sort du trou), poussé par le jet et le courant de la nappe ; il roule, glisse, bute sur la foreuse et
+reste où il s'arrête. Taille : moins de 5 mm, comme les cuttings du marteau ITH (François, 2026-12-04) ; jusqu'à la
+v79, c'étaient des éclats de 10 à 45 mm. Le simulateur DU garde l'ancienne taille.
 
 ## Eau encore plus réaliste (v51)
 

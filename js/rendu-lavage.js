@@ -472,7 +472,7 @@ export class GerbeCuttings {
       if (n < this.nG) {   // grains : vol tendu, retombent entre 0,3 et 2,4 m du trou
         const b2 = G[4 * ((n * 7) % this.n) + 1], vv = 0.5 + 1.6 * c, vie = -2 * vv / g, f = (a + temps / vie) % 1, t = f * vie, vh = 1.0 + 5.0 * e * e, ang = dir + (b + b2 - 1) * ouv, r = 0.09 + vh * t;
         p[3 * n] = x + Math.cos(ang) * r; p[3 * n + 1] = y + vv * t + 0.5 * g * t * t; p[3 * n + 2] = z + Math.sin(ang) * r;
-        ta[n] = 0.012 + 0.022 * c * e; al[n] = (n / this.nG < force ? 0.95 : 0) * Math.min(1, f * 8);
+        ta[n] = 0.003 + 0.002 * c * e; al[n] = (n / this.nG < force ? 0.95 : 0) * Math.min(1, f * 8);   // petit gravier : 3 à 5 mm
       } else {             // panache : monte et s'étale
         const vie = 0.9 + 0.9 * c, f = (a + temps / vie) % 1, ang = dir + (b + e - 1) * ouv, r = 0.1 + (0.25 + 0.7 * e) * f;
         p[3 * n] = x + Math.cos(ang) * r; p[3 * n + 1] = y + 0.05 + (0.25 + 0.5 * c) * f; p[3 * n + 2] = z + Math.sin(ang) * r;

@@ -1,4 +1,4 @@
-// cailloux.js — (v53) petits éclats de roc (8 à 40 mm) sortis du trou par le forage, que le jet et le courant déplacent.
+// cailloux.js — (v53) petit gravier sorti du trou par le forage (éclats de moins de 5 mm), que le jet et le courant déplacent.
 // Même fichier dans le jeu du chantier Cubex (Chantier-Cubex-ITH, js/cailloux.js) et le simulateur DU : THREE est passé
 // en paramètre.
 //
@@ -33,8 +33,9 @@ export class Cailloux {
     this.q = new Float32Array(n * 4); this.ech = new Float32Array(n * 3);
     this._g = (o.graine ?? 20261205) | 0;
     for (let i = 0; i < n; i++) {
-      // tailles : beaucoup de petits, peu de gros (8 à 40 mm de diamètre)
-      this.r[i] = 0.005 + 0.017 * Math.pow(this.rnd(), 2.0);
+      // tailles : les cuttings du marteau ITH sont du petit gravier, moins de 5 mm (François, 2026-12-04). r : demi-taille ;
+      // le plus grand côté d'un éclat, forme et étirement compris, reste sous 5 mm (ils faisaient de 1 à 4 cm)
+      this.r[i] = 0.001 + 0.0007 * this.rnd();
       this.ech[i * 3] = 0.8 + 0.5 * this.rnd(); this.ech[i * 3 + 1] = 0.45 + 0.35 * this.rnd(); this.ech[i * 3 + 2] = 0.7 + 0.5 * this.rnd();   // plats, anguleux
       this._quatAlea(i);
     }
