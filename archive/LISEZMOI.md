@@ -66,6 +66,8 @@ P15125-MRI, F18 réf. 4). Elle n'est pas dans le manuel : retirée de la scène.
 - Liste dans le code : `noms` et `suiveurs` de `detailsCubex()` (`js/scene.js`). Pour la remettre : recopier le
   fichier dans `modeles/`, rajouter son nom aux deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`.
 - Restent : la tête de rotation du modèle pieces-3d (carter, moteurs, joint tournant), la lampe DEL et les boyaux du mât.
+- Dix boulons de `modeles/Cubex_Boulonnerie.glb` tenaient cette coque : ils flottaient en cercle autour des tiges. Ils sont
+  sortis du modèle servi (restent les seize du panier). Modèle complet : `archive/Cubex_Boulonnerie_complet.glb`.
 
 ## Modèles gardés dans le dépôt, plus téléchargés par le jeu (2026-12-22)
 
