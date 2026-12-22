@@ -98,7 +98,7 @@ const CSS = `
 /* ======== téléphone : une touche par fonction, celle du mode choisi, dans la couleur de sa bande ======== */
 #console-ip67.tel :is(.cle, .feu, .fl, .ip-k8.autres, .ip-panneau), #console-ip67.tel:not(.replie) .languette { display: none; }
 #console-ip67.tel .boite { position: relative; gap: 5px; padding: 5px; border-width: 2px; }
-#console-ip67.tel .ip-mini { display: flex; flex-wrap: wrap; gap: 0 10px; overflow: hidden; background: #0b1c2a; color: #d9f1ff; border-radius: 5px; padding: 2px 7px; font: 600 12px/16px system-ui, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+#console-ip67.tel .ip-mini { display: flex; flex-wrap: wrap; gap: 0 8px; overflow: hidden; background: #0b1c2a; color: #d9f1ff; border-radius: 5px; padding: 2px 7px; font: 600 12px/16px system-ui, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
 .ip-mini span { white-space: nowrap; } .ip-mini .ok { color: #8ff0a4; } .ip-mini .no { color: #93a3b0; } .ip-mini .al { color: #ffb347; }
 #console-ip67.tel .ip-outils { display: flex; gap: 4px; } #console-ip67.tel .ip-outils button { flex: 1; min-width: 44px; min-height: 44px; background: #1c1f22; color: #f2f2f0; border: 1px solid #5a6067; font-weight: 650; }
 #console-ip67.tel .ip-outils button[aria-expanded=true] { background: #0b1c2a; border-color: #7fd1ff; color: #7fd1ff; }
@@ -126,7 +126,10 @@ const CSS = `
 #console-ip67[data-forme=paysage] .boite { height: 100%; padding: 0; border: 0; background: none; box-shadow: none; gap: 4px;
   grid-template: "mo ou kk .  ." 44px "mo ou kk ur kg" 92px "jg jg kk jd jd" minmax(0, 1fr) / calc(var(--cote) - 48px) 44px minmax(0, 1fr) 60px calc(var(--cote) - 64px); }
 #console-ip67[data-forme=paysage] :is(.ip-mode, .ip-outils, .ip-urg, .ip-k8, .ip-mini, .ip-k12, .socle) { pointer-events: auto; } #console-ip67[data-forme=paysage] .ip-joy { align-self: end; }
-#console-ip67[data-forme=paysage] .ip-milieu { grid-area: kk; align-self: end; display: flex; flex-direction: column; gap: 4px; margin: 0 2px; } #console-ip67[data-forme=paysage] .ip-mini { height: 20px; }
+#console-ip67[data-forme=paysage] .ip-milieu { grid-area: kk; align-self: end; display: flex; flex-direction: column; gap: 4px; margin: 0 2px; container-type: inline-size; } #console-ip67[data-forme=paysage] .ip-mini { height: 20px; }
+/* deux lignes d'avance quand une seule ne suffit pas (l'eau et la pompe passaient sous le bord) : la hauteur ne change pas avec l'état, les touches ne bougent pas */
+@container (max-width: 572px) { #console-ip67[data-forme=paysage] .ip-mini { height: 36px; } }
+@media (max-width: 345px) { #console-ip67.tel .ip-mini { gap: 0 6px; letter-spacing: -.025em; } }
 #console-ip67[data-forme=paysage] .ip-k8 .ip-t { min-height: 44px; } #console-ip67[data-forme=paysage] .ip-k8 .ov u { font-size: 12px; letter-spacing: -.04em; }
 #console-ip67[data-forme=paysage] .ip-outils { flex-direction: column; } #console-ip67[data-forme=paysage] :is(.noms, .ip-outils) button:not(.vise) { box-shadow: 0 1px 4px #0009; } #console-ip67[data-forme=paysage] .noms button { padding: 0 5px; white-space: nowrap; }
 #console-ip67[data-forme=paysage] .ip-k12.sans .ip-t { display: none; } #console-ip67[data-forme=paysage] .ip-k12.sans .tram { position: static; grid-column: 1 / -1; padding: 4px 10px; font-size: var(--t); }
