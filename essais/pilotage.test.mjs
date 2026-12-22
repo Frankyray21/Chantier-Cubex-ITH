@@ -214,6 +214,23 @@ test('arrêt d\'urgence en forant : seul son message s\'affiche, et il fait cher
   }
 });
 
+test('rotation inverse gardée après la casse : la consigne et l\'aide-foreur parlent du saver sub, et la suivre jusqu\'au bout suffit', () => {
+  // tige du haut dévissée de celle du dessous, posée dans la table, joint du saver sub encore serré
+  const { p, ch, dits } = monte(), top = p.tiges.length - 1; for (let i = top - 1; i >= 0; i--) p.tiges[i].x = X_JOINT - L_TIGE * (top - i);
+  p.joints[top - 1].e = 0; p.tenue = top - 1; p.s.tables = 0; p.s.dx = p.dxDe(p.haut(top - 1) + TOURS * PAS + L_TIGE, TOURS); p.cmd.mode = 'forage'; joue(p, 0.2);
+  assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/);
+  p.cmd.joyD = -1; joue(p, 10); p.cmd.joyD = 0; joue(p, 1); assert.equal(p.saver.e, 0);
+  assert.equal(dits.filter(d => /^Le joint du saver sub est cassé : relâchez la rotation/.test(d.t)).length, 1); assert.equal(p.avancement().fautes, 1);
+  assert.match(p.envoieAide(), /^Le saver sub n'est vissé à aucune tige : descendez la tête.*rotation avant/);
+  // tête remontée par réflexe : on la fait redescendre ; posée, la rotation avant tenue d'un trait revisse tout
+  p.cmd.joyG = 1; joue(p, 2); p.cmd.joyG = 0; joue(p, 0.5); assert.match(conseil(p, ch), /^Saver sub dévissé au complet\. Redescendez la tête sur la tige/);
+  p.cmd.joyG = -1; joue(p, 4); p.cmd.joyG = 0; joue(p, 0.5); assert.match(conseil(p, ch), /^Tête posée sur la tige\. Rotation avant/);
+  const x = p.tiges[top].x; p.cmd.joyD = 1; joue(p, 3); assert.match(conseil(p, ch), /^Continuez la rotation avant/); presque(p.tiges[top].x, x, 1e-3, 'la tige reste dans la table');
+  joue(p, 6); p.cmd.joyD = 0; joue(p, 1); assert.equal(p.saver.e, TOURS); assert.match(conseil(p, ch), /^Tige posée dans la table\. Rotation inverse/);
+  p.cmd.joyD = -1; joue(p, 0.7); p.cmd.joyD = 0; joue(p, 1); assert.match(conseil(p, ch), /^Joint du saver cassé\. Relevez la tête/); p.cmd.joyG = 0.5; joue(p, 3); p.cmd.joyG = 0; joue(p, 1);
+  assert.equal(p.aidePeut(), null); assert.match(conseil(p, ch), /Faites signe à l'aide-foreur/);
+});
+
 test('train échappé hors de portée de la tête : le pilotage le sait', () => {
   const { p, dits } = monte(); assert.equal(p.perdu(), false);
   // la tige du haut est sortie (rangée au rack), la suivante tenue par les slips, saver sub libre
@@ -310,13 +327,13 @@ test('train perdu : le jeu dit pourquoi et ramène juste avant l\'erreur ; train
   assert.ok(p.saver.e >= TOURS - 0.05, 'vissé');
 });
 
-test('rotation : « serré à fond » et « la machine s\'arrête là » se disent une fois par essai, puis s\'effacent', () => {
+test('rotation : « serré à fond » et « le joint est cassé » se disent une fois par essai, puis s\'effacent', () => {
   const { p, dits } = monte(), tourne = (sens, fini) => { p.cmd.joyD = sens; for (let i = 0; i < 400 && !fini(); i++) p.pas(0.05); p.cmd.joyD = 0; joue(p, 2); return dits.splice(0).map(d => d.t); };
   tient(p, 'forage', 'slips:haut', 1.6); dits.length = 0;
   let n = 0; const deuxSecondes = () => ++n > 40;
   assert.deepEqual(tourne(1, deuxSecondes).map(t => t.slice(0, 19)), ['Joint serré à fond ']); assert.equal(p.alarmes.length, 1, 'le journal garde les autres alarmes');
   for (let k = 0; k < 2; k++) {
-    assert.equal(tourne(-1, () => p.saver.e < 4.5).filter(t => /la machine s'arrête là/.test(t)).length, 1, `essai ${k + 1}`);
+    assert.equal(tourne(-1, () => p.saver.e < 4.5).filter(t => /^Le joint du saver sub est cassé : relâchez la rotation/.test(t)).length, 1, `essai ${k + 1}`);
     assert.equal(p.actives.size, 0, 'rotation relâchée : plus rien à l\'écran');
     tourne(1, () => p.saver.serre);
   }

@@ -64,7 +64,7 @@ export const FAUTES = [
   [/^Les slips frappent la tige qui tourne/, 'Slips fermés sur une tige qui tourne', 'Arrêtez la rotation, puis fermez les slips.'],
   [/^Les slips frappent la tige : la coche/, 'Slips fermés à côté de la coche', 'Amenez la coche à la table, puis fermez les slips.'],
   [/^Slips fermés sur le train vissé/, 'Avance forcée, slips fermés', 'Ouvrez les slips avant de monter ou de descendre le train.'],
-  [/la machine s'arrête là/, 'Rotation gardée après la casse du joint', 'Relâchez dès que le joint casse : l\'aide-foreur finit de dévisser à la main.'],
+  [/^Le joint du saver sub est cassé/, 'Rotation gardée après la casse du joint', 'Relâchez dès que le joint casse : l\'aide-foreur finit de dévisser à la main.'],
   [/^Train de tiges dans le/, 'Mât commandé avec le train de tiges dans le trou', 'Réglez le mât avant de forer, ou sortez d\'abord toutes les tiges.'],
   [/^Pied du mât au sol/, 'Mât couché avec le pied au sol', 'Remontez l\'extension avant de coucher le mât.'],
   [/^Mât levé : couchez/, 'Chenilles commandées avec le mât levé', 'Couchez le mât sur le toit avant de rouler.'],
@@ -510,11 +510,12 @@ export class Pilotage {
           const avant = J.e;
           J.e = Math.max(0, J.e + tours);
           if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; J.serre = false; this.evenement(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
-          if (j === 'saver' && TOURS - J.e > 1.5) { main = true; this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.'); }
+          if (j === 'saver' && TOURS - J.e > 1.5) { main = true; this.alarme('main', 'Le joint du saver sub est cassé : relâchez la rotation. L\'aide finit de dévisser la tige à la main.'); }
           if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.evenement(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
           s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
         } else {           // rotation avant : le joint se resserre, puis la tête cale
           J.e = Math.min(TOURS, J.e + tours);
+          if (repose && j === 'saver') s.dx = this.dxDe(this.haut(top), J.e);   // l'avance suit le filet : la tige reste posée
           if (J.e >= TOURS) { J.serre = serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
           J.casse = J.casse && J.e < TOURS;
         }
@@ -528,12 +529,12 @@ export class Pilotage {
       } else if (n && Math.abs(this.bout() - (this.haut(top) + TOURS * PAS)) < 0.003 && tours > 0) {
         // boîte du saver sub posée sur la broche de la tige du haut : elle se visse si la tige ne peut pas tourner
         const fixe = this.tenue === top || (this.tenue === top - 1 && s.tables < 0.05 && Math.abs(T[top].x - (this.haut(top - 1) + TOURS * PAS)) < 0.004) || (top === 0 && Math.abs(T[0].x - s.fond) < 0.003);
-        if (fixe) { this.saver = { e: Math.min(TOURS, tours), casse: false, serre: false }; this.evenement('saverEngage'); }
+        if (fixe) { this.saver = { e: Math.min(TOURS, tours), casse: false, serre: false }; s.dx = this.dxDe(this.haut(top), this.saver.e); this.evenement('saverEngage'); }
       }
       s.ang += s.w * dt;
     }
     // rotation relâchée : l'alarme s'en va, et revient au prochain essai (« serré à fond » revenait à chaque image et vidait
-    // le journal ; « la machine s'arrête là » restait à l'écran jusqu'à la fin de la partie et ne se redisait plus)
+    // le journal ; « le joint est cassé » restait à l'écran jusqu'à la fin de la partie et ne se redisait plus)
     if (!serre) this.efface('serre');
     if (!main) this.efface('main');
 
@@ -610,7 +611,8 @@ export class Pilotage {
     if (!la(this.ch.aide) || !la(this.ch.rackTiges)) return 'Il faut l\'aide-foreur et le rack à tiges : remettez-les avec « Aménager la place de travail ».';
     if (!n || s.transport) return 'Aucune tige dans le mât.';
     const G = this.grappes(), gT = this.saver.e > 0 ? G.at(-1) : null;
-    if (!gT || gT.length !== 1) return 'La tige du haut doit pendre seule au saver sub : dévissez d\'abord le joint tige sur tige (slips fermés, rotation inverse).';
+    if (!gT) return 'Le saver sub n\'est vissé à aucune tige : descendez la tête sur la tige du haut, puis rotation avant pour le visser.';
+    if (gT.length !== 1) return 'La tige du haut doit pendre seule au saver sub : dévissez d\'abord le joint tige sur tige (slips fermés, rotation inverse).';
     if (!this.saver.casse) return 'Le joint du saver sub n\'est pas cassé : reposez la tige dans la table (slips fermés), puis un coup de rotation inverse.';
     if (top < 1) return 'C\'est la dernière tige du trou.';
     if (this.tenue !== top - 1) return 'La tige du dessous doit rester prise par les slips.';

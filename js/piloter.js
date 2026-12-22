@@ -219,6 +219,7 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
+        if (!p.saver.serre && p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
         return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
@@ -229,6 +230,12 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
       if (ecart > 0.003) return [`Descendez la tête sur la tige prise dans les slips : joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore ${f2(ecart)} m.` + mode, ''];
       return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse (' + TOURS + ' tours).', ''];
+    }
+    // rotation inverse gardée jusqu'au bout : le saver sub est dévissé au complet, la tige du haut est dans la table, seule
+    if (!gT && ten >= 0 && ten === top - 1) {
+      const ecart = p.bout() - (p.haut(top) + TOURS * PAS), SEULE = 'La rotation inverse a duré trop longtemps : la tige du haut ne tient plus à la tête.';
+      if (ecart > 0.003) return [`Saver sub dévissé au complet. Redescendez la tête sur la tige : joystick gauche vers le bas (S). Encore ${f2(ecart)} m.` + mode, SEULE];
+      return ['Tête posée sur la tige. Rotation avant (joystick droit vers le haut, ↑) : le saver sub se revisse (' + TOURS + ' tours).' + mode, SEULE];
     }
     if (gT && ten === top && gT.length === 1) {
       if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
