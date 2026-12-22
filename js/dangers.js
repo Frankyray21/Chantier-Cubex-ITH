@@ -194,7 +194,8 @@ export const SCENARIOS = {
   D16: { modifie: ['cone'], cibles: ['cone', 'trou_descendant'], applique(ch) { const c = ch.acteurs.cone.objet; fantome(ch, c, 'cone', 0.15); c.visible = false; } },
   D17: {
     modifie: ['casing'], cibles: ['casing'],
-    applique(ch) { const c = ch.acteurs.casing.objet; c.position.copy(U(985, 140, 17)); },
+    // le tube sort du sol et dépasse de 30 cm (il flottait à 17 cm du plancher) : modèle de 28 cm, étiré à 42 cm
+    applique(ch) { const c = ch.acteurs.casing.objet; c.position.copy(U(985, 140, -12)); c.scale.y *= 0.42 / 0.276; },
   },
   D18: { modifie: ['extincteur'], cibles: ['extincteur'], applique(ch) { const e = ch.extincteur; fantome(ch, e, 'extincteur', 0.3); e.visible = false; } },
   D19: {
