@@ -11,8 +11,9 @@ import { Voie, empriseSol, coinsSol } from './solides.js';
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
 const f2 = x => Math.abs(x).toFixed(2).replace('.', ',');
 
-export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, onMenu }) {
+export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: messageBref, onMenu }) {
   const p = ch.pilote; if (!p) return null;
+  const toast = (t, ms) => messageBref(con.nomme(t), ms);   // les touches y portent le nom écrit sur la console, comme dans la consigne
   const eCubex = am.liste?.find(e => e.id === 'cubex');
   p.racine = eCubex?.racine;
   let tOmbre = 0;
@@ -91,10 +92,13 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
   // ---------- vues ----------
   window.__pointTable = () => pointTable();
   const pointTable = () => { p.mat14.updateWorldMatrix(true, false); return new THREE.Vector3(X_TABLE + 0.3, 0.59, 0).applyMatrix4(p.mat14.matrixWorld); };
+  // la table se montre dans ce que la console laisse libre (con.placeTable) : la visée monte ou descend d'autant
   const regarde = (pos, cible) => {
-    const d = cible.clone().sub(pos);
-    ctl.place(pos.x, pos.z, Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z)));
+    ctl.place(pos.x, pos.z, 0); ctl.maj(0);   // l'œil est au-dessus du sol tel qu'il est là (js/controles.js) : on vise de sa vraie hauteur
+    const d = cible.clone().sub(camera.position), ecart = Math.atan((1 - 2 * con.placeTable()) * Math.tan(camera.fov * Math.PI / 360));
+    ctl.lacet = Math.atan2(-d.x, -d.z); ctl.tangage = Math.atan2(d.y, Math.hypot(d.x, d.z)) - ecart;
   };
+  con.surForme = () => { if (vue !== 'libre') place(vue); };
   function place(v) {
     vue = v; con.majVues(v);
     const tactile = matchMedia('(pointer: coarse)').matches, manette = document.getElementById('manette');
@@ -107,14 +111,13 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       if (cote.z * F.z > 0) cote.negate();   // du côté de la machine, jamais dans la paroi
       const pos = F.clone().addScaledVector(d, -0.7).addScaledVector(cote, 0.6); pos.y = 2.0;
       pos.z = Math.max(-2.3, Math.min(2.3, pos.z));
-      // visée un peu sous la table : la table et le bas du mât restent au-dessus de la console
-      ctl.oeil = 2.0; regarde(pos, T.clone().add(new THREE.Vector3(0, -0.9, 0)));
+      ctl.oeil = 2.0; regarde(pos, T);
     } else if (v === 'table') {
       // à 2,2 m de l'axe du trou, côté opérateur (hors de la zone de 1,5 m du mât), à hauteur d'homme
       const F = ch.foreur.getWorldPosition(new THREE.Vector3()), d = F.clone().sub(T).setY(0).normalize();
       const pos = T.clone().addScaledVector(d, 2.2); pos.y = 1.9;
       pos.z = Math.max(-2.3, Math.min(2.3, pos.z));
-      ctl.oeil = 1.9; regarde(pos, T.clone().add(new THREE.Vector3(0, -0.75, 0)));
+      ctl.oeil = 1.9; regarde(pos, T);
     } else ctl.oeil = 1.65;
     ctl.maj(0);
   }
@@ -183,7 +186,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     if (p.bouge() && (tOmbre += dt) > 0.3) { tOmbre = 0; majOmbres(); }
     if ((tConseil += dt) > 0.2) {
       tConseil = 0;
-      const [a, b] = conseil(), k = a + '|' + b;
+      const [a, b] = con.consigne(...conseil()), k = a + '|' + b;
       // (v71) écran tactile : la consigne sans ses rappels de clavier
       if (k !== cleConseil) { cleConseil = k; con.conseilTxt.textContent = con.tactile ? sansClavier(a) : a; con.conseilEtat.textContent = b; }
       con.btnAide.disabled = !!p.aidePeut();
