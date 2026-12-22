@@ -101,6 +101,20 @@ test('ajouter une tige : joué du début à la fin en suivant « Que faire ? »,
   assert.equal(rackTiges.userData.prochain, 10); assert.equal(p.bilan().fautes, 0);
 });
 
+test('sens de la rotation, vu d\'en haut : à gauche pour dévisser, à droite pour visser et forer, l\'aide comme la machine', () => {
+  // angle positif : à gauche (convention de cycle.js et manoeuvre.js, qui dévissent la tête et la tige à +7 tours)
+  const { p } = monte(), vus = { devisse: new Set(), tete: new Set(), aide: new Set(), train: new Set() }, pas = p.pas.bind(p);
+  const note = (nom, d) => { if (Math.abs(d) > 1e-6 && Math.abs(d) < 1) vus[nom].add(d > 0 ? 'gauche' : 'droite'); };
+  p.pas = dt => {
+    const M = p.aideM?.M, n = p.tiges.length, haut = p.tiges.at(-1), ang = p.s.ang, spin = haut.spin, main = M && p.etapeAide().titre === 'Engager à la main' ? M.tige.mesh.rotation.y : null;
+    pas(dt);
+    if (main !== null && p.aideM && p.etapeAide().titre === 'Engager à la main') note('aide', M.tige.mesh.rotation.y - main);
+    if (p.cmd.joyD) note(p.cmd.joyD < 0 ? 'devisse' : 'tete', p.s.ang - ang); if (p.cmd.joyD > 0 && p.tiges.length === n) note('train', haut.spin - spin);
+  };
+  suis(p, () => p.avancement().atteint);
+  assert.deepEqual(Object.fromEntries(Object.entries(vus).map(([k, v]) => [k, [...v].join()])), { devisse: 'gauche', tete: 'droite', aide: 'droite', train: 'droite' });
+});
+
 test('signe fait trop tôt : l\'aide ne vient pas, et la raison dit quoi faire', () => {
   const { p } = monte(), refus = m => assert.match(p.envoieAide() || 'accepté', m);
   refus(/vissée au train : fermez les slips sur la coche, puis dévissez-la/);

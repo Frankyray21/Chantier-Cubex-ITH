@@ -516,17 +516,17 @@ export class Pilotage {
         }
         // les tiges au-dessus du joint tournent avec la tête
         const dessus = j === 'saver' ? [] : gTete.filter(i => i > j);
-        for (const i of dessus) T[i].spin += s.w * dt;
+        for (const i of dessus) T[i].spin -= s.w * dt;
       } else if (gTete) {
         // train suspendu à la tête : tout le train tourne (forage)
-        for (const i of gTete) T[i].spin += s.w * dt;
+        for (const i of gTete) T[i].spin -= s.w * dt;
         if (gTete[0] === 0 && Math.abs(T[0].x - s.fond) < 0.002 && Math.abs(s.w) > 0.05) s.pRot = Math.max(s.pRot, 45 + 50 * Math.abs(s.w) / W_MAX);
       } else if (n && Math.abs(this.bout() - (this.haut(top) + TOURS * PAS)) < 0.003 && tours > 0) {
         // boîte du saver sub posée sur la broche de la tige du haut : elle se visse si la tige ne peut pas tourner
         const fixe = this.tenue === top || (this.tenue === top - 1 && s.tables < 0.05 && Math.abs(T[top].x - (this.haut(top - 1) + TOURS * PAS)) < 0.004) || (top === 0 && Math.abs(T[0].x - s.fond) < 0.003);
         if (fixe) { this.saver = { e: Math.min(TOURS, tours), casse: false, serre: false }; this.evenement('saverEngage'); }
       }
-      s.ang += s.w * dt;
+      s.ang -= s.w * dt;   // rotation avant : à droite, vue d'en haut (angle positif : à gauche, comme au dévissage de cycle.js et de l'aide)
     }
     // rotation relâchée : l'alarme s'en va, et revient au prochain essai (« serré à fond » revenait à chaque image et vidait
     // le journal ; « la machine s'arrête là » restait à l'écran jusqu'à la fin de la partie et ne se redisait plus)
