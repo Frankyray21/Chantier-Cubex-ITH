@@ -134,6 +134,46 @@ test('écran : données introuvables, un message clair et le menu ; refermé pen
   let donne; const f = ecran({ lis: () => new Promise(r => { donne = r; }) }), o = f.m.ouvre(); f.bouton('Menu').onclick(); donne(D); await o; assert.equal(f.m.racine.hidden, true); assert.equal(f.m.partie, null);
 });
 
+/** Stockage du navigateur, le temps d'un essai : le même pour deux chargements de la page. */
+async function avecStockage(f, donnees = {}) {
+  globalThis.localStorage = { getItem: c => donnees[c] ?? null, setItem: (c, v) => { donnees[c] = String(v); } };
+  try { await f(donnees); } finally { delete globalThis.localStorage; }
+}
+const CLE = 'chantierCubex.marteau.v1';
+
+test('« Menu » ou « Autre série » au milieu : la reprise est offerte au bon geste, avec les fautes déjà comptées', () => avecStockage(async garde => {
+  const dits = [], e = ecran({ toast: t => dits.push(t) }); await e.m.ouvre(); e.bouton('Changer le marteau de 6 po').onclick();
+  const faute = () => e.bouton(e.m.partie.G[e.m.partie.offre.find(i => i !== e.m.partie.k)].texte).onclick(), juste = () => e.bouton(e.m.partie.G[e.m.partie.k].texte).onclick();
+  for (let k = 0; k < 20; k++) { if (k === 3 || k === 17) faute(); juste(); }
+  assert.match(e.texte(), /Geste 21 sur 34/); e.bouton('Autre série').onclick();
+  assert.match(e.texte(), /Changer le marteau de 6 po, au complet En cours : geste 21 sur 34 Enlever la bit 10 gestes · PRO-OP-ITH-016/);
+  // « Autre série », puis la même : une question, jamais la partie de quelqu'un d'autre sans le dire
+  e.bouton('Changer le marteau de 6 po').onclick(); assert.equal(e.m.partie, null);
+  assert.match(e.texte(), /Série laissée au geste 21, le \d+ \S+ à \d+ h \d\d\. Ce n'est pas la vôtre \? Recommencez à neuf\./); assert.match(e.texte(), /20 gestes faits sur 34, 2 à revoir/);
+  e.bouton('Reprendre au geste 21').onclick(); assert.match(e.texte(), /Geste 21 sur 34/); juste(); faute();
+  e.bouton('Menu').onclick(); assert.equal(e.menus(), 1); assert.match(dits.join(), /Série gardée dans cet appareil : « Changer le marteau » la reprend au geste 22\./);
+  // la page est rechargée ; la série se finit, et son bilan compte les trois fautes
+  const f = ecran(); await f.m.ouvre(); f.bouton('Changer le marteau de 6 po').onclick(); f.bouton('Reprendre au geste 22').onclick();
+  while (!f.m.partie.finie) f.bouton(f.m.partie.G[f.m.partie.k].texte).onclick();
+  assert.match(f.texte(), /Bilan 31 \/ 34/); assert.equal(f.m.partie.bilan().revoir.length, 3); assert.deepEqual(JSON.parse(garde[CLE]), {});
+  f.bouton('Autre série').onclick(); assert.ok(!/En cours/.test(f.texte()), 'une série finie ne se reprend plus');
+}));
+
+test('série en cours : « Recommencer à neuf » l\'efface, le bilan du mât la propose aussi, une garde abîmée est ignorée', () => avecStockage(async garde => {
+  let e = ecran(); await e.m.ouvre('pose-marteau'); assert.match(e.texte(), /Geste 1 sur 10/); assert.equal(garde[CLE], undefined, 'rien n\'est fait : rien à garder');
+  e.bouton('Menu').onclick(); await e.m.ouvre('pose-marteau'); assert.match(e.texte(), /Geste 1 sur 10/);
+  e.bouton(e.m.partie.G[e.m.partie.offre.find(i => i !== 0)].texte).onclick(); e.bouton('Menu').onclick();   // une faute, aucun geste fait : elle compte encore
+  await e.m.ouvre('pose-marteau'); assert.equal(e.m.partie, null); assert.match(e.texte(), /0 geste fait sur 10, 1 à revoir/);
+  e.touche('Digit1'); assert.equal(e.m.partie, null, 'les touches 1 à 4 ne répondent pas à la question');
+  e.bouton('Recommencer à neuf').onclick(); assert.match(e.texte(), /Geste 1 sur 10/); assert.equal(e.m.partie.manques.size, 0); assert.deepEqual(JSON.parse(garde[CLE]), {});
+  // aucun nom n'est gardé : le geste, les fautes, l'heure
+  e.bouton(e.m.partie.G[0].texte).onclick(); assert.deepEqual(Object.keys(JSON.parse(garde[CLE])['pose-marteau']).sort(), ['k', 'manques', 'quand', 'sur']);
+  for (const abime of ['"x"', '[', 'null', '{"complet":3}', '{"complet":{"k":40,"sur":34,"manques":[]}}', '{"complet":{"k":5,"sur":33,"manques":[]}}', '{"complet":{"k":5,"sur":34,"manques":[[9,1]]}}', '{"complet":{"k":5,"sur":34,"manques":[null]}}']) {
+    garde[CLE] = abime; e = ecran(); await e.m.ouvre('complet'); assert.match(e.texte(), /Geste 1 sur 34/, abime);
+    e.bouton(e.m.partie.G[0].texte).onclick(); assert.equal(JSON.parse(garde[CLE]).complet.k, 1, abime);
+  }
+}));
+
 test('le mode est au menu, sa fenêtre suit le clavier des autres, et ses fichiers sont prêts pour le hors ligne', () => {
   const page = lis('index.html'), main = lis('js/main.js'), ui = lis('js/interface.js'), liste = lis('hors-ligne.json');
   assert.match(page, /<button id="btn-marteau" class="sec">Changer le marteau/); assert.match(main, /\$\('#btn-marteau'\)\.onclick/);
