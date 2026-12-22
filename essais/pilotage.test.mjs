@@ -163,3 +163,12 @@ test('train échappé hors de portée de la tête : le pilotage le sait', () => 
   tient(p, 'forage', 'slips:bas', 1.5);
   dit(dits, /Train échappé/); assert.equal(p.perdu(), true);
 });
+
+test('pendant que la foreuse fore : aucune tige ne s\'ajoute, et l\'aide-foreur ne vient pas au mât', () => {
+  const { p } = monte(), n = p.tiges.length, rack = p.ch.rackTiges.userData, fond = p.s.fond;
+  // le train en rotation, l'avance vers le bas, l'air et l'eau : l'aide reste à sa place, à chaque instant
+  Object.assign(p.cmd, { mode: 'forage', joyD: 0.6, joyG: -1 }); p.cmd.boutons.add('air:haut'); p.cmd.boutons.add('eau:haut');
+  for (let i = 0; i < 40; i++) { joue(p, 0.25); assert.ok(p.fore, 'le marteau fore'); assert.ok(p.envoieAide(), `refus attendu à ${i / 4} s`); }
+  assert.ok(p.s.fond < fond - 0.03, 'le trou s\'est approfondi');
+  assert.equal(p.aideM, null); assert.equal(p.tiges.length, n); assert.equal(rack.prochain, 0);
+});
