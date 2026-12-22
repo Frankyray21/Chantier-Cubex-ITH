@@ -252,7 +252,8 @@ export class Amenagement {
   }
 
   majCatalogue() {
-    const z = this.zoneCat; z.replaceChildren();
+    // la liste est refaite : le focus du clavier revient au même bouton (il repartait en haut de la page à chaque ajout)
+    const z = this.zoneCat, a = document.activeElement, tenu = z.contains(a) ? a.dataset.k : null; z.replaceChildren();
     let cat = null;
     for (const t of CATALOGUE) {
       if (t.cat !== cat) { cat = t.cat; const h = document.createElement('h3'); h.textContent = cat; z.appendChild(h); }
@@ -263,12 +264,14 @@ export class Amenagement {
       nom.firstChild.textContent = t.nom;
       nom.title = n ? 'Choisir cet équipement' : 'Pas dans la scène';
       nom.disabled = !n;
-      nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Amener devant moi ».`, 2600); } };
+      nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Devant moi ».`, 2600); } };
       const aj = document.createElement('button'); aj.className = 'sec am-ajout'; aj.textContent = 'Ajouter';
       aj.disabled = plein;
       aj.title = plein ? (foreuse ? t.note : `Maximum ${t.max} dans la scène`) : 'Ajouter devant vous';
       aj.onclick = () => this.ajoute(t.id);
+      nom.dataset.k = 'nom ' + t.id; aj.dataset.k = 'ajout ' + t.id;
       ligne.append(nom, aj); z.appendChild(ligne);
+      if (tenu === aj.dataset.k || tenu === nom.dataset.k) (tenu === aj.dataset.k && !aj.disabled || nom.disabled ? aj : nom).focus({ preventScroll: true });
     }
   }
 
@@ -411,13 +414,15 @@ export class Amenagement {
     let e = this.liste.find(x => x.type === type && !x.racine.visible);
     if (e) e.racine.visible = true;
     else {
-      if (this.charge) return; this.charge = true;
+      if (this.charge) { this.toast('Un équipement se charge : attendez qu\'il soit posé.', 2600); return; }
+      this.charge = true;
       try { e = await this.cree(type); } finally { this.charge = false; }
       if (!e) return;
     }
     this.poseDevant(e);
-    this.fin(e); this.choisit(e); this.majCatalogue();
-    this.toast(`${t.nom} ajouté devant vous. Glissez-le pour le placer.`, 2800);
+    // « Terminer » touché pendant le chargement : l'équipement est posé, sans rester choisi (cadre jaune) hors du panneau
+    this.fin(e); if (this.actif) this.choisit(e); this.majCatalogue();
+    this.toast(`${t.nom} ajouté devant vous.${this.actif ? ' Glissez-le pour le placer.' : ''}`, 2800);
   }
 
   async cree(type) {
