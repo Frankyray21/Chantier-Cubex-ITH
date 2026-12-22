@@ -20,6 +20,7 @@ import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { sortieTige } from './manoeuvre.js';
 import { PROFIL } from './galerie.js';
 import { hauteurSol } from './sol.js';
+import { ecartMat } from './amenagement.js';
 
 const SAVER_BAS = 0.304;           // bout du saver sub sous l'axe de la tête (F18)
 const X_TABLE = X_JOINT;           // haut de la tige quand les slips la prennent (coche dans les mâchoires du haut des tables, v43)
@@ -260,7 +261,7 @@ export class Pilotage {
     else if (!aidePres) this.efface('aide');
     // même règle que les boutons de manœuvre (main.js, empechement) : rien ne bouge au mât si quelqu'un est à moins de 1,5 m
     const pres = hyd && veut && !aidePres && mode !== 'chenilles' ? this.tropPres() : null;
-    if (pres) this.alarme('pres', `${pres} est à moins de 1,5 m du mât : commande refusée. Déplacez-le (Menu, « Aménager la place de travail »).`, true);
+    if (pres) this.alarme('pres', `${pres} à moins de 1,5 m du mât : commande refusée. ${pres === 'Vous êtes' ? 'Reculez d\'abord.' : 'Déplacez-le (Menu, « Aménager la place de travail »).'}`, true);
     else if (!veut) this.efface('pres');
     const bloque = !hyd || aidePres || !!pres;
 
@@ -303,16 +304,14 @@ export class Pilotage {
     this.applique();
   }
 
-  // travailleur à moins de 1,5 m de l'axe du trou (PRO-OP-ITH-004, point 15) ; mât couché ou en train de se lever, à moins
-  // de 1,5 m de tout l'arc que fait son pied, jusqu'à l'axe du trou (il se relevait au-dessus de quelqu'un). null si personne
+  // première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), mesuré comme en visite et dans « Aménager »
+  // (ecartMat, du trou à l'arrière du mât) ; mât couché ou en train de se lever : aussi de tout l'arc que fait son pied,
+  // jusqu'à l'axe du trou (il se relevait au-dessus de quelqu'un). Le joueur à pied compte (visiteur, js/piloter.js). null : personne
   tropPres() {
     const ch = this.ch, A = ch.animCubex?.axe(); if (!A) return null;
-    const B = this.s.bascule > 0.05 ? this.cubex.localToWorld(this.axe0.clone()) : A, dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz;
-    for (const [o, nom] of [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']]) if (o?.visible) {
-      const px = o.position.x - A.x, pz = o.position.z - A.z, k = l2 > 1e-9 ? Math.min(1, Math.max(0, (px * dx + pz * dz) / l2)) : 0;
-      if (Math.hypot(px - k * dx, pz - k * dz) < 1.5) return nom;
-    }
-    return null;
+    const B = this.s.bascule > 0.05 ? this.cubex.localToWorld(this.axe0.clone()) : A;
+    const la = q => Math.min(ecartMat({ mat: B }, q, A), ecartMat(ch, q, A), ecartMat(ch, q, B)) < 1.5, moi = this.visiteur?.();
+    return moi && la(moi) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
   }
 
   // ---------- groupe hydraulique et arrêt d'urgence (clavier 8, bouton vert / rouge ; E-STOP) ----------

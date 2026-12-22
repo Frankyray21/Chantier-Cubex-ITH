@@ -82,6 +82,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
   p.onEvenement = e => { if (messages[e]) toast(messages[e], 2600); };
 
   let vue = 'operateur';
+  p.visiteur = () => (vue === 'libre' ? camera.position : null);   // à pied : la règle du 1,5 m vaut aussi pour le joueur
   const perdu = () => !!p.avant && p.echappe();   // train tombé dans le trou : le bouton jaune ramène juste avant l'erreur
   const con = new ConsoleIP67(p, {
     toast,

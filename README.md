@@ -44,7 +44,7 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
 - Équipements : redémarrage après cadenassage, arrêt d'urgence ou défaut faisable jusqu'au bout ; panne « haute
   température » qui arrive vraiment.
 - Entretien : cadenassage aligné sur la fiche CUBEX (juillet 2023), ordre des énergies imposé.
-- Pilotage : aucun mouvement si quelqu'un est à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ; la foreuse ne
+- Pilotage : aucun mouvement si quelqu'un, joueur à pied compris, est à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ; la foreuse ne
   traverse plus la paroi ; les manettes reviennent au neutre quand on quitte la console.
 - Repérer : une erreur dont l'équipement est rangé n'est plus tirée ; la partie peut avoir moins de 5 erreurs.
 - « Ordonner » : au doigt, carte prise par sa poignée ; au clavier, flèches haut et bas.

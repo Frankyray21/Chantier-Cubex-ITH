@@ -13,6 +13,7 @@ const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
 const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
 const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
+const { presDuMat } = await import('../js/amenagement.js');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -150,6 +151,19 @@ test('mât couché : il ne se relève pas au-dessus de quelqu\'un', () => {
     assert.equal(p.s.bascule === b, refuse, `aide à ${x.toFixed(1)}, ${z.toFixed(1)}`);
     if (refuse) dit(dits, /L'aide-foreur est à moins de 1,5 m du mât/); else assert.deepEqual(dits.splice(0), []);
   }
+});
+
+test('règle du 1,5 m : le joueur à pied compte, et la distance part du mât comme en visite', () => {
+  const { p, ch, dits } = monte(), axe = ch.animCubex.axe(); ch.mat = new THREE.Vector3(axe.x - 0.6, 0, axe.z);   // le mât, derrière le trou
+  const place = (q, dx, dz) => (q.position || q).set(axe.x + dx, 0, axe.z + dz), moi = new THREE.Vector3(); let aPied = false; p.visiteur = () => (aPied ? moi : null);
+  const loin = () => { place(ch.aide, 6, 0); place(ch.foreur, -3, 2.5); place(moi, 4, 0); }, bouge = () => { const t = p.s.tables, x = p.s.dx; tient(p, 'forage', 'slips:haut', 0.3); const b = Math.abs(p.s.tables - t) + Math.abs(p.s.dx - x) > 1e-3; tient(p, 'forage', 'slips:bas', 2); return b; };
+  loin(); aPied = true; assert.ok(bouge(), 'tout le monde à sa place : la machine obéit'); assert.deepEqual(dits.splice(0), []);
+  place(moi, 0, 0.5); assert.ok(!bouge()); dit(dits, /^Vous êtes à moins de 1,5 m du mât : commande refusée\. Reculez d'abord\.$/);
+  aPied = false; assert.ok(bouge(), 'aux commandes (vue Opérateur), la caméra ne compte pas'); assert.deepEqual(dits.splice(0), []);
+  // le foreur de la fiche D08 : 1,34 m du mât, 1,89 m du trou
+  place(ch.foreur, -0.6 - 1.26, 0.45); assert.ok(!bouge()); dit(dits, /^Le foreur est à moins de 1,5 m du mât : commande refusée\. Déplacez-le/);
+  // même réponse que les boutons de visite (presDuMat, main.js), partout autour du mât
+  aPied = true; for (let x = -4; x <= 4; x += 0.23) for (let z = -3; z <= 3; z += 0.19) for (const q of [moi, ch.aide, ch.foreur]) { loin(); place(q, x, z); assert.equal(p.tropPres(), presDuMat(ch, ch.animCubex.axe(), moi), `${x.toFixed(2)}, ${z.toFixed(2)}`); }
 });
 
 test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les deux suites (forer, rouler)', () => {
