@@ -1,0 +1,75 @@
+// Essais de la fenêtre « Hors ligne » (js/hors-ligne.js) dans un faux navigateur : node --test essais/hors-ligne.test.mjs
+//  1) nouvelle version publiée, réseau coupé pendant « Télécharger » : l'ancienne version reste entière dans l'appareil
+//     (jamais un mélange des deux), la fenêtre ne la dit pas complète, et l'essai suivant finit le travail ;
+//  2) « Valider » pendant qu'une nouvelle version est publiée : rien n'est retiré de l'appareil ;
+//  3) appareil plein : le message parle de place, pas de réseau ;
+//  4) fichier abîmé : retiré et signalé, comme avant.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+
+const BASE = 'http://localhost/jeu/', h = t => crypto.createHash('sha256').update(t).digest('hex').slice(0, 24);
+const publie = (version, contenu) => ({ contenu, liste: { version, empreinte: 'e' + version, nombre: Object.keys(contenu).length, octets: Object.values(contenu).join('').length,
+  fichiers: Object.entries(contenu).map(([f, t]) => ({ f, o: t.length, h: h(t) })) } });
+const V1 = publie(1, { 'index.html': 'page un', 'js/a.js': 'code a un', 'js/b.js': 'code b un', 'modeles/m.glb': 'modèle' });
+const V2 = publie(2, { 'index.html': 'page deux', 'js/a.js': 'code a deux', 'js/b.js': 'code b deux', 'modeles/m.glb': 'modèle' });
+
+function appareil() {
+  const E = { site: V1, coupe: () => false, plein: () => false, demandes: [] }, magasins = new Map();
+  const ouvre = n => { if (!magasins.has(n)) magasins.set(n, new Map()); const m = magasins.get(n); return {
+    match: async u => { const r = m.get(typeof u === 'string' ? u : u.url); return r ? r.clone() : undefined; },
+    put: async (u, r) => { if (E.plein(n, u)) { const e = new Error('Quota exceeded.'); e.name = 'QuotaExceededError'; throw e; } m.set(u, new Response(await r.arrayBuffer(), { headers: r.headers })); },
+    delete: async u => m.delete(typeof u === 'string' ? u : u.url), keys: async () => [...m.keys()].map(url => ({ url })) }; };
+  const el = {}, element = () => ({ hidden: true, textContent: '', className: '', disabled: false, style: {}, enfants: [], replaceChildren() { this.enfants = []; }, appendChild(x) { this.enfants.push(x); return x; } });
+  Object.assign(globalThis, { window: globalThis, location: new URL(BASE + 'index.html'), addEventListener() { }, document: { querySelector: s => el[s] ||= element(), createElement: element },
+    caches: { open: async n => ouvre(n), delete: async n => magasins.delete(n) },
+    fetch: async u => { const f = String(u).split('?')[0]; E.demandes.push(f); if (E.coupe(f)) throw new TypeError('Failed to fetch');
+      if (f === 'hors-ligne.json') return new Response(JSON.stringify(E.site.liste)); const t = E.site.contenu[f]; return t === undefined ? new Response('', { status: 404 }) : new Response(t); } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, serviceWorker: { register: async () => { }, controller: null }, storage: { persist: async () => true } } });
+  E.garde = async f => { const r = await (await caches.open('cubex-site')).match(BASE + f); return r ? r.text() : null; };
+  E.dedans = async () => Object.fromEntries(await Promise.all(Object.keys(V1.contenu).map(async f => [f, await E.garde(f)])));
+  E.caches = () => [...magasins.keys()]; E.etat = () => el['#hl-etat'].textContent; E.bouton = () => el['#hl-telecharger'].textContent; E.badge = () => el['#hl-badge'].textContent;
+  return E;
+}
+appareil();   // le module lit l'adresse de la page dès son chargement
+const { installeHorsLigne } = await import('../js/hors-ligne.js');
+const pret = async () => { const E = appareil(), H = installeHorsLigne({}); await H.telecharger(); assert.deepEqual(await E.dedans(), V1.contenu); assert.match(E.etat(), /^✓/); return { E, H }; };
+
+test('premier téléchargement : tout est là, validé', async () => {
+  const { E } = await pret(); assert.match(E.badge(), /v1 validée/);
+});
+
+test('nouvelle version, réseau coupé en route : l\'ancienne reste entière, puis la suite se fait', async () => {
+  const { E, H } = await pret();
+  E.site = V2; await H.resume();
+  assert.match(E.etat(), /Nouvelle version 2 : 3 fichiers à prendre/, 'la fenêtre dit tout présent alors que trois fichiers sont de l\'ancienne version'); assert.match(E.bouton(), /^Télécharger/);
+  E.coupe = f => f === 'js/b.js';
+  await H.telecharger();
+  assert.match(E.etat(), /interrompu/); assert.match(E.etat(), /Reconnectez-vous/);
+  assert.deepEqual(await E.dedans(), V1.contenu, 'mélange de deux versions dans l\'appareil');
+  assert.deepEqual(E.caches(), ['cubex-site'], 'les fichiers en attente ne prennent plus de place');
+  await H.resume(); assert.match(E.etat(), /3 fichiers à prendre/);
+  E.coupe = () => false; E.demandes.length = 0;
+  await H.telecharger();
+  assert.deepEqual(await E.dedans(), V2.contenu); assert.match(E.etat(), /^✓ Validé/); assert.match(E.badge(), /v2 validée/);
+  assert.ok(!E.demandes.includes('modeles/m.glb'), 'un fichier inchangé n\'est pas redemandé');
+});
+
+test('« Valider » alors qu\'une nouvelle version est publiée : rien n\'est retiré', async () => {
+  const { E, H } = await pret();
+  E.site = V2; await H.valider();
+  assert.deepEqual(await E.dedans(), V1.contenu); assert.match(E.etat(), /Nouvelle version 2 publiée : 3 fichiers ont changé/);
+});
+
+test('appareil plein : le message parle de place, pas de réseau', async () => {
+  const E = appareil(), H = installeHorsLigne({}); E.plein = (n, u) => /m\.glb/.test(u);
+  await H.telecharger();
+  assert.match(E.etat(), /plus assez de place/); assert.doesNotMatch(E.etat(), /Reconnectez/);
+});
+
+test('fichier abîmé : retiré, signalé, puis repris', async () => {
+  const { E, H } = await pret();
+  await (await caches.open('cubex-site')).put(BASE + 'js/a.js', new Response('abîmé'));
+  await H.valider(); assert.match(E.etat(), /✗ Validation : 3 fichiers bons sur 4/); assert.equal(await E.garde('js/a.js'), null);
+  await H.telecharger(); assert.deepEqual(await E.dedans(), V1.contenu); assert.match(E.etat(), /^✓/);
+});
