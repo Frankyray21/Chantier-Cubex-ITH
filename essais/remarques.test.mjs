@@ -57,6 +57,13 @@ test('zone du mât : le joueur compte comme les deux travailleurs, et le mât co
   ch.foreur.position.set(5.2, 0, -0.38); assert.equal(presDuMat({ aide: ch.aide, foreur: ch.foreur }, mat.clone(), loin), 'Le foreur est');
 });
 
+test('mât couché : avant de le relever, on contrôle la place où il se pose debout (mesuré dans la scène : 60 cm plus loin)', async () => {
+  const ch = { mat: new THREE.Vector3(6.25, 0, -0.38) }, joueur = new THREE.Vector3(8, 1.7, -0.4), couche = new THREE.Vector3(6.24, 2.69, -0.4), debout = new THREE.Vector3(6.85, 1.12, -0.4);
+  assert.equal(presDuMat(ch, couche, joueur), null, 'l\'axe actuel ne suffit pas : le pied passe à 1,04 m'); assert.equal(presDuMat(ch, debout, joueur), 'Vous êtes');
+  const { readFile } = await import('node:fs/promises'), main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.match(main.slice(main.indexOf('function lanceRepli()'), main.indexOf('btnRepli.onclick')), /zoneDuMat\('avant de bouger le mât', ch\.pilote\?\.cubex\.localToWorld\(ch\.pilote\.axe0\.clone\(\)\)\)/);
+});
+
 test('règle d\'un objet touché en visite : l\'objet existe, la procédure et le point cités sont ceux des fiches', async () => {
   const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../' + f, import.meta.url), 'utf8');
   const { REGLES } = await import('../js/regles.js'), { SCENARIOS } = await import('../js/dangers.js'), scene = await lit('js/scene.js');

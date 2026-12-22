@@ -313,7 +313,7 @@ function prepareRenduDirect() {
     return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
   // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
-  const zoneDuMat = avant => { const q = presDuMat(ch, ac.axe(), camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };
+  const zoneDuMat = (avant, axe = ac.axe()) => { const q = presDuMat(ch, axe, camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };
   function lanceDevissage() {
     const p = ac?.prochaine(); if (!p || jeu.mode !== 'visite') return;
     const e = empechement(p); if (e) { jeu.toast(e, 4200); return; }
@@ -331,7 +331,8 @@ function prepareRenduDirect() {
   if (!rc) btnRepli.hidden = true;
   function lanceRepli() {
     if (!rc || ac?.enCours()) return;
-    const pres = zoneDuMat('avant de bouger le mât'); if (pres) { jeu.toast(pres, 4200); return; }
+    // couché, l'axe du mât est à 60 cm du trou : le contrôle va jusqu'où le mât se pose debout (il se relevait à 1 m de quelqu'un)
+    const pres = zoneDuMat('avant de bouger le mât', ch.pilote?.cubex.localToWorld(ch.pilote.axe0.clone())); if (pres) { jeu.toast(pres, 4200); return; }
     if (!rc.lance()) return;
     jeu.toast(rc.replie() && rc.etape() === rc.ETAPES[0] ? 'Le foreur relève le mât ; personne à moins de 1,5 m du mât.'
       : 'Le foreur replie le mât pour le transport ; personne à moins de 1,5 m du mât.', 3200);
