@@ -46,7 +46,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
       if (e === eCubex || e === suiveur || !e.racine.visible || !e.racine.parent) continue;
       if (e.travailleur) { L.push({ nom: nom(e.type), haut: 2, coins: coinsSol(carre(e.racine, 0.35), ICI), texte: `${e.type === 'aide' ? 'L\'aide-foreur est' : 'Le foreur est'} sur le passage : la foreuse s'arrête. Personne ne reste devant une foreuse qui roule.` }); continue; }
       const E = empriseSol(e.racine); if (!E) continue;
-      L.push({ nom: nom(e.type), haut: E.haut, coins: coinsSol(E, e.racine.matrixWorld), texte: `${nom(e.type)} sur le passage : la foreuse s'arrête. Reculez, ou changez-le de place (Menu, « Aménager la place de travail »).` });
+      L.push({ nom: nom(e.type), haut: E.haut, coins: coinsSol(E, e.racine.matrixWorld), texte: `${nom(e.type)} sur le passage : la foreuse s'arrête. Reculez, ou déplacez l'équipement (Menu, « Aménager la place de travail »).` });
     }
     // obstacles fixes : tas de roche, conteneur, palette de barils, coffre
     const poses = new Set(am.liste.map(e => e.solide));
