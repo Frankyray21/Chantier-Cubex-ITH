@@ -13,8 +13,8 @@ const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matri
 export class Solide {
   constructor() { this.local = new THREE.Box3(); this.inv = new THREE.Matrix4(); this.actif = false; this.repere = null; }
 
-  // emprise de l'objet o dans le repère de `repere` (par défaut o) ; marge en m autour de la carrosserie
-  calcule(o, marge = 0.05, repere = o) {
+  // emprise de l'objet o dans le repère de `repere` (par défaut o) ; marge en m autour de la carrosserie ; genou : ce qui est plus bas ne compte pas
+  calcule(o, marge = 0.05, repere = o, genou = GENOU) {
     this.repere = repere; this.local.makeEmpty();
     o.updateWorldMatrix(true, true); repere.updateWorldMatrix(true, false);
     _inv.copy(repere.matrixWorld).invert();
@@ -30,7 +30,7 @@ export class Solide {
           for (let i = 0, q = 0, nb = pos.count; i < nb; i++, q += t) {
             const x = lit(a[q], d), y0 = lit(a[q + 1], d), z = lit(a[q + 2], d);
             const y = e[1] * x + e[5] * y0 + e[9] * z + e[13];   // hauteur monde (plancher de la galerie à y = 0)
-            if (y < GENOU || y > TETE) continue;
+            if (y < genou || y > TETE) continue;
             const s = 1 / (r[3] * x + r[7] * y0 + r[11] * z + r[15]);
             const X = (r[0] * x + r[4] * y0 + r[8] * z + r[12]) * s, Y = (r[1] * x + r[5] * y0 + r[9] * z + r[13]) * s, Z = (r[2] * x + r[6] * y0 + r[10] * z + r[14]) * s;
             b0.x = Math.min(b0.x, X); b0.y = Math.min(b0.y, Y); b0.z = Math.min(b0.z, Z);
@@ -39,7 +39,7 @@ export class Solide {
         } else for (let i = 0; i < pos.count; i++) {
           _v.fromBufferAttribute(pos, i);
           const y = e[1] * _v.x + e[5] * _v.y + e[9] * _v.z + e[13];   // hauteur monde (plancher de la galerie à y = 0)
-          if (y < GENOU || y > TETE) continue;
+          if (y < genou || y > TETE) continue;
           this.local.expandByPoint(_v.applyMatrix4(_m));
         }
       }

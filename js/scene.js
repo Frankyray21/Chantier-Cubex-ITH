@@ -719,7 +719,9 @@ export class Chantier {
     taches.push(this.detailsCubex());
     taches.push(this.solGenere());
     taches.push(this.cubexDetaillee(421.48, -40, 0).then(o => { this.cubex = o; this.acteur('cubex', o, 'Foreuse Cubex MRI 5200', { cible: false }); o.userData.solide = this.solide(o, 0.05); o.traverse(m => { if (m.isMesh) this.occultants.push(m); }); }));
-    taches.push(this.pose('r55.glb', 1408, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
+    taches.push(this.pose('r55.glb', 1408, 60, 0).then(o => { this.acteur('r55', o, 'Compresseur R-55', { cible: false });
+      // (v81) sa barre d'attelage, à 52 cm du sol, comptait pour de la carrosserie : l'emprise touchait presque le conteneur, et on ne pouvait plus aller à pied de l'entrée à la foreuse
+      o.userData.solide = this.solide(o, 0.05, 0.55); }));
     // Surcompresseur R-55 Booster sur son chariot (pieces-3d v2, manuel CUBEX/MRI R-55 Booster Reciprocating F03-F05) :
     // bout arrière (sortie HP et entrée BP) vers la foreuse, timon vers le fond de la galerie. L'ancien patin ouvert est dans archive/.
     taches.push(this.pose('surcompresseur_r55_booster.glb', 1460, -146, 0).then(o => { this.acteur('surcompresseur', o, 'Surcompresseur R-55 Booster', { cible: false }); o.userData.solide = this.solide(o, 0.05); }));
@@ -1404,7 +1406,9 @@ export class Chantier {
   assombrit(m, f) { for (const x of [].concat(m)) if (x.color) x.color.multiplyScalar(f); }
 
   // emprise au sol (boîte orientée dans le repère de l'objet, voir solides.js)
-  solide(o, marge = 0) { const b = new Solide().calcule(o, marge); this.solides.push(b); return b; }
+  solide(o, marge = 0, genou) { const b = new Solide().calcule(o, marge, o, genou); this.solides.push(b); return b; }
+  // tout ce qui arrête quelqu'un à pied : les machines, et ce qui se déplace (amenagement.js), à sa place de maintenant
+  obstacles() { const P = this.pietons || []; for (const b of P) b.suit(); return P.length ? [...this.solides, ...P] : this.solides; }
 
   // Pièces retirées de la scène mais gardées en archive (archive/LISEZMOI.md) : détachées au chargement, avant la galerie
   // (pour que la paroi ne garde pas d'ancre plate à leur place). (v80) le modèle servi n'en contient plus : rien à dire alors.
