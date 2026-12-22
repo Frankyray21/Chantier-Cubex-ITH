@@ -30,7 +30,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, on
   // ---------- ordinateur : souris verrouillée ----------
   const modesLibres = new Set(['visite', 'reperer']);
   // (pas les premiers pas : leur première carte dit justement de cliquer dans la scène pour verrouiller la souris)
-  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#hors-ligne', '#aide-touches', '#plan']
+  const panneauOuvert = () => ['#fiche', '#bilan', '#info-chariot', '#sim-equip', '#amenager', '#ordonner', '#pas-a-pas', '#hors-ligne', '#aide-touches', '#plan']
     .some(s => visible($(s)));
   ctl.peutVerrouiller = () => !tactile && ctl.actif && modesLibres.has(jeu.mode) && !panneauOuvert() && !corps.classList.contains('arrosage');
   let dejaDit = false;
@@ -44,7 +44,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, on
   // ---------- fenêtres au clavier : le focus y entre à l'ouverture, Tab n'en sort pas, Échap ferme, et le focus revient
   // au bouton de départ. [fenêtre, bouton qu'Échap actionne] ; la dernière de la liste est au-dessus des autres.
   const liste = l => l.map(([s, b]) => ({ f: $(s), ferme: b })).filter(x => x.f);
-  const fenetres = liste([['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-carte', '#ent-carte-fermer'], ['#ent-fiche', '#ent-fiche-fermer'],
+  const fenetres = liste([['#ordonner', null], ['#pas-a-pas', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-carte', '#ent-carte-fermer'], ['#ent-fiche', '#ent-fiche-fermer'],
     ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]);
   // panneaux posés à côté de la scène : la visite continue derrière, donc Tab peut en sortir ; le reste est pareil
   // (aménager : Échap lâche d'abord l'équipement choisi, puis ferme le panneau)

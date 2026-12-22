@@ -7,11 +7,12 @@ import { sansClavier, visee } from './console-echelle.js';
 import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { boite, CATALOGUE } from './amenagement.js';
 import { Voie, empriseSol, coinsSol } from './solides.js';
+import { commenceAjout, conseilAjout, MESSAGES_AJOUT } from './ajout-tige.js';
 
 const X_TABLE = X_JOINT;   // haut de la tige prise par les slips (cycle.js)
 const f2 = x => Math.abs(x).toFixed(2).replace('.', ',');
 
-export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: messageBref, onMenu }) {
+export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: messageBref, onMenu, onMarteau }) {
   const p = ch.pilote; if (!p) return null;
   const toast = (t, ms) => messageBref(con.nomme(t), ms);   // les touches y portent le nom écrit sur la console, comme dans la consigne
   const eCubex = am.liste?.find(e => e.id === 'cubex');
@@ -79,7 +80,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
     saverEngage: 'La boîte du saver sub coiffe la broche de la tige : elle commence à se visser.',
     rangee: 'Tige rangée au rack. La tige du dessous reste prise dans les slips.',
   };
-  p.onEvenement = e => { if (messages[e]) toast(messages[e], 2600); };
+  p.onEvenement = e => { const m = (p.ajout ? MESSAGES_AJOUT : messages)[e]; if (m) toast(m, 2600); };
 
   let vue = 'operateur';
   p.visiteur = () => (vue === 'libre' ? camera.position : null);   // à pied : la règle du 1,5 m vaut aussi pour le joueur
@@ -89,7 +90,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
     onVue: v => place(v),
     onAide: () => {
       if (perdu()) { if (p.reprendAvant()) { majOmbres(); toast('Retour juste avant l\'erreur : le train est repris par les slips.', 3600); } return; }
-      const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : 'L\'aide-foreur s\'approche de la tige. Ne touchez plus aux commandes.', r ? 4200 : 3200);
+      const r = p.envoieAide(); toast(r ? 'Pas encore : ' + r : `L'aide-foreur ${p.ajout ? 'va chercher une tige au rack' : 's\'approche de la tige'}. Ne touchez plus aux commandes.`, r ? 4200 : 3200);
     },
     onMenu: () => { if (aDire()) montreBilan(); else onMenu(); },
   });
@@ -100,43 +101,51 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
   const fr = t => t.replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');   // espaces insécables du français
   const ligneBut = el('div', 'etat'), fautes = n => n ? `${n} faute${n > 1 ? 's' : ''}` : 'aucune faute';
   con.conseilEl.append(ligneBut);
-  const quoi = a => a.mat ? 'relever le mât et poser son pied au sol' : a.sur > 1 ? `sortir ${a.sur} tiges` : 'sortir une tige';
+  const quoi = a => a.ajout ? 'ajouter une tige et reforer' : a.mat ? 'relever le mât et poser son pied au sol' : a.sur > 1 ? `sortir ${a.sur} tiges` : 'sortir une tige';
   const cleBilan = () => p.partie ? JSON.stringify([p.partie.gestes, [...p.partie.fautes.values()]]) : '';
   let dit = '', fini = false, repos = 0;   // dernier bilan montré ; but déjà annoncé ; temps au neutre depuis qu'il est atteint
   const aDire = () => { const b = p.bilan(); return !!b && (b.gestes.length > 0 || b.fautes > 0) && cleBilan() !== dit; };
   const fenetre = el('div'), carte = el('div', 'panneau'), contenu = el('div'), pied = el('div', 'pied');
   fenetre.id = 'pil-bilan'; fenetre.hidden = true; carte.tabIndex = -1;
   carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-modal', 'true'); carte.setAttribute('aria-label', 'Bilan du pilotage');
+  // mât levé, trou vide : la suite, au lieu d'une impasse (le marteau geste par geste, ou un train déjà dans le trou). Les
+  // boutons montent alors sous le résultat : au bas de la fenêtre, un téléphone couché ne montrait pas la suite
+  const btnMarteau = el('button', '', 'Suite : visser le marteau'), btnSuite = el('button', 'sec', 'Suite : ajouter une tige'), suite = el('div', 'pied suite');
   const btnMenu = el('button', 'sec', 'Menu'), btnRefait = el('button', 'sec', 'Recommencer'), btnReprend = el('button', '', 'Reprendre la console');
-  pied.append(btnMenu, btnRefait, btnReprend); carte.append(contenu, pied); fenetre.append(carte);
+  suite.append(btnMarteau, btnSuite); pied.append(btnMenu, btnRefait, btnReprend); carte.append(contenu, pied); fenetre.append(carte);
   document.head.append(el('style', '', `#pil-bilan { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
 #pil-bilan .panneau { width: min(640px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); overflow: auto; padding: 0 18px 16px; }
 #pil-bilan h2 { margin: 18px 0 10px; font-size: 21px; } #pil-bilan h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
-#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; }
+#pil-bilan ul { margin: 0; padding-left: 18px; } #pil-bilan li { margin: 6px 0; } #pil-bilan li p { margin: 2px 0 0; color: var(--doux); } #pil-bilan .pied { margin: 14px 0 0; } #pil-bilan :is(.suite, .suite + .pied) { justify-content: flex-start; }
 body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }`));
   document.body.append(fenetre);
   function montreBilan() {
     const b = p.bilan(); dit = cleBilan(); if (b.atteint) fini = true;
-    const S = `<div class="score"><b>${b.fait} / ${b.sur}</b> ${b.mat ? 'étapes du but' : b.sur > 1 ? 'tiges sorties' : 'tige sortie'}<br><span>But : ${quoi(b)} sans faute · ${fautes(b.fautes)} · ${b.minutes} min</span></div>`;
+    const S = `<div class="score"><b>${b.fait} / ${b.sur}</b> ${b.mat || b.ajout ? 'étapes du but' : b.sur > 1 ? 'tiges sorties' : 'tige sortie'}<br><span>But : ${quoi(b)} sans faute · ${fautes(b.fautes)} · ${b.minutes} min</span></div>`;
     contenu.innerHTML = fr(`<h2>Bilan du pilotage</h2>${b.sur ? S : ''}
       <p>${!b.atteint ? 'Le but n\'est pas encore atteint : reprenez la console pour continuer.' : b.fautes ? 'But atteint, mais avec des fautes. Voici quoi refaire autrement.' : 'Réussi : but atteint sans aucune faute.'}</p>
       ${b.gestes.length ? `<h3>Gestes réussis</h3><ul>${b.gestes.map(g => `<li>${g}</li>`).join('')}</ul>` : ''}
       ${b.liste.length ? `<h3>Fautes et bon geste</h3><ul>${b.liste.map(f => `<li><b>${f.titre}</b>${f.n > 1 ? ` · ${f.n} fois` : ''}<p>${f.geste}${f.regle ? ` (${f.regle})` : ''}</p></li>`).join('')}</ul>` : ''}
       ${b.regles.length ? `<h3>Procédures à revoir</h3><p>${b.regles.join(' ; ')}</p>` : ''}
       <p class="aide">« Recommencer » recharge le chantier : l'exercice repart du début, avec un chantier neuf.</p>`);
+    btnSuite.hidden = !(b.mat && b.atteint); btnMarteau.hidden = btnSuite.hidden; btnReprend.className = btnSuite.hidden ? '' : 'sec';
+    if (btnSuite.hidden) carte.append(pied); else contenu.querySelector('p').after(suite, pied);
     con.masque(true); ctl.actif = false; fenetre.hidden = false; carte.scrollTop = 0; carte.focus({ preventScroll: true });
   }
   const fermeBilan = () => { fenetre.hidden = true; };
   btnReprend.onclick = () => { fermeBilan(); con.masque(false); con.majVues(vue); ctl.actif = true; };
   btnMenu.onclick = () => { fermeBilan(); onMenu(); };
+  btnMarteau.onclick = () => { fermeBilan(); onMarteau(); };
   // même chemin que « Piloter » après un cycle de tiges (main.js) : le chantier se recharge et rouvre la console
-  btnRefait.onclick = () => { try { sessionStorage.setItem('cubex-depart', p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage'); } catch (_) { } location.reload(); };
+  const repart = id => { try { sessionStorage.setItem('cubex-depart', id); } catch (_) { } location.reload(); };
+  btnRefait.onclick = () => repart(p.ajout ? 'btn-piloter-ajout' : p.partie.mat ? 'btn-piloter-transport' : 'btn-piloter-forage');
+  btnSuite.onclick = () => repart('btn-piloter-ajout');
   // au clavier : Échap reprend la console, Tab reste dans la fenêtre
   addEventListener('keydown', e => {
     if (fenetre.hidden || e.key !== 'Escape' && e.key !== 'Tab') return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); btnReprend.click(); return; }
-    const l = [btnMenu, btnRefait, btnReprend], i = l.indexOf(document.activeElement);
-    if (i < 0 || (e.shiftKey ? i === 0 : i === 2)) { e.preventDefault(); l[e.shiftKey ? 2 : 0].focus(); }
+    const l = [btnMarteau, btnSuite, btnMenu, btnRefait, btnReprend].filter(b => !b.hidden), i = l.indexOf(document.activeElement), z = l.length - 1;
+    if (i < 0 || (e.shiftKey ? i === 0 : i === z)) { e.preventDefault(); l[e.shiftKey ? z : 0].focus(); }
   }, true);
 
   // ---------- vues ----------
@@ -189,11 +198,13 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
       // stinger bas sorti trop tôt : il touche le sol avant le pied du mât, et l'extension refuse de descendre
       if (s.extension < 1.19 && s.stingBas > 0.01 && p.jeuSol() - s.stingBas < 0.005) return ['Mât debout. Mode SET-UP : rentrez le stinger bas (clavier 12, colonne 2 en haut, touche 2).', 'Il touche le sol avant le pied du mât. Ensuite, descendez l\'extension.'];
       if (s.extension < 1.19) return ['Mât debout. Mode SET-UP : descendez l\'extension pour poser le pied au sol (colonne 6 en bas, Maj+6).', ''];
-      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.', AIR];
+      return ['Mât prêt à forer (trou vide). Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou ; stingers (colonnes 1 et 2) appuient le mât au toit et au sol.',
+        'Suite : le marteau et la bit, puis les tiges. Dans le menu : « Changer le marteau », puis « Ajouter une tige » (train déjà dans le trou).'];
     }
     if (p.echappe()) return [(p.perdu() ? 'Train perdu : il est tombé dans le trou, hors de portée de la tête. ' : 'Train échappé dans le trou : sa coche n\'est plus à la table. ')
       + (p.avant ? '« Reprendre avant l\'erreur » (bouton jaune) le remet dans les slips.' : 'Rechargez la page pour recommencer l\'exercice.'),
       'Pourquoi : les slips se sont ouverts sans que le train pende à la tête. Sur un vrai chantier, tout s\'arrête ici et on avise le superviseur.'];
+    if (p.ajout) return conseilAjout(p);
     const rack = ch.rackTiges?.userData;
     if (rack && rack.prochain >= rack.capacite) return ['Le rack est plein : la remontée s\'arrête ici.', 'Les tiges sorties sont au rack ; la suite du train reste dans le trou, prise par les slips.'];
     if (top < 1) return ['Dernière tige du trou.', ''];
@@ -279,10 +290,12 @@ body:has(#pil-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; 
   }
 
   return {
-    ouvre(transport) {
+    // ajout : la partie « Ajouter une tige » (ajout-tige.js), même départ que la remontée, course finie
+    ouvre(transport, ajout) {
       if (!p.prend) {
         const ok = ch.prendConsole?.(transport);
         if (!ok) { toast('Une manœuvre est en cours : attendez qu\'elle finisse.', 3200); return false; }
+        if (ajout) commenceAjout(p);
       }
       con.masque(false); place('operateur');
       return true;

@@ -64,6 +64,7 @@ export const FAUTES = [
   [/^Forage sans eau/, 'Forage sans eau : poussière de silice', 'Ouvrez l\'eau avant de forer.'],
   [/^Les slips frappent la tige qui tourne/, 'Slips fermés sur une tige qui tourne', 'Arrêtez la rotation, puis fermez les slips.'],
   [/^Les slips frappent la tige : la coche/, 'Slips fermés à côté de la coche', 'Amenez la coche à la table, puis fermez les slips.'],
+  [/^Rotation inverse : la tige se dévisse/, 'Rotation inverse au lieu de visser la tige', 'Pour serrer une tige : rotation avant, joystick droit vers le haut.'],
   [/^Slips fermés sur le train vissé/, 'Avance forcée, slips fermés', 'Ouvrez les slips avant de monter ou de descendre le train.'],
   [/^Le joint du saver sub est cassé/, 'Rotation gardée après la casse du joint', 'Relâchez dès que le joint casse : l\'aide-foreur finit de dévisser à la main.'],
   [/^Train de tiges dans le/, 'Mât commandé avec le train de tiges dans le trou', 'Réglez le mât avant de forer, ou sortez d\'abord toutes les tiges.'],
@@ -108,6 +109,7 @@ export class Pilotage {
     this.saver = { e: 0, casse: false };
     this.tenue = -1;               // tige prise par les slips
     this.aideM = null;             // séquence de l'aide-foreur en cours (manoeuvre.js)
+    this.ajout = null;             // règles de la partie « Ajouter une tige » (ajout-tige.js), sinon null
     this.prepareMobiles();
   }
 
@@ -193,14 +195,14 @@ export class Pilotage {
   evenement(e) { const P = this.partie; if (P) P.gestes[e] = (P.gestes[e] || 0) + 1; this.onEvenement?.(e); }
   avancement() {
     const P = this.partie; if (!P) return null;
-    const fait = P.mat ? (P.gestes.matLeve ? 1 : 0) + (P.gestes.piedPose ? 1 : 0) : P.gestes.rangee || 0;
-    return { mat: P.mat, sur: P.sur, fait: Math.min(P.sur, fait), atteint: P.sur > 0 && fait >= P.sur, fautes: [...P.fautes.values()].reduce((a, n) => a + n, 0) };
+    const fait = P.etapes ? P.etapes.filter(e => P.gestes[e]).length : P.mat ? (P.gestes.matLeve ? 1 : 0) + (P.gestes.piedPose ? 1 : 0) : P.gestes.rangee || 0;
+    return { ...(this.ajout ? { ajout: true } : {}), mat: P.mat, sur: P.sur, fait: Math.min(P.sur, fait), atteint: P.sur > 0 && fait >= P.sur, fautes: [...P.fautes.values()].reduce((a, n) => a + n, 0) };
   }
   /** Ce que la personne a fait : gestes réussis, fautes (les plus fréquentes d'abord), règles à revoir et minutes. */
   bilan() {
     const P = this.partie; if (!P) return null;
     const fautes = [...P.fautes].map(([f, n]) => ({ ...f, n })).sort((a, b) => b.n - a.n), fore = this.s.profondeur;
-    const gestes = Object.keys(GESTES).filter(e => P.gestes[e]).map(e => GESTES[e](P.gestes[e]));
+    const D = this.ajout?.gestes || GESTES, gestes = Object.keys(D).filter(e => P.gestes[e]).map(e => D[e](P.gestes[e]));
     if (fore >= 0.05) gestes.push(`${fore.toFixed(2).replace('.', ',')} m forés`);
     return { ...this.avancement(), gestes, liste: fautes, regles: [...new Set(fautes.map(f => f.regle).filter(Boolean))], minutes: Math.max(1, Math.round((this.temps - P.debut) / 60)) };
   }
@@ -239,6 +241,7 @@ export class Pilotage {
 
   // ---------- alarmes ----------
   alarme(cle, texte, grave = false) {
+    if (cle === 'main' && this.ajout && !(texte = this.ajout.devisse(this.tiges.length - 1))) return;   // ici, la machine dévisse la tête jusqu'au bout
     if (this.actives.has(cle)) return;
     this.actives.set(cle, texte);
     this.alarmes.unshift({ t: this.temps, texte, grave });
@@ -301,7 +304,7 @@ export class Pilotage {
     s.w += (w - s.w) * Math.min(1, dt * 5);
     if (Math.abs(s.v) < 1e-4 && v === 0) s.v = 0;
     if (Math.abs(s.w) < 1e-3 && w === 0) s.w = 0;
-    this.train(dt);
+    this.train(dt); this.ajout?.suit();
     // posture du foreur : mains aux commandes quand il manipule
     this.mains = Math.min(1, Math.max(0, (this.mains || 0) + (veut && !aidePres ? dt : -dt) * 2));
     // séquence de l'aide-foreur (la tige quitte le mât et va au rack)
@@ -511,6 +514,15 @@ export class Pilotage {
         let j = null;   // index de joint (dans joints) ou 'saver'
         for (let i = bas; i < top; i++) if (gTete.includes(i + 1) && this.joints[i].e > 0) { j = i; break; }
         if (j === null) j = 'saver';
+        // tige ajoutée, posée sur celle des slips, rotation avant : le saver sub se serre d'abord, puis le joint du bas s'engage
+        if (this.ajout && repose && tours > 0) {
+          const suite = () => gTete.slice(0, -1).find(i => this.joints[i].e < TOURS) ?? (this.saver.e < TOURS ? 'saver' : bas);
+          j = suite(); const K = j === 'saver' ? this.saver : this.joints[j];
+          if (j !== bas && K.e + tours >= TOURS) {   // celui-ci est serré à fond : le couple passe au joint suivant
+            tours -= TOURS - K.e; K.e = TOURS; K.serre = true; K.casse = false; if (j === 'saver') s.dx = this.dxDe(this.haut(top), TOURS);
+            j = suite();
+          }
+        }
         const J = j === 'saver' ? this.saver : this.joints[j];
         if (tours < 0) {   // rotation inverse : le joint casse puis se dévisse
           const avant = J.e;
@@ -527,17 +539,17 @@ export class Pilotage {
         }
         // les tiges au-dessus du joint tournent avec la tête
         const dessus = j === 'saver' ? [] : gTete.filter(i => i > j);
-        for (const i of dessus) T[i].spin += s.w * dt;
+        for (const i of dessus) T[i].spin -= s.w * dt;
       } else if (gTete) {
         // train suspendu à la tête : tout le train tourne (forage)
-        for (const i of gTete) T[i].spin += s.w * dt;
+        for (const i of gTete) T[i].spin -= s.w * dt;
         if (gTete[0] === 0 && Math.abs(T[0].x - s.fond) < 0.002 && Math.abs(s.w) > 0.05) s.pRot = Math.max(s.pRot, 45 + 50 * Math.abs(s.w) / W_MAX);
       } else if (n && Math.abs(this.bout() - (this.haut(top) + TOURS * PAS)) < 0.003 && tours > 0) {
         // boîte du saver sub posée sur la broche de la tige du haut : elle se visse si la tige ne peut pas tourner
         const fixe = this.tenue === top || (this.tenue === top - 1 && s.tables < 0.05 && Math.abs(T[top].x - (this.haut(top - 1) + TOURS * PAS)) < 0.004) || (top === 0 && Math.abs(T[0].x - s.fond) < 0.003);
         if (fixe) { this.saver = { e: Math.min(TOURS, tours), casse: false, serre: false }; s.dx = this.dxDe(this.haut(top), this.saver.e); this.evenement('saverEngage'); }
       }
-      s.ang += s.w * dt;
+      s.ang -= s.w * dt;   // rotation avant : à droite, vue d'en haut (angle positif : à gauche, comme au dévissage de cycle.js et de l'aide)
     }
     // rotation relâchée : l'alarme s'en va, et revient au prochain essai (« serré à fond » revenait à chaque image et vidait
     // le journal ; « le joint est cassé » restait à l'écran jusqu'à la fin de la partie et ne se redisait plus)
@@ -617,6 +629,7 @@ export class Pilotage {
     const la = o => { for (let x = o; x; x = x.parent) if (x.visible === false) return false; return !!o; };
     if (!la(this.ch.aide) || !la(this.ch.rackTiges)) return 'Il faut l\'aide-foreur et le rack à tiges : remettez-les avec « Aménager la place de travail ».';
     if (!n || s.transport) return 'Aucune tige dans le mât.';
+    if (this.ajout) return this.ajout.peut() || this.auNeutre();
     const G = this.grappes(), gT = this.saver.e > 0 ? G.at(-1) : null;
     if (!gT) return 'Le saver sub n\'est vissé à aucune tige : descendez la tête sur la tige du haut, puis rotation avant pour le visser.';
     if (gT.length !== 1) return 'La tige du haut doit pendre seule au saver sub : dévissez d\'abord le joint tige sur tige (slips fermés, rotation inverse).';
@@ -624,14 +637,19 @@ export class Pilotage {
     if (top < 1) return 'C\'est la dernière tige du trou.';
     if (this.tenue !== top - 1) return 'La tige du dessous doit rester prise par les slips.';
     if (this.tiges[top].x < this.haut(top - 1) + TOURS * PAS + 0.08) return 'Relevez un peu la tête : la coche de la tige doit sortir de la table.';
-    const O = this.ouverts();
-    if (O.length) return `Fermez d'abord ${O.map(id => NOMS[id]).join(' et ')} (clavier 12, rangée du bas) : personne ne manipule la tige avec l'air ou l'eau ouverts.`;
-    if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return 'Rotation et avance au neutre d\'abord (point 22).';
+    const N = this.auNeutre(); if (N) return N;
     const r = this.ch.rackTiges?.userData; if (r && r.prochain >= r.capacite) return 'Le rack est plein.';
     return null;
   }
+  /** Avant que l'aide mette les mains à une tige : rien d'ouvert, rien qui bouge (null), sinon la raison. */
+  auNeutre() {
+    const O = this.ouverts();
+    if (O.length) return `Fermez d'abord ${O.map(id => NOMS[id]).join(' et ')} (clavier 12, rangée du bas) : personne ne manipule la tige avec l'air ou l'eau ouverts.`;
+    return Math.abs(this.s.w) > 0.02 || Math.abs(this.s.v) > 0.002 ? 'Rotation et avance au neutre d\'abord (point 22).' : null;
+  }
   envoieAide() {
     const pourquoi = this.aidePeut(); if (pourquoi) return pourquoi;
+    if (this.ajout) return this.ajout.envoie();
     const n = this.tiges.length, t = this.tiges[n - 1];
     // la tête reste où le foreur l'a laissée ; l'aide dévisse à la main les tours qui restent au saver sub
     const o = { G: t.g, mesh: t.mesh, xh0: t.x, dx: this.s.dx, ang: this.s.ang, spin0: t.spin, tours: this.saver.e };
@@ -645,7 +663,8 @@ export class Pilotage {
     A.t = Math.min(M.DUREE, A.t + dt);
     M.poser(A.t);
     this.s.dx = M.fin.dx; this.s.ang = M.fin.ang;
-    if (A.t >= M.DUREE) {
+    if (A.t >= M.DUREE && A.finit) { this.aideM = null; A.finit(); }
+    else if (A.t >= M.DUREE) {
       // l'aide garde sa nouvelle place ; la tige reste au rack ; le saver sub est libre
       const ch = this.ch;
       ch.aide.traverse(o => { const e = ch.etatInitial?.get(o); if (e) { e.p.copy(o.position); e.q.copy(o.quaternion); } });

@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "date": "2026-12-22",
+  "mode": "pas à pas (js/pas-a-pas.js)",
+  "sources": {
+    "PRO-OP-ITH-016": "Procédure pour la manipulation des marteaux de forage et de leurs composantes (novembre 2021), pages 2 à 7, lues en image dans pieces-3d (train-forage-ith, F02 à F07). Les 34 points y sont.",
+    "PRO-OP-ITH-001": "Changements de bit de forage sur les Cubex (février 2025), pages 3 et 4 sur 9 (pieces-3d, F08 et F09) : points 6 à 11 seulement, les pages 5 à 9 manquent.",
+    "PRO-OP-ITH-014": "Points 3 g à k, d'après la fiche D12 du jeu (donnees/dangers_ith004.json) : la page n'est pas dans le dépôt, donc aucune page n'est citée."
+  },
+  "regles_de_jeu": {
+    "raison": "Pourquoi le geste ne peut pas venir plus tôt : ce qui doit être fait juste avant, d'après l'ordre et les encadrés de la procédure. « voir » : le point qui le dit.",
+    "pareil": "Deux gestes presque pareils à deux moments de la procédure : jamais proposés ensemble.",
+    "changement_complet": "La procédure numérote la pose (1 à 17), puis la dépose (18 à 34). Pour changer le marteau, le jeu fait la dépose, puis la pose."
+  },
+  "parties": [
+    {"id": "enleve-bit", "titre": "Enlever la bit", "procedure": "PRO-OP-ITH-016", "points": "points 18 à 27", "rappel": {"texte": "Chaque fois qu'on doit exposer ses mains sous le marteau, on valide d'abord que le marteau est bien vissé au gear box.", "page": 5},
+      "note": "Bit de 6, 8 ou 10 po sur un marteau de 6 po.", "etapes": [
+        {"point": 18, "page": 5, "texte": "Monter le marteau assez haut pour installer le casse-bit dans la slip plate, et fermer les jaws", "raison": "C'est le premier geste : on fait la place du casse-bit sous le marteau.", "pareil": "casse-bit"},
+        {"point": 19, "page": 5, "texte": "Descendre le marteau jusqu'à ce que la bit soit dans le casse-bit", "raison": "Le casse-bit doit d'abord être dans la slip plate, jaws fermées.", "voir": 18},
+        {"point": 20, "page": 5, "texte": "S'assurer que le spline piston est appliqué", "raison": "La bit doit d'abord être dans le casse-bit.", "voir": 19, "pareil": "spline"},
+        {"point": 21, "page": 6, "texte": "Casser la bit et dévisser le marteau du driver sub", "raison": "On s'assure d'abord que le spline piston est appliqué.", "voir": 20},
+        {"point": 22, "page": 6, "texte": "Monter le marteau assez haut pour pouvoir retirer les retaining rings (anneaux de retenue)", "raison": "Le marteau tient encore au driver sub : on casse la bit et on le dévisse avant.", "voir": 21, "pareil": "monter-anneaux"},
+        {"point": 23, "page": 6, "texte": "Enlever les retaining rings", "raison": "Le marteau doit d'abord être monté assez haut pour qu'on y ait accès.", "voir": 22},
+        {"point": 24, "page": 6, "texte": "Redescendre le marteau sur le driver sub et les visser ensemble", "raison": "Les retaining rings doivent d'abord être enlevés.", "voir": 23, "pareil": "visser-ensemble"},
+        {"point": 25, "page": 6, "texte": "Remonter le marteau assez haut pour enlever la bit et le casse-bit", "raison": "Le marteau et le driver sub doivent d'abord être revissés ensemble.", "voir": 24, "pareil": "ote-casse-bit"},
+        {"point": 26, "page": 6, "texte": "Ouvrir les jaws", "raison": "La bit et le casse-bit doivent d'abord être enlevés.", "voir": 25, "pareil": "ouvrir-jaws"},
+        {"point": 27, "page": 6, "texte": "Désappliquer le spline piston", "raison": "Les jaws s'ouvrent avant.", "voir": 26, "pareil": "spline"}
+      ] },
+    {"id": "enleve-marteau", "titre": "Enlever le marteau", "procedure": "PRO-OP-ITH-016", "points": "points 28 à 34", "rappel": {"texte": "Un marteau de 6 po se transporte toujours avec son chariot. Le driver sub reste installé sur le marteau pendant toute la manipulation.", "page": 2},
+      "etapes": [
+        {"point": 28, "page": 6, "texte": "Descendre le marteau entre les jaws et les refermer sur le marteau", "raison": "La bit et le casse-bit doivent d'abord être enlevés, et le spline piston désappliqué.", "voir": 27, "pareil": "jaws-marteau"},
+        {"point": 29, "page": 6, "texte": "Casser le marteau et le dévisser d'un tour seulement", "raison": "Les jaws doivent d'abord tenir le marteau.", "voir": 28},
+        {"point": 30, "page": 7, "texte": "Ouvrir les jaws", "raison": "Le marteau doit d'abord être cassé, dévissé d'un tour seulement : il tient encore à la tête.", "voir": 29, "pareil": "ouvrir-jaws"},
+        {"point": 31, "page": 7, "texte": "Remonter le marteau pour insérer le chariot sous les tables", "raison": "Les jaws tiennent encore le marteau : on les ouvre avant.", "voir": 30},
+        {"point": 32, "page": 7, "texte": "Redescendre le marteau sur le chariot, en laissant l'espace pour finir de le dévisser", "raison": "Le chariot doit d'abord être sous les tables.", "voir": 31},
+        {"point": 33, "page": 7, "texte": "Dévisser le marteau à la main, sans exposer ses mains", "raison": "Le marteau doit d'abord être descendu sur le chariot : dévissé avant, il tombe.", "voir": 32},
+        {"point": 34, "page": 7, "texte": "Attacher le marteau avec la chaîne de retenue et sortir le chariot", "raison": "Le marteau tient encore à la tête : on finit de le dévisser avant.", "voir": 33}
+      ] },
+    {"id": "pose-marteau", "titre": "Visser le marteau", "procedure": "PRO-OP-ITH-016", "points": "points 1 à 10", "rappel": {"texte": "Un marteau de 6 po se transporte toujours avec son chariot. Le driver sub reste installé sur le marteau pendant toute la manipulation.", "page": 2}, "note": "Marteaux de 3 et 4 po : on les installe à la main sur le gear box, de la même manière que les tiges de forage. Ensuite, on reprend au point 8 (page 2).",
+      "etapes": [
+        {"point": 1, "page": 2, "texte": "Approcher le chariot près de la foreuse", "raison": "L'ancien marteau doit d'abord être attaché et sorti avec le chariot.", "voir": 34},
+        {"point": 2, "page": 2, "texte": "Ouvrir les tables", "raison": "Le chariot doit d'abord être près de la foreuse.", "voir": 1},
+        {"point": 3, "page": 2, "texte": "Placer le marteau entre les tables, sous la tête, à l'aide du chariot", "raison": "Les tables doivent d'abord être ouvertes pour recevoir le marteau.", "voir": 2},
+        {"point": 4, "page": 2, "texte": "Descendre le gear box et aligner le saver sub avec les filets du marteau", "raison": "Le marteau doit d'abord être entre les tables, sous la tête.", "voir": 3},
+        {"point": 5, "page": 2, "texte": "Faire tourner la tête pour visser le marteau dans le saver sub, jusqu'à ce que les filets soient accotés", "raison": "Le saver sub doit d'abord être aligné avec les filets du marteau.", "voir": 4},
+        {"point": 6, "page": 3, "texte": "Enlever la chaîne de sûreté du chariot", "raison": "La chaîne retient le marteau tant qu'il n'est pas vissé dans le saver sub.", "voir": 5},
+        {"point": 7, "page": 3, "texte": "Remonter la tête avec le marteau et retirer le chariot", "raison": "La chaîne attache encore le marteau au chariot.", "voir": 6},
+        {"point": 8, "page": 3, "texte": "Redescendre le marteau dans les jaws et les refermer sur le marteau", "raison": "Le chariot est encore sous le marteau : on le retire avant.", "voir": 7, "pareil": "jaws-marteau"},
+        {"point": 9, "page": 3, "texte": "Serrer les filets en s'assurant qu'ils sont bien accotés", "raison": "Les jaws doivent d'abord tenir le marteau.", "voir": 8},
+        {"point": 10, "page": 3, "texte": "Appliquer le spline piston", "raison": "Les filets doivent d'abord être serrés et bien accotés.", "voir": 9, "pareil": "spline"}
+      ] },
+    {"id": "pose-bit", "titre": "Mettre la bit", "procedure": "PRO-OP-ITH-016", "points": "points 11 à 17", "rappel": {"texte": "Chaque fois qu'on doit exposer ses mains sous le marteau, on valide d'abord que le marteau est bien vissé au gear box.", "page": 3},
+      "note": "Bit de 6, 8 ou 10 po sur un marteau de 6 po.", "etapes": [
+        {"point": 11, "page": 3, "texte": "Installer le casse-bit dans la slip plate et fermer les jaws", "raison": "Le marteau doit d'abord être serré, et le spline piston appliqué.", "voir": 10, "pareil": "casse-bit"},
+        {"point": 12, "page": 4, "texte": "Déposer la bit sur le casse-bit", "raison": "Le casse-bit doit d'abord être dans la slip plate, jaws fermées.", "voir": 11},
+        {"point": 13, "page": 4, "texte": "Descendre le marteau sur la bit et dévisser le driver sub avec la rotation", "raison": "La bit doit d'abord être posée sur le casse-bit.", "voir": 12},
+        {"point": 14, "page": 4, "texte": "Monter le marteau assez haut pour installer les retaining rings (anneaux de retenue)", "raison": "Le driver sub doit d'abord être dévissé du marteau.", "voir": 13, "pareil": "monter-anneaux"},
+        {"point": 15, "page": 4, "texte": "Redescendre le marteau sur le driver sub et les visser ensemble avec la rotation, bien accotés", "raison": "Les retaining rings se posent avant de revisser.", "voir": 14, "pareil": "visser-ensemble"},
+        {"point": 16, "page": 4, "texte": "Relever le marteau au maximum pour enlever le casse-bit", "raison": "Le marteau et le driver sub doivent d'abord être vissés ensemble, bien accotés.", "voir": 15, "pareil": "ote-casse-bit"},
+        {"point": 17, "page": 4, "texte": "Commencer le forage", "raison": "Le casse-bit est encore dans la slip plate : on l'enlève avant.", "voir": 16}
+      ] },
+    {"id": "bit-main", "titre": "Installer la bit à la main", "procedure": "PRO-OP-ITH-001", "points": "points 6 à 11", "rappel": {"texte": "Il est interdit de toucher aux contrôles pendant que quelqu'un manipule la bit ou les rods. Jamais les mains dans la ligne de tir des bits ou des rods.", "page": null}, "note": "La suite de la procédure (pages 5 à 9) n'est pas dans le jeu.",
+      "etapes": [
+        {"point": 6, "page": 3, "texte": "Mettre la foreuse en arrêt", "raison": "C'est le premier geste : plus rien ne doit pouvoir bouger."},
+        {"point": 7, "page": 3, "texte": "Installer le driver sub et les anneaux de retenue sur la bit", "raison": "La foreuse doit d'abord être en arrêt.", "voir": 6},
+        {"point": 8, "page": 3, "texte": "Bien graisser les filets du driver sub", "raison": "Le driver sub doit d'abord être installé sur la bit.", "voir": 7},
+        {"point": 9, "page": 4, "texte": "Bien se positionner pour soulever la bit", "raison": "La bit doit d'abord être prête : driver sub installé, filets graissés.", "voir": 8},
+        {"point": 10, "page": 4, "texte": "S'assurer d'une bonne prise sur la bit", "raison": "On se place d'abord bien pour la soulever.", "voir": 9},
+        {"point": 11, "page": 4, "texte": "Aligner le shank dans le bout du marteau, l'insérer le plus loin possible et visser la bit au moins 2 tours", "raison": "Il faut d'abord une bonne prise sur la bit.", "voir": 10}
+      ] },
+    {"id": "collet", "titre": "Nettoyer le collet", "procedure": "PRO-OP-ITH-014", "points": "points 3 g à k", "ensemble": true, "rappel": {"texte": "Interdit à quiconque de placer une partie de son corps sous les tables si le marteau n'est pas monté au-delà des tables et la slip plate fermée.", "page": null},
+      "etapes": [
+        {"point": 1, "page": null, "texte": "Monter le marteau au-delà des tables", "raison": "Personne ne met une partie de son corps sous les tables tant que le marteau n'est pas monté au-delà."},
+        {"point": 2, "page": null, "texte": "Fermer la slip plate ou les jaws", "raison": "Le marteau doit d'abord être monté au-delà des tables.", "voir": 1},
+        {"point": 3, "page": null, "texte": "Appuyer la bit sur la slip plate", "raison": "La slip plate ou les jaws doivent d'abord être fermées.", "voir": 2},
+        {"point": 4, "page": null, "texte": "Fermer l'interrupteur de la foreuse", "raison": "La bit doit d'abord être appuyée sur la slip plate.", "voir": 3},
+        {"point": 5, "page": null, "texte": "Nettoyer le collet, sous les tables", "raison": "Personne ne passe les mains sous les tables avant que la foreuse soit fermée.", "voir": 4}
+      ] }
+  ],
+  "series": [
+    {"id": "complet", "titre": "Changer le marteau de 6 po, au complet", "parties": ["enleve-bit", "enleve-marteau", "pose-marteau", "pose-bit"]},
+    {"id": "enleve-bit", "titre": "Enlever la bit", "parties": ["enleve-bit"]},
+    {"id": "enleve-marteau", "titre": "Enlever le marteau", "parties": ["enleve-marteau"]},
+    {"id": "pose-marteau", "titre": "Visser le marteau", "parties": ["pose-marteau"]},
+    {"id": "pose-bit", "titre": "Mettre la bit", "parties": ["pose-bit"]},
+    {"id": "bit-main", "titre": "Installer la bit à la main", "parties": ["bit-main"]},
+    {"id": "collet", "titre": "Nettoyer le collet", "parties": ["collet"]}
+  ]
+}

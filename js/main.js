@@ -8,6 +8,8 @@ import { Amenagement, presDuMat } from './amenagement.js';
 import { REGLES } from './regles.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
+import { installePasAPas } from './pas-a-pas.js';
+import { installeDepartAjout } from './ajout-tige.js';
 import { Arrosage } from './arrosage.js';
 import { adapteTextures, libereImages } from './qualite.js';
 import { installeHorsLigne } from './hors-ligne.js';
@@ -256,7 +258,8 @@ function prepareRenduDirect() {
   // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)
   const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;
   // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
-  const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
+  const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click(),
+    onMarteau: () => { document.querySelector('.btn-accueil').click(); marteau('pose-marteau'); } });
   window.__cubex.pil = pil;
   // (v60) équipements simulés : panneaux du R-55 et du surcompresseur, scénarios, démonstration
   const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
@@ -475,6 +478,10 @@ function prepareRenduDirect() {
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
+  // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
+  const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click() }); window.__cubex.pas = pas;
+  const marteau = serie => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
+  $('#btn-marteau').onclick = () => marteau();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
@@ -495,6 +502,12 @@ function prepareRenduDirect() {
   $('#btn-piloter').onclick = () => piloter(false);
   $('#btn-piloter-transport').onclick = e => { e.stopPropagation(); piloter(true); };
   if (!pil) $('#btn-piloter').hidden = true;
+  // « Ajouter une tige » : un exercice à part, sur la même console (js/ajout-tige.js)
+  if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: (t, ms) => jeu.toast(t, ms),
+    empeche: () => am.presents('cubex').length ? null : 'La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».',
+    commence: () => !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || !!ac?.derniere()),
+    repart: id => { try { sessionStorage.setItem('cubex-depart', id); } catch (_) { } location.reload(); },
+    entre: () => { if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
