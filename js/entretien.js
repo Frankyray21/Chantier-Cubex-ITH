@@ -217,7 +217,7 @@ export class Entretien {
       const w = this.position(m.r), s = w.project(this.camera);
       m.d = this.position(m.r).distanceTo(cam);
       m.vu = s.z < 1 && Math.abs(s.x) < 1.1 && Math.abs(s.y) < 1.1 && m.d < 16;
-      m.ecran.set((s.x + 1) / 2 * W, (1 - s.y) / 2 * H + m.decale * 30);
+      m.ecran.set((s.x + 1) / 2 * W, (1 - s.y) / 2 * H + m.decale * 34);   // 34 : les deux étiquettes tiennent l'une sous l'autre
       m.el.style.display = m.vu ? '' : 'none';
       if (m.vu) m.el.style.transform = `translate(${m.ecran.x.toFixed(1)}px, ${m.ecran.y.toFixed(1)}px)`;
     }
@@ -294,7 +294,9 @@ export class Entretien {
     suite.textContent = { marche: 'Arrêter et cadenasser', arret: 'Remettre en service' }[p.phase] || 'Voir la fiche remplie';
     suite.classList.toggle('pret', reste === 0);
     this.majMarques();
-    if (regarder) this.vers(geste ? liste.map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
+    // cadenas suivant hors du champ (téléphone debout) : on se tourne vers ceux qui restent
+    if (geste && this.marques.length && !regarder) { this.maj(); regarder = !this.marques.some(({ vu, ecran: e }) => vu && e.x > 0 && e.x < innerWidth && e.y > 0 && e.y < innerHeight); }
+    if (regarder) this.vers(geste ? liste.filter(e => !faits[e.id]).map(e => e.point) : [...new Set(restantes(p, p.phase).map(t => t.point))]);
   }
 
   suite() {
