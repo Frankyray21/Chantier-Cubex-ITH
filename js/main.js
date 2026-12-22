@@ -5,6 +5,7 @@ import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
 import { Amenagement, presDuMat } from './amenagement.js';
+import { REGLES } from './regles.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 import { Arrosage } from './arrosage.js';
@@ -269,7 +270,8 @@ function prepareRenduDirect() {
       : id === 'cubex' && jeu.mode === 'visite' && ch.pilote?.prend ? 'Touchez pour : reprendre la console'
       : id === 'cubex' && jeu.mode === 'visite' && ch.repliCubex?.transport && !ch.repliCubex.enCours() ? `Touchez pour : ${ch.repliCubex.replie() ? 'déplier' : 'replier'} le mât`
       : id === 'cubex' && jeu.mode === 'visite' && cubexPrete() ? `Touchez pour : ${ac.prochaine().bouton.toLowerCase()}`
-      : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande' : 'Objet du chantier';
+      : id.startsWith('equip:') && (jeu.mode === 'visite' || jeu.mode === 'equipements') ? 'Touchez pour : panneau de commande'
+      : jeu.mode === 'visite' && REGLES[id] ? 'Touchez pour : lire sa règle' : 'Objet du chantier';
     if (!survol || survol.id !== id || survol.invite !== invite) { bandeau.querySelector('b').textContent = nomDe(id); bandeau.querySelector('span').textContent = invite; bandeau.classList.remove('entre'); void bandeau.offsetWidth; bandeau.classList.add('entre'); bandeau.hidden = false; tailleB = [corpsB.offsetWidth * zoomB(), corpsB.offsetHeight * zoomB()]; }
     survol = { id, invite, point: point.clone(), racine: E?.racine, local: E ? E.racine.worldToLocal(point.clone()) : null }; bandeau.hidden = false;
   };
@@ -290,6 +292,7 @@ function prepareRenduDirect() {
     // directement sur la foreuse ; console déjà prise : elle seule la commande, les manœuvres du bouton ne se jouent plus
     else if (jeu.mode === 'visite' && v.id === 'cubex') { if (ch.pilote?.prend) piloter(); else (ch.repliCubex?.transport ? lanceRepli : lanceDevissage)(); }
     else if (jeu.mode === 'visite' && ['chariot', 'marteau6', 'driver_sub', 'chaine'].includes(v.id)) chariot.ouvre();   // directement sur le chariot
+    else if (jeu.mode === 'visite' && REGLES[v.id]) jeu.toast(REGLES[v.id], 7000);   // objet de sécurité : sa règle
     return true;
   };
 

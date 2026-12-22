@@ -1,7 +1,8 @@
 // Essais : ce que le jeu dit quand un geste libre est dangereux (js/arrosage.js, js/amenagement.js).
 //  1) arroser : le jet sur une personne, sur le câble 600 V ou sur un compresseur électrique ;
 //  2) aménager : une personne posée à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ;
-//  3) visite : « Dévisser la tige » ou « Replier le mât » avec quelqu'un dans cette zone, le joueur compris.
+//  3) visite : « Dévisser la tige » ou « Replier le mât » avec quelqu'un dans cette zone, le joueur compris ;
+//  4) visite : la règle qu'un objet de sécurité dit quand on le touche (js/regles.js) vient bien des fiches.
 //   node --test essais/remarques.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,4 +52,18 @@ test('zone du mât : le joueur compte comme les deux travailleurs, et le mât co
   assert.equal(presDuMat(ch, couche, new THREE.Vector3(6.6, 1.7, 0.5)), 'Vous êtes', 'le mât va se relever ici'); assert.equal(presDuMat(ch, couche, loin), null, 'le foreur à sa console ne gêne pas');
   ch.aide.position.set(6.2, 0, 0.4); assert.equal(presDuMat(ch, mat.clone(), loin), 'L\'aide-foreur est'); ch.aide.visible = false; assert.equal(presDuMat(ch, mat.clone(), loin), null);
   ch.foreur.position.set(5.2, 0, -0.38); assert.equal(presDuMat({ aide: ch.aide, foreur: ch.foreur }, mat.clone(), loin), 'Le foreur est');
+});
+
+test('règle d\'un objet touché en visite : l\'objet existe, la procédure et le point cités sont ceux des fiches', async () => {
+  const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../' + f, import.meta.url), 'utf8');
+  const { REGLES } = await import('../js/regles.js'), { SCENARIOS } = await import('../js/dangers.js'), scene = await lit('js/scene.js');
+  const D = JSON.parse(await lit('donnees/dangers_ith004.json')), fiches = Object.fromEntries((D.dangers || D).map(d => [d.id, d]));
+  for (const [id, t] of Object.entries(REGLES)) {
+    assert.ok(scene.includes(`acteur('${id}'`), id + ' : objet inconnu'); assert.ok(t.length <= 160, `${id} : ${t.length} caractères`);
+    // fiches où cet objet est en cause (cibles ou pièces déplacées) : l'une d'elles porte la règle citée
+    const siennes = Object.entries(SCENARIOS).filter(([, s]) => [...s.cibles, ...s.modifie].includes(id)).map(([d]) => fiches[d]);
+    const texte = JSON.stringify(id === 'crochets_plastique' ? [fiches.D03] : siennes); assert.ok(texte.length > 10, id + ' : aucune fiche');
+    const proc = t.match(/PRO-OP-ITH-\d+/); if (proc) assert.ok(texte.includes(proc[0]), `${id} : ${proc[0]} absent de ses fiches`); else assert.match(texte, /cadenassage foreuse CUBEX|STANDARD D'INSTALLATION/);
+    for (const n of (t.match(/points? ([\d et]+)\)/)?.[1].match(/\d+/g) || [])) assert.ok((id === 'crochets_plastique' ? [fiches.D03] : siennes).some(f => new RegExp(`(^|\\D)${n}(\\D|$)`).test(f.regle.point)), `${id} : point ${n} absent de ses fiches`);
+  }
 });
