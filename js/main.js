@@ -227,7 +227,8 @@ function prepareRenduDirect() {
   // chariot à marteau : icône pour le déplacer en visite libre, fiche de sécurité (poids du marteau)
   const chariot = new ChariotMarteau(ch, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.chariot = chariot;
   // console de la Cubex (v43) : piloter la foreuse par ses vraies commandes
-  const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click() });
+  const pil = installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => document.querySelector('.btn-accueil').click(),
+    onMarteau: () => { document.querySelector('.btn-accueil').click(); marteau('pose-marteau'); } });
   window.__cubex.pil = pil;
   // (v60) équipements simulés : panneaux du R-55 et du surcompresseur, scénarios, démonstration
   const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
@@ -435,7 +436,8 @@ function prepareRenduDirect() {
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
   const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click() }); window.__cubex.pas = pas;
-  $('#btn-marteau').onclick = () => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(); };
+  const marteau = serie => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
+  $('#btn-marteau').onclick = () => marteau();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };

@@ -139,5 +139,7 @@ test('le mode est au menu, sa fenêtre suit le clavier des autres, et ses fichie
   assert.match(page, /<button id="btn-marteau" class="sec">Changer le marteau/); assert.match(main, /\$\('#btn-marteau'\)\.onclick/);
   assert.ok(main.indexOf('installePasAPas({') < main.indexOf('installeInterface({'), 'la fenêtre existe avant que le clavier la cherche');
   assert.match(ui, /panneauOuvert = \(\) => \[[^\]]*'#pas-a-pas'/); assert.match(ui, /\['#pas-a-pas', null\]/);
+  // mât levé : le bilan du pilotage mène au marteau, par une série qui existe
+  assert.match(lis('js/piloter.js'), /btnMarteau\.onclick = \(\) => \{ fermeBilan\(\); onMarteau\(\); \}/); assert.ok(serie(/onMarteau: .*marteau\('([^']+)'\)/.exec(main)[1]));
   for (const f of ['js/pas-a-pas.js', 'donnees/gestes_pas_a_pas.json']) assert.ok(liste.includes(f), f);
 });
