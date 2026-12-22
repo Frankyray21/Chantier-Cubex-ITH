@@ -11,6 +11,54 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
 
+// Défauts qui se voient de l'extérieur : l'huile ou la graisse que décrit le constat de la fiche suinte sur la pièce, du
+// début à la fin de la tournée. Les autres défauts (jeu, serrage, lecture, fonctionnement) sont dits par le constat seul.
+const SUINTE = {
+  E06: { point: 'pompe_rockdrill', couleur: 0x1c1106, poli: 0.08 },  // huile autour de la pompe Rockdrill
+  M11: { point: 'dump', couleur: 0x1c1106, poli: 0.08 },             // film d'huile au joint d'un vérin de Dump
+  M16: { point: 'tete_rotation', couleur: 0x4a0f06, poli: 0.2 },     // graisse liquide et rougeâtre au gearbox
+};
+const _ray = new THREE.Raycaster();
+// Points de la surface d'une pièce, vus de l'extérieur à l'horizontale : [point, direction vers l'extérieur], repère du nœud.
+function faces(n, boite) {
+  const c = boite.getCenter(new THREE.Vector3()), t = boite.getSize(new THREE.Vector3()), R = t.length() / 2 + 0.3, L = [], q = n.getWorldQuaternion(new THREE.Quaternion()).invert();
+  for (const h of [0.3, 0.1, -0.1]) for (let i = 0; i < 16; i++) {
+    const d = new THREE.Vector3(Math.cos(i * Math.PI / 8), 0, Math.sin(i * Math.PI / 8)), o = c.clone().addScaledVector(d, R); o.y += h * t.y;
+    _ray.set(o, d.clone().negate()); _ray.far = R; const i0 = _ray.intersectObject(n, true)[0];
+    if (i0) L.push([n.worldToLocal(i0.point.clone()), d.applyQuaternion(q)]);
+  }
+  return L;
+}
+// Coulure sur la pièce : des gouttes plates qui suivent la surface vers le bas, à l'endroit le mieux dégagé. null si la pièce
+// est cachée par une autre de partout : rien n'est dessiné sur la mauvaise pièce.
+export function coulure(cubex, r, S) {
+  if (!r?.faces?.length) return null;
+  const vu = o => { for (let v = o; v; v = v.parent) if (!v.visible) return false; return true; };
+  const touche = (o, d, loin) => { _ray.set(o, d); _ray.far = loin; return _ray.intersectObject(cubex, true).find(i => i.face && vu(i.object)); };
+  r.noeud.updateWorldMatrix(true, false); const q = r.noeud.getWorldQuaternion(new THREE.Quaternion());
+  // places dégagées : rien devant à moins de 1,2 m ; les trois premières suffisent (un rayon coûte cher sur une tablette)
+  const libres = r.faces.map(([p, dir]) => [r.noeud.localToWorld(p.clone()), dir.clone().applyQuaternion(q)])
+    .filter(([P, D]) => { const a = touche(P.clone().addScaledVector(D, 1.2), D.clone().negate(), 1.3); return a && a.point.distanceTo(P) < 0.02; });
+  let G = [];
+  for (const [P, D] of libres.slice(0, 3)) {
+    const M = D.clone().negate(), cote = new THREE.Vector3(-D.z, 0, D.x), L = [];
+    const pose = (x, y, l, h) => {   // une goutte de l × h (demi-largeur, demi-hauteur) sur la surface, à côté du point
+      const i = touche(P.clone().addScaledVector(cote, x).addScaledVector(D, 0.1).setY(P.y + y), M, 0.2); if (!i || Math.abs(i.distance - 0.1) > 0.035) return false;
+      const N = i.face.normal.clone().transformDirection(i.object.matrixWorld); if (N.dot(D) < 0) N.negate(); if (N.dot(D) < 0.4) return false;
+      L.push([i.point, N, l, h]); return true;
+    };
+    for (let k = 0; k < 9; k++) { const w = k * 2.4, s = 0.004 + 0.0014 * k; pose(Math.cos(w) * s, Math.sin(w) * s, 0.011 - 0.0004 * k, 0.0095); }   // la tache
+    for (let k = 1; k <= 16; k++) if (!pose(0.004 * Math.sin(k * 0.7), -0.012 * k, k === 16 ? 0.007 : 0.0055 - 0.0001 * k, 0.0085)) break;            // la coulure
+    if (L.length > G.length) G = L;
+  }
+  if (G.length < 8) return null;
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: S.couleur, roughness: S.poli, metalness: 0 }), G.length);
+  const X = new THREE.Matrix4(), Z = new THREE.Vector3(0, 0, 1), rot = new THREE.Quaternion();
+  G.forEach(([p, N, l, h], i) => m.setMatrixAt(i, X.compose(p, rot.setFromUnitVectors(Z, N), new THREE.Vector3(l, h, 0.0022))));
+  m.receiveShadow = true; m.name = 'suintement'; m.userData.horsBoite = m.userData.sansRelief = true;
+  return m;
+}
+
 // Repères des pièces : appelé par scene.js pendant la construction, avant la fusion du décor (les pièces ont encore leurs
 // maillages). Pour chaque point de la fiche, on garde le nœud de la pièce (il suit le mât quand il bouge) et le centre de
 // sa boîte dans le repère du nœud, plus la position monde à la construction en secours.
@@ -31,6 +79,7 @@ export function resoutReperes(ch, points) {
     b.setFromObject(n); if (b.isEmpty()) continue;
     const monde = b.getCenter(new THREE.Vector3());
     sortie[id] = { noeud: n, local: n.worldToLocal(monde.clone()), monde, rayon: b.getSize(new THREE.Vector3()).length() / 2 };
+    if (Object.values(SUINTE).some(s => s.point === id)) sortie[id].faces = faces(n, b);
   }
   return sortie;
 }
@@ -53,14 +102,21 @@ export class Entretien {
     $('#ent-bilan-zones').onclick = () => { $('#ent-bilan').hidden = true; this.ouvre(); };
   }
 
+  // huile et graisse des défauts tirés, sur leur pièce ; retirées quand la tournée est quittée
+  montreDefauts() {
+    for (const m of this.coulures || []) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); }
+    this.coulures = !this.p ? [] : this.p.taches.filter(t => SUINTE[t.id] && this.p.etats[t.id].defaut).map(t => coulure(this.ch.cubex, this.reperes[t.point], SUINTE[t.id])).filter(Boolean);
+    for (const m of this.coulures) this.ch.scene.add(m);
+  }
+
   // ---------------- choix de la zone ----------------
   ouvre() {
-    this.ouvert = true; this.p = null; this.videMarques();
+    this.ouvert = true; this.p = null; this.videMarques(); this.montreDefauts();
     $('#accueil').hidden = true; $('#ent-hud').hidden = true; $('#ent-choix').hidden = false; this.ctl.actif = false;
   }
 
   ferme() {
-    this.ouvert = false; this.p = null; this.videMarques();
+    this.ouvert = false; this.p = null; this.videMarques(); this.montreDefauts();
     for (const s of ['#ent-choix', '#ent-hud', '#ent-carte', '#ent-fiche', '#ent-bilan']) $(s).hidden = true;
   }
 
@@ -68,6 +124,7 @@ export class Entretien {
     this.repondu = false;
     this.p = tirePartie(this.fiche, zone);
     this.reperes = this.ch.reperesEntretien || {};
+    this.montreDefauts();
     $('#ent-choix').hidden = true; $('#ent-hud').hidden = false;
     $('#ent-zone').textContent = zone === 'tout' ? 'Fiche complète' : this.fiche.zones.find(z => z.id === zone).nom;
     this.majPhase(true);

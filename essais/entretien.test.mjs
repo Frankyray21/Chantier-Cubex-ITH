@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { register } from 'node:module';
 import { tirePartie, aleatoire, enSpec, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe } from '../js/entretien-logique.js';
 
 const fiche = JSON.parse(fs.readFileSync(new URL('../donnees/entretien_mensuel.json', import.meta.url)));
@@ -121,4 +122,38 @@ test('cadenassage : mêmes gestes que la fiche CUBEX de l\'erreur D20', () => {
   const g = id => fiche.energies.find(e => e.id === id).geste;
   for (const m of [/arrêt à la console/i, /arrêt d'urgence/, /disjoncteur/, /pince de verrouillage/, /cadenas personnel/]) assert.match(g('electricite'), m);
   assert.match(g('essai'), /console.*panneau de la Cubex/);
+});
+
+// ---------- défauts qui se voient (js/entretien.js) ----------
+register('./carte-import.mjs', import.meta.url);
+const THREE = await import('../vendor/three.module.min.js');
+const { resoutReperes, coulure, Entretien } = await import('../js/entretien.js');
+
+// une « foreuse » réduite : un vérin (cylindre debout) sous un nœud numéroté, et au besoin un capot tout autour
+function machine(capot) {
+  const scene = new THREE.Scene(), cubex = new THREE.Group(), n = new THREE.Group(); scene.add(cubex); cubex.add(n); n.userData.partRef = '24';
+  cubex.position.set(4, 0, -0.4); cubex.rotation.y = 0.3; n.position.set(1, 1.3, 0.2);
+  n.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 24)));
+  if (capot) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 0.6), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.copy(n.position); cubex.add(c); }
+  const ch = { scene, cubex }; ch.reperesEntretien = resoutReperes(ch, { dump: { chemin: ['24'] } }); return { ch, n };
+}
+
+test('fuite visible : les gouttes suivent la surface de la pièce, vers le bas, et la suivent quand la foreuse a bougé', () => {
+  const { ch, n } = machine(false); ch.cubex.position.x += 2; ch.cubex.rotation.y = -0.4; ch.scene.updateMatrixWorld(true);
+  const m = coulure(ch.cubex, ch.reperesEntretien.dump, { couleur: 0, poli: 0.1 }); assert.ok(m && m.count >= 8);
+  const X = new THREE.Matrix4(), p = new THREE.Vector3(), Y = [];
+  for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, X); p.setFromMatrixPosition(X); n.worldToLocal(p); assert.ok(Math.abs(Math.hypot(p.x, p.z) - 0.07) < 0.002, `goutte ${i} à ${Math.hypot(p.x, p.z).toFixed(3)} m de l'axe`); Y.push(p.y); }
+  assert.ok(Y[0] - Math.min(...Y) > 0.1, 'elle coule');
+});
+
+test('fuite visible : rien n\'est dessiné quand un capot cache la pièce', () => {
+  const { ch } = machine(true); assert.equal(coulure(ch.cubex, ch.reperesEntretien.dump, { couleur: 0, poli: 0.1 }), null);
+});
+
+test('fuite visible : là pendant la tournée si la ligne est en défaut, retirée quand on la quitte', () => {
+  const { ch } = machine(false), vues = () => ch.scene.children.filter(o => o.name === 'suintement').length;
+  const e = Object.create(Entretien.prototype); Object.assign(e, { ch, reperes: ch.reperesEntretien, p: { taches: [{ id: 'M11', point: 'dump' }], etats: { M11: { defaut: true } } } });
+  e.montreDefauts(); assert.equal(vues(), 1); e.p.etats.M11.defaut = false; e.montreDefauts(); assert.equal(vues(), 0);
+  e.p.etats.M11.defaut = true; e.montreDefauts(); e.p = null; e.montreDefauts(); assert.equal(vues(), 0);
+  for (const id of ['E06', 'M11', 'M16']) assert.match(fiche.taches.find(t => t.id === id).defauts[0].constat, /huile|graisse/i);   // la fiche parle bien d'huile ou de graisse
 });
