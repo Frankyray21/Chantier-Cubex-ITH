@@ -16,6 +16,7 @@ import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { poseElectricite, brancheCubex } from './electricite.js';
 import { pendAmpoule, pendProjecteur, porteLampeTete } from './lampes.js';
 import { accrocheLonge } from './longe.js';
+import { colleretteTrou } from './collerette.js';
 import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
@@ -1488,6 +1489,8 @@ export class Chantier {
       c.position.set(x, 0.008, z); c.rotation.set(Math.PI, i * 0.7, 0);   // retourné : base en haut, à ras du sol
       c.traverse(m => { m.userData = { poseAuSol: true }; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
     });
+    // (v81) le trou descendant est identifié, et pas seulement couvert (PRO-OP-ITH-004, point 21) ; après les cônes à l'envers, qui copient celui-ci
+    { const c = colleretteTrou(); c.userData.acteur = 'cone'; this.acteurs.cone.objet.add(c); }
     const cas = ['SM_SEC_Casing_Rouge_1', 'SM_SEC_Casing_Rouge_2', 'SM_SEC_Casing_Rouge_3'].map(s);
     [[700, 222], [645, 205], [765, 232]].forEach(([X, Y], i) => { this.place(cas[i], X, Y, -13); trou(X, Y, 0.07); });
     this.acteur('casing', cas[0], 'Casing rouge');
