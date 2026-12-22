@@ -60,6 +60,14 @@ export function boite(o, b = new THREE.Box3()) {
   v(o); return b;
 }
 
+// Première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), le joueur d'abord ; null : personne. Mât couché :
+// compté sur tout son trajet, de l'axe des tiges à sa place debout (ch.mat).
+export function presDuMat(ch, axe, joueur) {
+  const B = ch.mat || axe, dx = B.x - axe.x, dz = B.z - axe.z, l2 = dx * dx + dz * dz || 1;
+  const la = p => { const t = Math.min(1, Math.max(0, ((p.x - axe.x) * dx + (p.z - axe.z) * dz) / l2)); return Math.hypot(p.x - axe.x - t * dx, p.z - axe.z - t * dz) < 1.5; };
+  return la(joueur) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
+}
+
 // Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : pivot ± 165°, portée 1,9 m télescope rentré,
 // 119 po (3,02 m) sorti. pivot = axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
 // Tracé au sol sans texte, couleurs de sécurité : rouge = toujours atteint par le bras (télescope rentré),

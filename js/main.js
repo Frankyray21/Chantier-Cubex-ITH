@@ -4,7 +4,7 @@ import './rapide.js';   // (v72) en premier : calculs par sommet de three sans u
 import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
-import { Amenagement } from './amenagement.js';
+import { Amenagement, presDuMat } from './amenagement.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
 import { Arrosage } from './arrosage.js';
@@ -307,12 +307,10 @@ function prepareRenduDirect() {
   const empechement = p => {
     if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Équipements ».';
     if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Équipements ».';
-    if (!p.aide) {
-      const A = ac.axe(), proche = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(A.clone().setY(0)) < 1.5);
-      if (proche) return `${proche[1]} est à moins de 1,5 m du mât : déplacez-le avant de lancer « ${p.bouton} ».`;
-    }
-    return null;
+    return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
+  // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
+  const zoneDuMat = avant => { const q = presDuMat(ch, ac.axe(), camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };
   function lanceDevissage() {
     const p = ac?.prochaine(); if (!p || jeu.mode !== 'visite') return;
     const e = empechement(p); if (e) { jeu.toast(e, 4200); return; }
@@ -330,8 +328,7 @@ function prepareRenduDirect() {
   if (!rc) btnRepli.hidden = true;
   function lanceRepli() {
     if (!rc || ac?.enCours()) return;
-    const pres = [[ch.aide, 'L\'aide-foreur'], [ch.foreur, 'Le foreur']].find(([o]) => o?.visible && o.position.clone().setY(0).distanceTo(ac.axe().setY(0)) < 1.5);
-    if (pres) { jeu.toast(`${pres[1]} est à moins de 1,5 m du mât : déplacez-le avant de bouger le mât.`, 4200); return; }
+    const pres = zoneDuMat('avant de bouger le mât'); if (pres) { jeu.toast(pres, 4200); return; }
     if (!rc.lance()) return;
     jeu.toast(rc.replie() && rc.etape() === rc.ETAPES[0] ? 'Le foreur relève le mât ; personne à moins de 1,5 m du mât.'
       : 'Le foreur replie le mât pour le transport ; personne à moins de 1,5 m du mât.', 3200);

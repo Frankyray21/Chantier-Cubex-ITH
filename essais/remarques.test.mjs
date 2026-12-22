@@ -1,6 +1,7 @@
 // Essais : ce que le jeu dit quand un geste libre est dangereux (js/arrosage.js, js/amenagement.js).
 //  1) arroser : le jet sur une personne, sur le câble 600 V ou sur un compresseur électrique ;
-//  2) aménager : une personne posée à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15).
+//  2) aménager : une personne posée à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ;
+//  3) visite : « Dévisser la tige » ou « Replier le mât » avec quelqu'un dans cette zone, le joueur compris.
 //   node --test essais/remarques.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { register } from 'node:module';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { Arrosage } = await import('../js/arrosage.js');
-const { Amenagement } = await import('../js/amenagement.js');
+const { Amenagement, presDuMat } = await import('../js/amenagement.js');
 
 const bloc = (x, y, z, lx, ly, lz) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz)); m.position.set(x, y, z); g.add(m); g.updateMatrixWorld(true); return g; };
 const personne = (x, z) => { const o = new THREE.Group(); o.position.set(x, 0, z); return o; };
@@ -39,4 +40,15 @@ test('aménager : la distance au mât est dite, avec la règle, quand on place u
   dit = null; am.distances(bidon); assert.equal(dit, null, 'un bidon n\'est pas une personne'); am.distances(cubex); assert.equal(dit, null);
   aide.racine.position.z = 0; am.distances(cubex); assert.match(dit, /^Aide-foreur à 0,4 m/, 'la foreuse posée sur quelqu\'un');
   dit = null; cubex.racine.visible = false; am.distances(aide); assert.equal(dit, null, 'pas de mât, pas de distance');
+});
+
+test('zone du mât : le joueur compte comme les deux travailleurs, et le mât couché sur tout son trajet', () => {
+  const mat = new THREE.Vector3(6.25, 0, -0.38), ch = { mat, aide: personne(12.15, 0), foreur: personne(3.85, 2.15) }, loin = new THREE.Vector3(24.4, 1.7, 0.4);
+  assert.equal(presDuMat(ch, mat.clone(), loin), null);
+  assert.equal(presDuMat(ch, mat.clone(), new THREE.Vector3(6.25, 1.7, 0.02)), 'Vous êtes', 'joueur à 0,40 m du trou');
+  assert.equal(presDuMat(ch, mat.clone(), new THREE.Vector3(6.25, 1.7, 1.2)), null, 'joueur à 1,58 m');
+  const couche = new THREE.Vector3(3.2, 1.8, -0.38);   // mât couché vers l'arrière : son joint est loin du trou
+  assert.equal(presDuMat(ch, couche, new THREE.Vector3(6.6, 1.7, 0.5)), 'Vous êtes', 'le mât va se relever ici'); assert.equal(presDuMat(ch, couche, loin), null, 'le foreur à sa console ne gêne pas');
+  ch.aide.position.set(6.2, 0, 0.4); assert.equal(presDuMat(ch, mat.clone(), loin), 'L\'aide-foreur est'); ch.aide.visible = false; assert.equal(presDuMat(ch, mat.clone(), loin), null);
+  ch.foreur.position.set(5.2, 0, -0.38); assert.equal(presDuMat({ aide: ch.aide, foreur: ch.foreur }, mat.clone(), loin), 'Le foreur est');
 });
