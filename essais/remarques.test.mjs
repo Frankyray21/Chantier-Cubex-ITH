@@ -2,6 +2,7 @@
 //  1) arroser : le jet sur une personne, sur le câble 600 V ou sur un compresseur électrique ;
 //  2) aménager : une personne posée à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15) ;
 //  3) visite : « Dévisser la tige » ou « Replier le mât » avec quelqu'un dans cette zone, le joueur compris ;
+//     et pendant qu'une manœuvre se joue : le joueur qui entre dans la zone arrête tout ;
 //  4) visite : la règle qu'un objet de sécurité dit quand on le touche (js/regles.js) vient bien des fiches.
 //   node --test essais/remarques.test.mjs
 import test from 'node:test';
@@ -11,7 +12,7 @@ import { register } from 'node:module';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { Arrosage } = await import('../js/arrosage.js');
-const { Amenagement, presDuMat } = await import('../js/amenagement.js');
+const { Amenagement, presDuMat, entreZone } = await import('../js/amenagement.js');
 
 const bloc = (x, y, z, lx, ly, lz) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz)); m.position.set(x, y, z); g.add(m); g.updateMatrixWorld(true); return g; };
 const personne = (x, z) => { const o = new THREE.Group(); o.position.set(x, 0, z); return o; };
@@ -62,6 +63,42 @@ test('mât couché : avant de le relever, on contrôle la place où il se pose d
   assert.equal(presDuMat(ch, couche, joueur), null, 'l\'axe actuel ne suffit pas : le pied passe à 1,04 m'); assert.equal(presDuMat(ch, debout, joueur), 'Vous êtes');
   const { readFile } = await import('node:fs/promises'), main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8');
   assert.match(main.slice(main.indexOf('function lanceRepli()'), main.indexOf('btnRepli.onclick')), /zoneDuMat\('avant de bouger le mât', ch\.pilote\?\.cubex\.localToWorld\(ch\.pilote\.axe0\.clone\(\)\)\)/);
+});
+
+// le vrai code des boutons de manœuvre (js/main.js), sur une foreuse simplifiée : mêmes appels, même horloge arrêtée
+async function commande() {
+  const { readFile } = await import('node:fs/promises'), lit = f => readFile(new URL('../js/' + f, import.meta.url), 'utf8'), main = await lit('main.js');
+  assert.match((await lit('scene.js')).replace(/\/\/.*/g, ''), /if \(this\.zoneOccupee\) dt = 0;\s*let derniere = false;/, 'scene.js : l\'horloge de la manœuvre s\'arrête');
+  const el = {}, $ = q => (el[q] ||= { hidden: true, disabled: false, textContent: '', style: {}, classList: { toggle() { }, remove() { } }, querySelector: r => $(q + ' ' + r), replaceChildren(...n) { this.textContent = n.map(x => x.textContent ?? x).join(' · '); } });
+  const debout = new THREE.Vector3(6.85, 0.52, -0.4), couche = new THREE.Vector3(6.24, 2.69, -0.4), E = [{ titre: 'Étape', texte: 'La machine bouge.' }], man = b => ({ bouton: b, fait: b + ' : fait', ETAPES: E, aide: b === 'Sortir la tige' });
+  const c = { dits: [], file: ['Dévisser la tige', 'Sortir la tige', 'Tige suivante'].map(man), t: 0, tMat: 0, joue: null, mat: false, moi: new THREE.Vector3(10.85, 1.65, -0.4) };
+  const ch = { mat: new THREE.Vector3(6.25, 0, -0.38), aide: personne(12.15, 0), foreur: personne(3.91, 1.55), pilote: { cubex: new THREE.Object3D(), axe0: debout.clone() },
+    animCubex: { DUREE: 10, ETAPES: E, temps: () => c.t, etape: () => E[0], enCours: () => !!c.joue, derniere: () => null, prochaine: () => (c.joue ? null : c.file[0]), axe: () => (c.transport ? couche.clone() : debout.clone()), lance: () => { c.joue = c.file.shift(); c.t = 0; return true; } },
+    repliCubex: { ETAPES: Array(7).fill(E[0]), transport: false, replie: () => !!c.transport && !c.mat, enCours: () => c.mat, etape: () => E[0], progres: () => c.tMat / 10, lance: () => (c.mat = true) } };
+  const code = main.slice(main.indexOf('  const ac = ch.animCubex, cmd ='), main.indexOf('  // ---------- boutons ----------'));
+  const B = new Function('ch', 'am', 'jeu', 'ctl', 'camera', '$', 'fr', 'majOmbres', 'document', 'presDuMat', 'entreZone', code + 'return { lanceDevissage, lanceRepli, majCommande };')(
+    ch, { presents: () => [1] }, { mode: 'visite', toast: t => c.dits.push(t) }, { actif: true }, { position: c.moi }, $, t => t, () => { }, { createElement: () => ({ textContent: '' }) }, presDuMat, entreZone);
+  // une seconde de jeu : la machine avance (sauf zone occupée), puis le panneau se met à jour
+  c.passe = (n = 1) => { for (let i = 0; i < n * 20; i++) { const dt = ch.zoneOccupee ? 0 : 0.05; if (c.joue && (c.t += dt) >= 10) c.joue = null; if (c.mat && (c.tMat += dt) >= 10) { c.mat = false; c.transport = false; } B.majCommande(0.05); } };
+  c.a = x => c.moi.set(6.85 + x, 1.65, -0.4); c.texte = () => $('#commande-cubex .etape').textContent; c.ou = () => (c.mat ? c.tMat : c.t);
+  return Object.assign(c, B, { ch });
+}
+test('1,5 m pendant la manœuvre : lancée à 4 m, le joueur qui avance à 0,7 m arrête tout ; elle reprend quand il recule', async () => {
+  const c = await commande(), regle = /^⚠ Vous êtes à 0,7 m du mât : le foreur arrête tout\. Reculez à 1,5 m ou plus.*PRO-OP-ITH-004, point 15/;
+  const essaie = (nom, lance) => {
+    c.a(4); lance(); assert.ok(c.joue || c.mat, nom + ' : lancée à 4 m'); c.passe(2); c.dits.length = 0;
+    c.a(0.7); c.passe(0.05); const t = c.ou(); c.passe(5);
+    assert.equal(c.ou(), t, nom + ' : rien ne bouge'); assert.equal(c.dits.length, 1, nom + ' : un message, pas un par image'); assert.match(c.dits[0], regle, nom);
+    assert.match(c.texte(), /^Manœuvre arrêtée · Vous êtes à 0,7 m du mât\./, nom + ' : le panneau le dit tant qu\'on y est');
+    c.a(1.48); c.passe(0.1); assert.match(c.texte(), /à moins de 1,5 m du mât/, 'jamais « à 1,5 m du mât, reculez à 1,5 m »'); assert.equal(c.ou(), t);
+    c.a(1.6); c.passe(1); assert.ok(c.ou() > t, nom + ' : elle reprend où elle en était'); assert.match(c.dits.at(-1), /^Zone du mât libre/); assert.match(c.texte(), /La machine bouge/);
+    c.passe(12); assert.ok(!c.joue && !c.mat, nom + ' : elle va au bout');
+  };
+  essaie('Dévisser la tige', c.lanceDevissage);
+  // « Sortir la tige » : foreuse au neutre, l'aide y travaille ; le joueur à côté n'arrête rien
+  c.dits.length = 0; c.a(0.7); c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
+  essaie('Tige suivante', c.lanceDevissage);
+  c.transport = c.ch.repliCubex.transport = true; essaie('Déplier le mât', c.lanceRepli);
 });
 
 test('règle d\'un objet touché en visite : l\'objet existe, la procédure et le point cités sont ceux des fiches', async () => {

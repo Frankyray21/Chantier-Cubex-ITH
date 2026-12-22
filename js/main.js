@@ -4,7 +4,7 @@ import './rapide.js';   // (v72) en premier : calculs par sommet de three sans u
 import { Chantier, U } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
-import { Amenagement, presDuMat } from './amenagement.js';
+import { Amenagement, presDuMat, entreZone } from './amenagement.js';
 import { REGLES } from './regles.js';
 import { ChariotMarteau } from './chariot.js';
 import { installePilotage } from './piloter.js';
@@ -334,7 +334,7 @@ function prepareRenduDirect() {
   // Chacune se joue une fois ; la Cubex, la tige et l'aide-foreur gardent ensuite leur état, même en changeant de mode.
   const ac = ch.animCubex, cmd = $('#commande-cubex'), btnDev = $('#btn-devisser'), txt = cmd.querySelector('.etape');
   const cubexPrete = () => !!ac?.prochaine();
-  let cle = null, ombreT = 0;
+  let cle = null, ombreT = 0, joue = null;   // joue : la manœuvre de tiges lancée
   const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = fr(titre); txt.replaceChildren(b, fr(texte)); txt.classList.remove('ouverte'); };
   // texte de l'étape : tronqué sur téléphone, déplié d'une touche
   txt.onclick = () => txt.classList.toggle('ouverte');
@@ -351,6 +351,7 @@ function prepareRenduDirect() {
     const p = ac?.prochaine(); if (!p || jeu.mode !== 'visite') return;
     const e = empechement(p); if (e) { jeu.toast(e, 4200); return; }
     if (!ac.lance()) return;
+    joue = p;
     const messages = {
       'Dévisser la tige': 'Le foreur ferme les tables et dévisse le joint ; personne à moins de 1,5 m du mât.',
       'Sortir la tige': 'Le foreur met la foreuse au neutre ; l\'aide-foreur s\'approche pour dévisser la tige à la main.',
@@ -376,6 +377,18 @@ function prepareRenduDirect() {
     // les manœuvres se jouent en visite libre seulement (en Repérer, les erreurs mises en scène restent telles quelles)
     cmd.hidden = !(ctl.actif && jeu.mode === 'visite' && am.presents('cubex').length) || !!ch.pilote?.prend;
     $('#btn-equipements').disabled = ac.enCours() || !!rc?.enCours();
+    // (PRO-OP-ITH-004, point 15) la règle vaut aussi PENDANT la manœuvre : trop près, le foreur arrête tout, puis reprend quand la
+    // zone est libre. « Sortir la tige » : foreuse au neutre, l'aide travaille au mât, rien ne bouge.
+    const mat = !!rc?.enCours(), axes = mat ? [ac.axe(), ch.pilote.cubex.localToWorld(ch.pilote.axe0.clone())] : ac.enCours() && !joue?.aide ? [ac.axe()] : null;
+    const pres = axes && entreZone(ch, camera.position, axes), etait = ch.zoneOccupee;
+    ch.zoneOccupee = !!pres;
+    if (pres) {
+      if (!etait) jeu.toast(`⚠ Vous êtes à ${pres} m du mât : le foreur arrête tout. Reculez à 1,5 m ou plus, il reprendra (PRO-OP-ITH-004, point 15).`, 4200);
+      const k = `${mat ? 'repli' : 'run'} zone ${pres}`;
+      if (k !== cle) { cle = k; btnDev.disabled = btnRepli.disabled = true; ecrit('Manœuvre arrêtée', `Vous êtes à ${pres} m du mât. Reculez à 1,5 m ou plus : elle reprend.`); }
+      return;
+    }
+    if (etait && axes) jeu.toast('Zone du mât libre : le foreur reprend la manœuvre.', 2600);
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;

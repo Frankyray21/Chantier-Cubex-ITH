@@ -420,6 +420,7 @@ export class Chantier {
           if (this.tigeRotation?.visible && anim.corps.saver) { tourneD += dt * 9; anim.corps.saver.rotation.x += tourneD; }
           suit(); return;
         }
+        if (this.zoneOccupee) dt = 0;   // quelqu'un à moins de 1,5 m du mât (main.js) : la manœuvre attend, chaque pièce garde sa position
         let derniere = false;
         if (enCours) {
           t = Math.min(t + dt, man[m].DUREE);
