@@ -111,7 +111,7 @@
   /* message bref */
   #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
   #toast.anim { animation: monte .3s ease-out; }
-  #accueil:not([hidden]) ~ #toast { z-index: 25; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
+  #accueil:not([hidden]) ~ #toast { z-index: 25; pointer-events: none; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
   @media (max-width: 600px) { body:has(#commande-cubex:not([hidden])) #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }
@@ -508,7 +508,7 @@
     #se-bulle { transform: none !important; transition: none; left: max(10px, env(safe-area-inset-left)); top: 10px; max-width: calc(48vw - 24px); }
     /* le message bref se posait au centre de l'écran, sur ce qu'on vise ; panneau à droite : il reste à sa gauche */
     body:not(.pilote) #toast { top: calc(62px + env(safe-area-inset-top)); bottom: auto; }
-    body:is(.sim-equip, .amenager) #toast { top: 88px; right: min(390px, 53vw); max-width: calc(47vw / var(--zoom) - 16px); }
+    body:is(.sim-equip, .amenager, :has(#info-chariot:not([hidden]))) #toast { top: 88px; right: min(390px, 53vw); max-width: calc(47vw / var(--zoom) - 16px); }
   }
   @media (max-height: 480px) and (max-width: 700px) { #ent-btn-terminer { display: none; } }
   /* ordonner au téléphone tenu droit : cinq cartes entières au moins (trois avant) ; après « Vérifier », le résultat prend la place du mode d'emploi */
@@ -524,6 +524,11 @@
     #sim-equip:has(.se-encours, .se-bilan) { overflow-y: auto; overscroll-behavior: contain; } #sim-equip:has(.se-encours, .se-bilan) > * { flex: none; }
     #sim-equip:has(.se-encours, .se-bilan) .se-defile { overflow: visible; }
     #se-bulle { transform: none !important; transition: none; left: 10px; top: auto; bottom: calc(56dvh + 170px + env(safe-area-inset-bottom)); }
+  }
+  /* téléphone à la verticale : le message bref ne se pose plus sur le catalogue, ni sur la fiche du chariot ou les premiers pas */
+  @media (max-width: 700px) and (min-height: 481px) {
+    body.amenager #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
+    body:has(#info-chariot:not([hidden]), #premiers-pas:not([hidden])) #toast { top: auto; bottom: calc(170px + env(safe-area-inset-bottom)); }
   }
   /* … le titre et l'étape en cours restent en vue */
   @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
