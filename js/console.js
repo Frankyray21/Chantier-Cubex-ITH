@@ -8,7 +8,7 @@
 // brefs se posent au-dessus de la console au lieu de passer derrière elle.
 import { FONCTIONS } from './pilotage.js';
 import { TOURS } from './cycle.js';
-import { LARGE, hautConsole, echelleConsole } from './console-echelle.js';
+import { LARGE, hautConsole, echelleConsole, visees } from './console-echelle.js';
 
 const CSS = `
 #console-ip67 { position: fixed; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 14; width: 820px; transform-origin: 50% 100%;
@@ -71,6 +71,9 @@ const CSS = `
 #console-ip67 :is(.boite, .ip-ecran, .lcd, .ip-pot, .ip-urg, .ip-mode, .ip-leg, .ip-clavier, .fl, .touches, .leg) { transition: background-color .15s, opacity .15s; }
 #console-ip67.tenue .boite { background: transparent; border-color: transparent; box-shadow: none; }
 #console-ip67.tenue :is(.ip-pot, .ip-urg, .ip-mode, .ip-leg, .ip-clavier, .fl, .touches, .ip-joy .leg) { opacity: .22; } #console-ip67.tenue .lcd { opacity: .6; } #console-ip67.tenue .ip-ecran { background: transparent; border-color: transparent; }
+/* commande que la consigne demande : cerclée de bleu (le jaune dit déjà le mode choisi) */
+#console-ip67 .vise { box-shadow: 0 0 0 2px #111, 0 0 0 5px #19c8ff; position: relative; z-index: 1; }
+#pilote-conseil.vise b::after { content: " · cerclé de bleu"; color: #19c8ff; text-transform: none; letter-spacing: 0; }
 #pilote-hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
 #pilote-hud > * { pointer-events: auto; }
 #pilote-hud button { padding: 8px 12px; }
@@ -476,12 +479,25 @@ export class ConsoleIP67 {
       this.knobs[k].style.transform = `translateY(${(-c[k] * 34).toFixed(1)}px)`;
     }
     this.racine.classList.toggle('tenue', !!this.compacte && (Math.abs(c.joyG) > 0.05 || Math.abs(c.joyD) > 0.05 || c.boutons.size > 0));
+    const consigne = this.conseilTxt.textContent;
+    if (consigne !== this._consigne || c.mode !== this._modeVu) { this._consigne = consigne; this._modeVu = c.mode; this.cercle(visees(consigne, c.mode)); }
     const s = this.p.s;
     this.bt8[0][3].classList.toggle('led', s.pompe);
     const bascules = ['air', 'eau', 'pompeEau'];
     bascules.forEach((id, i) => { this.bt12[0][i].classList.toggle('led', s[id]); });
     this.ecranT = (this.ecranT || 0) + dt;
     if (this.ecranT > 0.12) { this.ecranT = 0; this.ecran(); }
+  }
+  // entoure les commandes nommées par la consigne (visees), et elles seules
+  cercle(L) {
+    for (const e of this.racine.querySelectorAll('.vise')) e.classList.remove('vise');
+    const [gH, gB, dH, dB] = this.legJoy;
+    for (const x of L) {
+      const [quoi, i, r] = x.split(':');
+      const e = quoi === 'estop' ? this.estop : quoi === 'mode' ? this.btnModes.find(b => b.dataset.m === i) : quoi === 'joyG' ? (i > 0 ? gH : gB) : quoi === 'joyD' ? (i > 0 ? dH : dB) : (quoi === '8' ? this.bt8 : this.bt12)[r][i];
+      e?.classList.add('vise');
+    }
+    this.conseilEl.classList.toggle('vise', L.length > 0);
   }
   majTouches() { for (const [id, b] of this.touches) b.classList.toggle('on', id === this.page); }
 

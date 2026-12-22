@@ -34,3 +34,20 @@ export function echelleConsole({ l, h, tactile = false, marges = {} }) {
 export const sansClavier = t => String(t)
   .replace(/ \((?:ou )?(?:touches? [^)]+|Espace|Maj\+\d|[WS]|[↑↓])\)/g, '')
   .replace(/, (?:ou )?(?:touches? [^)]+|Maj\+\d|[↑↓])\)/g, ')');
+
+/**
+ * Commandes que la consigne « Que faire ? » demande de toucher, pour les cercler sur la console : elle les nomme par leur
+ * place (« clavier 12, colonne 6 en haut »), qui n'est écrite nulle part. mode : celui de la clé MODE ; s'il n'est pas le
+ * bon, c'est lui qu'il faut changer d'abord. Renvoie « 8:i:r », « 12:i:r » (colonne i, rangée r : 0 en haut, 1 en bas),
+ * « mode:… », « joyG:1 », « joyG:-1 », « joyD:1 », « joyD:-1 » (vers le haut, vers le bas) ou « estop ».
+ */
+export function visees(t, mode) {
+  if (/bouton rouge/.test(t)) return ['estop'];
+  if (/bouton vert du clavier 8/.test(t)) return ['8:3:0'];
+  if (/ou forez/.test(t)) return [];   // plusieurs suites possibles : rien n'est demandé en particulier
+  const L = [...t.matchAll(/colonne (\d) en (haut|bas)/g)].map(m => `12:${m[1] - 1}:${m[2] === 'bas' ? 1 : 0}`);
+  for (const m of t.matchAll(/joystick (gauche|droit) vers le (haut|bas)/g)) L.push(`joy${m[1] === 'gauche' ? 'G' : 'D'}:${m[2] === 'haut' ? 1 : -1}`);
+  if (/Continuez la rotation avant/.test(t)) L.push('joyD:1');
+  const voulu = /Mode SET-UP/.test(t) ? 'miseEnPlace' : 'forage';
+  return !L.length ? [] : mode === voulu ? L : ['mode:' + voulu];
+}
