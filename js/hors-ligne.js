@@ -211,16 +211,17 @@ export function installeHorsLigne({ apk = false } = {}) {
     finally { if (!deja) occupe = false; bTele.disabled = bValide.disabled = false; }
   }
 
-  /** La page rouvrirait-elle si on la rechargeait ? Oui dans l'appli et avec le réseau ; sans réseau, seulement si tout ce
-   *  que cette page a chargé est gardé dans l'appareil (service worker). */
+  /** La page rouvrirait-elle si on la rechargeait ? Oui dans l'appli et avec le réseau ; sans réseau, seulement si tous les fichiers
+   *  du jeu que cette page a chargés sont gardés dans l'appareil (service worker). Le reste ne compte pas : le lien « Version Unreal »
+   *  demandé une fois sans réseau faisait dire « le jeu n'est pas au complet » jusqu'à la fermeture. */
   async function rechargeable() {
     if (apk) return true;
     // (HEAD : le service worker ne répond pas à sa place, c'est bien le réseau qu'on interroge)
     try { if (navigator.onLine !== false && (await fetch('sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(5000) })).ok) return true; } catch (_) { }
     if (!swPossible) return false;
-    const { la } = await enService();
-    const lus = performance.getEntriesByType('resource').map(e => e.name.split(/[?#]/)[0]).filter(u => u.startsWith(base)).map(u => u.slice(base.length)).filter(f => !['sw.js', MANIFESTE].includes(f));
-    return ['index.html', ...lus].every(f => la.has(f));
+    const { h, la } = await enService();
+    const lus = performance.getEntriesByType('resource').map(e => e.name.split(/[?#]/)[0]).filter(u => u.startsWith(base)).map(u => u.slice(base.length)).filter(f => h.has(f));
+    return ['index.html', ...lus].every(f => h.has(f) && la.has(f));
   }
 
   function montreListe(titre, l) {

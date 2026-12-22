@@ -93,6 +93,8 @@ test('recharger la page : avec le réseau, ou sans lui si tout ce qu\'elle a cha
     assert.equal(await H.rechargeable(), true, 'le réseau répond');
     E.coupe = () => true;
     assert.equal(await H.rechargeable(), true, 'sans réseau, jeu au complet');
+    lus.push('unreal/', 'unreal/index.html', 'js/essai-disparu.js');
+    assert.equal(await H.rechargeable(), true, 'lien « Version Unreal » demandé sans réseau : ce n\'est pas un fichier du jeu');
     await (await caches.open('cubex-site')).delete(BASE + 'modeles/m.glb');
     assert.equal(await H.rechargeable(), false, 'sans réseau, un modèle manque : la page ne rouvrirait pas');
     assert.equal(await installeHorsLigne({ apk: true }).rechargeable(), true, 'appli Android : tout est dans l\'appli');
