@@ -29,3 +29,11 @@ test('appli Android : les mêmes modèles laissés de côté', () => {
 test('tous les autres modèles servent', () => {
   for (const f of fs.readdirSync(path.join(RACINE, 'modeles')).map(n => 'modeles/' + n)) if (!ARCHIVES.includes(f)) assert.ok(cite(f), f + ' n\'est nommé nulle part : à mettre en archive ou à retirer');
 });
+
+test('poids annoncé au premier chargement : celui des fichiers chargés au lancement, à 5 % près', () => {
+  const dit = +lis('js/main.js').match(/const POIDS_MO = (\d+)/)[1], amenage = lis('js/amenagement.js');
+  const demande = ['modeles/SM_RodBot_LP_v6.glb', 'modeles/SM_Compresseur_R110.glb'];   // chargés seulement par « Ajouter »
+  for (const f of demande) assert.ok(amenage.includes(path.basename(f)), f + ' n\'est plus chargé par l\'aménagement');
+  const vrai = JSON.parse(lis('hors-ligne.json')).fichiers.filter(x => ![...ARCHIVES, ...demande].includes(x.f)).reduce((s, x) => s + x.o, 0) / 1e6;
+  assert.ok(Math.abs(dit - vrai) / vrai < 0.05, `annoncé ${dit} Mo, vrai ${vrai.toFixed(1)} Mo`);
+});

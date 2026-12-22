@@ -90,7 +90,13 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 // boyaux du mât) : ouverte pendant que les modèles arrivent ; ?reserve=0 pour comparer sans (tout est recalculé).
 const calculs = params.get('reserve') === '0' ? Promise.resolve(null) : ouvreCalculs({ apk });
 const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats'), reserve: calculs.then(o => o?.reserve || null) }); ch.camera = camera;
-ch.onProgres = (n, t, nom) => dem.progres(`Chargement du chantier… ${n} / ${t}.`, n / Math.max(t, 1));
+// première ouverture dans cet appareil : le poids est dit dès le début (données cellulaires) ; ensuite, plus rien à reprendre.
+// Il compte les fichiers chargés au lancement (essais/manifeste.test.mjs le compare à la liste).
+const POIDS_MO = 76; let titreCharge = 'Chargement du chantier…';
+if (!apk && window.caches && !deja()) caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href)
+  .then(r => { if (!r) titreCharge = `Premier chargement (${POIDS_MO} Mo)…`; }).catch(() => { });
+function deja() { try { return !!localStorage.getItem('cubex-deja-charge'); } catch (_) { return false; } }
+ch.onProgres = (n, t, nom) => dem.progres(`${titreCharge} ${n} / ${t}.`, n / Math.max(t, 1));
 const ctl = new Controles(camera, renderer.domElement, ch);
 ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
@@ -537,6 +543,7 @@ function prepareRenduDirect() {
   }
   window.__cubex.boucle = boucle;   // essais sans écran : une image à la demande
   window.__cubex.pret = true;
+  try { localStorage.setItem('cubex-deja-charge', '1'); } catch (_) { }
   // (v71) le fond noir s'en va ; l'activité touchée pendant le chargement démarre
   try { dem.pret(); } catch (e) { console.error(e); }
 })().catch(e => {
