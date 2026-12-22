@@ -411,6 +411,8 @@
   /* téléphone très bas (barres du navigateur à l'écran) : le menu se resserre encore un peu pour tenir sans défiler */
   @media (max-height: 300px) and (orientation: landscape) { .choix > button, .choix > .piloter { padding: 6px 10px; } .choix { gap: 4px; } .hl-ligne { margin-top: 4px; } #accueil .panneau { padding: 8px 16px; } }
   @media (max-width: 600px) { #hud-visite .pastille { display: none; } #hud-visite { justify-content: flex-end; } #hud-visite button { padding: 7px 10px; } }
+  /* texte grand sur petit téléphone : la barre se serre et reste sur une rangée (« Menu » passait dessous, sous les premiers pas et la fiche du chariot) */
+  @media (max-width: 430px) { body.grand-texte #hud-visite { flex-wrap: nowrap; gap: 5px; left: 6px; right: 6px; } body.grand-texte #hud-visite > button { padding: 7px 8px; font-size: 14px; } }
   /* (v64) plan du chantier */
   #plan { position: fixed; inset: 0; z-index: 31; display: grid; place-items: center; padding: 12px; background: #000a; }
   #plan .panneau { width: min(820px, 100%); max-height: calc(100dvh / var(--zoom) - 24px); overflow: auto; padding: 14px 16px; }
