@@ -141,7 +141,7 @@ export const SCENARIOS = {
   D12: {
     mat: true, modifie: ['aide_foreur', 'marteau_tete'], cibles: ['aide_foreur', 'marteau_tete'],
     applique(ch) {
-      aideAuTrou(ch, 'accroupi', 0.1);   // les mains au collet, sous les tables, la tête devant le gearbox et non dedans
+      aideAuTrou(ch, 'collet', 0.1);   // les mains au collet, sous les tables, la tête devant le gearbox et non dedans
       const A = axeTrou(ch), m = ch.marteauTete;   // la foreuse a pu être déplacée
       m.position.set(A.x, -0.55, A.z); m.quaternion.identity(); m.visible = true;
     },

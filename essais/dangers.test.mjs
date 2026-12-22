@@ -67,7 +67,7 @@ function auMat() {
   const bit6 = piece(0.3, 0.076); const envBit = G(); envBit.position.set(-2, 0, 0.5); scene.add(envBit); envBit.add(bit6); bit6.position.set(12, 0, 1);
   const marteauTete = piece(1.22, 0.076); marteauTete.visible = false; const console_ = G(); env.add(console_); console_.position.set(4, 0, 1.6);
   const aide = G(), foreur = G(); scene.add(aide, foreur, marteauTete);
-  const Y = { porte: 1.02, accroupi: 0.3 };
+  const Y = { porte: 1.02, collet: 0.4 };
   const ch = {
     scene, cubex, aide, foreur, bit6, marteau, driverSub, marteauTete, console: console_, nettoyages: [], mat: new THREE.Vector3(6.25, 0, -0.38),
     acteurs: { marteau_tete: { nom: 'Marteau 6 po au collet', objet: marteauTete } },
@@ -98,7 +98,7 @@ test('D11 : la bit et le marteau sont sur l\'axe du trou, la bit dans les mains 
 test('D12 : le marteau est dans le collet, sur l\'axe du trou, et la main de l\'aide au collet', () => {
   const ch = auMat(); SCENARIOS.D12.applique(ch);
   assert.ok(ch.ecart(ch.marteauTete) < 1e-3, `marteau à ${ch.ecart(ch.marteauTete).toFixed(2)} m de l'axe`);
-  const m = ch.prise(ch.aide), a = ch.animCubex.axe(), e = Math.hypot(m.x - a.x, m.z - a.z); assert.equal(ch.aide.userData.posture, 'accroupi');
+  const m = ch.prise(ch.aide), a = ch.animCubex.axe(), e = Math.hypot(m.x - a.x, m.z - a.z); assert.equal(ch.aide.userData.posture, 'collet');
   assert.ok(e > 0.05 && e < 0.12, `mains à ${e.toFixed(2)} m de l'axe : au collet, sans que la tête entre dans la machine`);
 });
 
