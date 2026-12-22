@@ -90,13 +90,17 @@ export class Controles {
     const r = { av: 0, co: 0, vite: false };
     const pads = navigator.getGamepads?.(); if (!pads) return r;
     const g = [...pads].find(p => p && p.connected && p.axes.length >= 4); if (!g) return r;
+    // A et B, une fois par appui, lus même quand une fiche arrête la visite : avec une fenêtre ouverte, ils la ferment
+    // (onFenetre, interface.js) ; sinon A agit sur l'objet visé
+    const a = !!g.buttons[0]?.pressed, b = !!g.buttons[1]?.pressed, A = a && !this._aPrec, B = b && !this._bPrec;
+    this._aPrec = a; this._bPrec = b;
+    if ((A || B) && this.onFenetre?.()) return r;
+    if (!this.actif || !this.marche) return r;
     const mz = v => Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85;
     r.co = mz(g.axes[0]); r.av = -mz(g.axes[1]);
     this.lacet -= mz(g.axes[2]) * dt * 2.4; this.tangage = Math.max(-1.35, Math.min(1.2, this.tangage - mz(g.axes[3]) * dt * 1.8));
     r.vite = (g.buttons[7]?.value || 0) > 0.5 || !!g.buttons[10]?.pressed;
-    const a = !!g.buttons[0]?.pressed;
-    if (a && !this._aPrec) this.onChoix?.(innerWidth / 2, innerHeight / 2);
-    this._aPrec = a;
+    if (A) this.onChoix?.(innerWidth / 2, innerHeight / 2);
     if (!this._padVu) { this._padVu = true; this.onManetteJeu?.(g.id); }
     return r;
   }
@@ -118,6 +122,8 @@ export class Controles {
 
   maj(dt) {
     const T = this.touches;
+    // (v64) manette de jeu (Xbox, PlayStation…) : stick gauche marcher, stick droit regarder, A agir, gâchette droite vite
+    const m = this.manetteJeu(dt);
     if (this.actif && this.marche) {
       let av = 0, co = 0, tour = 0;
       if (T.has('KeyW') || T.has('KeyZ') || T.has('ArrowUp')) av += 1;
@@ -127,8 +133,7 @@ export class Controles {
       if (T.has('ArrowLeft')) tour += 1;
       if (T.has('ArrowRight')) tour -= 1;
       av += this.mv.y; co += this.mv.x;
-      // (v64) manette de jeu (Xbox, PlayStation…) : stick gauche marcher, stick droit regarder, A agir, gâchette droite vite
-      const m = this.manetteJeu(dt); av += m.av; co += m.co; if (m.vite) T.add('_vite'); else T.delete('_vite');
+      av += m.av; co += m.co; if (m.vite) T.add('_vite'); else T.delete('_vite');
       this.lacet += tour * dt * 1.6;
       // (v61) Maj : marcher vite (1,8 ×)
       const v = this.vitesse * (T.has('ShiftLeft') || T.has('ShiftRight') || T.has('_vite') ? 1.8 : 1);

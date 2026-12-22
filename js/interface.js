@@ -70,6 +70,9 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
     if (e.shiftKey ? i <= 0 : i < 0 || i === l.length - 1) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
   }, true);
 
+  // manette de jeu : A ou B ferme la fenêtre du dessus. Vrai si une fenêtre est ouverte (l'appui ne va pas à la scène).
+  ctl.onFenetre = () => { const x = dessus(); if (x?.ferme) $(x.ferme).click(); return !!x; };
+
   // ---------- aide des touches (H, ou bouton « ? ») ----------
   const aide = $('#aide-touches');
   const ouvreAide = () => { ctl.libere(); aide.hidden = false; };
@@ -164,7 +167,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell }) 
   if (btnPP) btnPP.onclick = () => { garde('cubex-premiers-pas', ''); try { localStorage.removeItem('cubex-premiers-pas'); } catch (_) { } fermeAide(); n = 0; montreEtape(); pp.hidden = false; };
 
   // ---------- manette de jeu branchée : on le dit une fois ----------
-  ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir.', 4200);
+  ctl.onManetteJeu = nom => toast('Manette de jeu détectée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche.', 4200);
 
   return { basculePleinEcran, vibre };
 }
