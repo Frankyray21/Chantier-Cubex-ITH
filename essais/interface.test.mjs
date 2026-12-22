@@ -177,6 +177,16 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
 });
 
+test('écran de la console : une alarme y tient en une ligne (son titre), la console ne bouge pas sous les doigts', async () => {
+  const { readFile } = await import('node:fs/promises'), src = (await readFile(new URL('../js/pilotage.js', import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+  let n = 0;
+  for (const m of src.matchAll(/alarme\(('[a-z]+')(?: \+ \w+)?, ([^\n]*)/g)) for (const x of m[2].matchAll(/'((?:[^'\\]|\\.){14,})'|`((?:[^`\\]|\\.){14,})`/g)) {
+    const titre = nommeTouches(sansClavier((x[1] ?? x[2]).replace(/\\'/g, '\''))).split(' : ')[0]; n++;
+    assert.ok(titre.length <= 44, `${titre.length} signes : ${titre}`);   // écran de la console sur tablette de 1280 points : 46 signes
+  }
+  assert.ok(n >= 25, `${n} alarmes`);
+});
+
 test('repère d\'entretien : son nom ne sort jamais de l\'écran', async () => {
   register('./carte-import.mjs', import.meta.url);
   const { placeNom } = await import('../js/entretien.js');

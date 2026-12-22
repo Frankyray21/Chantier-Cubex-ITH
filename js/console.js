@@ -34,13 +34,13 @@ const CSS = `
 .ip-ecran .lcd { background: #0b1c2a; color: #d9f1ff; border-radius: 4px; padding: 5px 7px; font: var(--t)/1.25 ui-monospace, Menlo, Consolas, monospace; min-height: 10.8em; overflow: hidden; }
 @container (max-width: 380px) { .ip-ecran .lcd { font-size: clamp(12px, 3.35cqw, var(--t)); } }
 .lcd .t { display: flex; justify-content: space-between; gap: 6px; color: #7fd1ff; border-bottom: 1px solid #23435a; margin-bottom: 3px; font-weight: 700; }
-.lcd .l { display: flex; justify-content: space-between; gap: 6px; } .lcd .l span:first-child:not(:only-child) { white-space: nowrap; } .lcd .l span:last-child:not(:only-child) { text-align: right; } .ip-ecran .ok { color: #8ff0a4; } .lcd .no { color: #93a3b0; } .lcd .al { color: #ffb347; } .lcd .rg { color: #ff8a7b; }
+.lcd .l { display: flex; justify-content: space-between; gap: 6px; } .lcd .l span:first-child:not(:only-child) { white-space: nowrap; } .lcd .l span:last-child:not(:only-child) { text-align: right; } .ip-ecran .ok { color: #8ff0a4; } .lcd .no { color: #93a3b0; } .lcd .al { color: #ffb347; } .lcd .une span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lcd .rg { color: #ff8a7b; }
 .lcd .barre { display: inline-block; width: 4.6em; height: 7px; background: #23435a; vertical-align: middle; } .lcd .barre i { display: block; height: 100%; background: #7fd1ff; }
 .ip-ecran .touches { display: flex; gap: 5px; } #console-ip67 .touches button { flex: 1; min-height: 28px; padding: 0 6px; background: #2a2b2d; color: #ddd; border: 1px solid #000; font-weight: 600; }
 #console-ip67 .touches button.on { color: #7fd1ff; border-color: #7fd1ff; }
 /* ---- claviers : une touche = son décalque (ou ses deux bandes) et son bouton blanc, le tout sous le doigt ---- */
 .ip-k12, .ip-k8 { min-width: 0; display: grid; }
-.ip-k12 { grid-template-columns: 24px repeat(6, minmax(0, 1fr)) 24px; } .ip-k8.autres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ip-k12 { grid-template-columns: 24px repeat(6, minmax(0, 1fr)) 24px; } .ip-k12 .ip-t.h { grid-row: 1; } .ip-k12 .ip-t.b { grid-row: 2; } .ip-k8.autres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ip-k12 .fl { grid-row: 1 / 3; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-size: 24px; font-weight: 900; line-height: 1; color: #111; } .ip-k12 .fl.gauche { grid-column: 1; } .ip-k12 .fl.droite { grid-column: 8; }
 #console-ip67 .ip-t { display: flex; flex-direction: column; background: none; font-weight: 700; text-align: center; cursor: pointer; border-radius: 0; }
 .ip-t .dc { display: grid; place-content: center; min-height: 1.45em; margin: 0 1px 1px; padding: 1px 0; border-radius: 2px; color: #fff; line-height: 1.08; letter-spacing: -.02em; } .ip-t.b .dc { margin: 1px 1px 0; }
@@ -77,7 +77,14 @@ const CSS = `
 #console-ip67[data-forme=large] .boite { grid-template: "hb ec ka kg ur ur" 1fr "pd ec ka kg mo mo" 1fr "jg kk kk kk jd jd" auto / var(--cote) minmax(0, 1fr) minmax(138px, 174px) 62px 66px calc(var(--cote) - 74px); }
 #console-ip67[data-forme=large].dense .boite { grid-template: "hb ec ka kg ur mo" 1fr "pd ec ka kg ur mo" 1fr "jg kk kk kk jd jd" auto / var(--cote) minmax(0, 1fr) minmax(138px, 174px) 62px 66px calc(var(--cote) - 74px); }
 #console-ip67 .ip-k8.groupe { margin-left: -8px; }
-#console-ip67.dense .ip-ecran { grid-template-columns: minmax(0, 1fr) auto; } #console-ip67.dense .touches { flex-direction: column; }
+#console-ip67[data-forme=large] .ip-k12 .dc { letter-spacing: -.045em; }
+/* une inscription sur deux lignes ne décale plus les boutons de sa colonne : bandes et boutons sont alignés d'une colonne à l'autre */
+@supports (grid-template-rows: subgrid) {
+  #console-ip67[data-forme=large] .ip-k12 { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) auto auto; } #console-ip67[data-forme=large] .ip-k12 .fl { grid-row: 1 / 7; }
+  #console-ip67[data-forme=large] .ip-k12 .ip-t { display: grid; grid-template-rows: subgrid; grid-row: 1 / span 3; } #console-ip67[data-forme=large] .ip-k12 .ip-t.b { grid-row: 4 / span 3; }
+  #console-ip67[data-forme=large] .ip-k12 .n { grid-row: 2; } #console-ip67[data-forme=large] .ip-k12 :is(.h .r, .b .ov) { grid-row: 1; } #console-ip67[data-forme=large] .ip-k12 :is(.h .ov, .b .r) { grid-row: 3; }
+}
+#console-ip67.dense .ip-ecran { grid-template-columns: minmax(0, 1fr) auto; } #console-ip67.dense .lcd { letter-spacing: -.035em; } #console-ip67.dense .touches { flex-direction: column; }
 #console-ip67.dense .ip-urg { flex-direction: column; padding: 6px 2px; } #console-ip67.dense .ip-mode { grid-template-columns: 1fr; } #console-ip67.dense .cle { display: none; }
 #console-ip67.dense .ip-pot { padding: 3px 8px; } #console-ip67.dense .ip-pot svg { width: 66px; height: 43px; } #console-ip67.dense .boite { gap: 6px 8px; padding: 7px 10px; }
 /* fenêtre basse (ordinateur portable) : la bande et le décalque du mode éteint s'effacent, la scène reprend leur place */
@@ -108,7 +115,7 @@ const CSS = `
 #console-ip67.tel .ip-t.led .ov i { background: radial-gradient(#d9f7df, #9fdcae); } #console-ip67.tel .ip-t.led .ov i::after { display: none; }
 #console-ip67.tel .ip-k12.sans .ip-t { visibility: hidden; } #console-ip67.tel .ip-k12.sans .tram { display: grid; place-content: center; position: absolute; inset: 0; padding: 6px 12px; text-align: center; background: #1c1f22e6; color: #f2f2f0; border-radius: 8px; font-size: max(13px, var(--t)); line-height: 1.35; }
 #console-ip67.tel .ip-joy .leg .eteint { display: none; } #console-ip67.tel .ip-joy .leg span { font-size: 12px; letter-spacing: -.02em; }
-#console-ip67.tel .ip-ecran { padding: 4px; } #console-ip67[data-forme=paysage] .ip-ecran { grid-template-columns: minmax(0, 1fr) auto; } #console-ip67[data-forme=paysage] .touches { flex-direction: column; } #console-ip67[data-forme=paysage] .touches button { padding: 0 4px; } #console-ip67.tel .ip-pot { padding: 3px 6px; } #console-ip67.tel .ip-pot svg { width: 66px; height: 43px; }
+#console-ip67.tel .ip-ecran { padding: 4px; } #console-ip67[data-forme=paysage] .ip-ecran { grid-template-columns: minmax(0, 1fr) auto; } #console-ip67[data-forme=paysage] .touches { flex-direction: column; } #console-ip67[data-forme=paysage] .lcd .barre { width: 3.6em; } #console-ip67[data-forme=paysage] .touches button { padding: 0 4px; } #console-ip67.tel .ip-pot { padding: 3px 6px; } #console-ip67.tel .ip-pot svg { width: 66px; height: 43px; }
 /* ---- téléphone tenu droit ---- */
 #console-ip67[data-forme=portrait] .boite { grid-template: "rg rg rg" auto "mi mi mi" auto "kk kk kk" auto "jg kg jd" auto / var(--cote) minmax(0, 1fr) var(--cote); }
 #console-ip67[data-forme=portrait] .ip-rang { grid-area: rg; display: flex; gap: 5px; align-items: center; } #console-ip67[data-forme=portrait] .ip-mode { flex: 1; } #console-ip67[data-forme=portrait] .noms { grid-template-columns: repeat(3, 1fr); } #console-ip67[data-forme=portrait] .noms button { padding: 0 1px; text-align: center; white-space: nowrap; letter-spacing: -.03em; }
@@ -126,7 +133,7 @@ const CSS = `
 #console-ip67[data-forme=paysage] .leg span { box-shadow: 0 0 0 1px #0008; }
 #console-ip67[data-forme=paysage].ouvert .ip-panneau { display: grid; position: absolute; z-index: 3; left: calc(var(--cote) + 6px); right: calc(var(--cote) + 6px); top: 0; grid-template: "hb ec" 1fr "pd ec" 1fr / 104px minmax(0, 1fr); gap: 5px; padding: 5px; background: #3a3d41; border-radius: 12px; box-shadow: 0 4px 20px #000b; }
 /* ======== barre des vues et consigne « Que faire ? » ======== */
-#pilote-conseil.vise b::after { content: " · cerclé de bleu"; color: #19c8ff; text-transform: none; letter-spacing: 0; }
+#pilote-conseil.vise b::after { content: " · cerclé de bleu"; color: #19c8ff; text-transform: none; letter-spacing: 0; } #console-ip67.replie ~ #pilote-conseil.vise b::after { content: none; }
 #pilote-hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
 #pilote-hud > * { pointer-events: auto; }
 #pilote-hud button { padding: 8px 12px; }
@@ -155,10 +162,13 @@ body.pilote-tel #pilote-conseil { font-size: 13px; } body.pilote-tel #pilote-con
 body.grand-texte #pilote-conseil.bande { font-size: 14.5px; }
 #pilote-hud.bande { left: auto; right: calc(4px + env(safe-area-inset-right)); top: calc(4px + env(safe-area-inset-top)); width: var(--console-cote); flex-wrap: nowrap; gap: 4px; zoom: 1 !important; z-index: 15; }
 #pilote-hud.bande .vues, #pilote-hud.bande .titre, #pilote-hud.bande .espace { display: none; } #pilote-hud.bande button { flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 13px; line-height: 1.15; } #pilote-hud.bande .vue1 { display: block; flex-grow: 1.3; } #pilote-hud .vue1 small { display: block; font-size: 12px; font-weight: 600; letter-spacing: -.035em; color: var(--jaune); }
-/* pilotage : le message bref se pose au-dessus de la console, ou sur la consigne quand le téléphone est à l'horizontale (la
-   scène reste dégagée), sans prendre le toucher des touches */
-body.pilote #toast { z-index: 16; pointer-events: none; bottom: calc(var(--console-h, 0px) + 14px + env(safe-area-inset-bottom)); }
-body.pilote.pilote-bande #toast { top: max(4px, env(safe-area-inset-top)); bottom: auto; padding: 6px 12px; font-size: 13px; max-width: calc(100vw - 2 * var(--console-cote) - 24px); }
+/* pilotage : le message bref se pose au-dessus de la console, sans prendre le toucher des touches et sans couvrir la table de la
+   foreuse : sur téléphone, il prend la place de la consigne le temps d'être lu ; écran large et bas (pilote-serre), en haut à droite */
+body.pilote #toast { z-index: 16; pointer-events: none; bottom: calc((var(--console-h, 0px) + 14px + env(safe-area-inset-bottom)) / var(--zoom)); }
+body.pilote.pilote-tel #toast { top: calc(76px + env(safe-area-inset-top)); bottom: auto; }
+body.pilote.pilote-tel #toast:not([hidden]) ~ #pilote-conseil { visibility: hidden; }
+body.pilote.pilote-bande #toast { left: calc((10px + var(--console-cote) + env(safe-area-inset-left)) / var(--zoom)); right: calc((10px + var(--console-cote) + env(safe-area-inset-right)) / var(--zoom)); top: max(4px, env(safe-area-inset-top)); width: auto; max-width: none; padding: 6px 12px; font-size: 13px; }
+body.pilote.pilote-serre #toast { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(76px + env(safe-area-inset-top)); bottom: auto; max-width: min(560px, calc(100vw / var(--zoom) - 366px)); }
 /* le numéro de version ne se pose pas sur la console quand elle arrive jusqu'à lui */
 body.pilote.console-large #version { display: none; }
 `;
@@ -324,7 +334,6 @@ export class ConsoleIP67 {
       const action = m => { const [, fleche = '', mot = ''] = /^([↑↓←→⟲⟳]?) ?(.*)$/.exec(TOUCHES12[m][i][1 + r]), u = el('u', {}, fleche && el('b', { text: fleche }), mot && el('span', { text: mot })); this.bandes[m].push(u); return u; };
       const ov = el('span', { class: 'ov' }, el('i', {}, action('miseEnPlace'), action('forage')));
       b.append(...(r ? [ov, bande('forage', 'n'), bande('miseEnPlace', 'r')] : [bande('miseEnPlace', 'r'), bande('forage', 'n'), ov]));
-      b.style.gridRow = r + 1;   // colonnes dans l'ordre : après la flèche de gauche sur grand écran, dès la première sur téléphone
       // la touche reste enfoncée tant qu'un doigt la tient (plusieurs doigts ou le clavier peuvent la tenir ensemble)
       const presse = (on, src) => { this.appuie12(i, r, on, src); b.classList.toggle('presse', !!this.sources.get(`${i}:${r}`)?.size); };
       b.addEventListener('pointerdown', e => { capte(b, e); presse(true, 'p' + e.pointerId); });
@@ -482,6 +491,7 @@ export class ConsoleIP67 {
     this.bas = R.hidden ? 0 : Math.max(0, innerHeight - haut);
     R.style.setProperty('--bas', Math.round(this.bas) + 'px'); corps.style.setProperty('--console-h', Math.round(this.bas) + 'px');
     corps.classList.toggle('console-large', !plie && !R.hidden && innerWidth - b.right < 170);
+    corps.classList.toggle('pilote-serre', !this.tel && innerHeight - this.bas - 100 < this.placeTable() * innerHeight);   // moins de 100 points sous la table : le message la couvrirait
   }
   /**
    * Hauteur à laquelle montrer la table de la foreuse, en part de l'écran (0 : en haut) : aux trois quarts de ce que la
@@ -552,7 +562,8 @@ export class ConsoleIP67 {
       const centreur = s.centreur < 0.05 ? 'FERMÉ' : 'OUVERT';
       h += this.forme.forme === 'paysage' ? ligne('Slips', slips) + ligne('Centreur', centreur) : ligne('Slips · Centreur', `${slips} · ${centreur}`);
       h += ligne('Tête (course)', `${f(s.dx + 1.36, 2)} m · forage ${f(s.profondeur, 2)} m`);
-      h += al ? `<div class="l al">⚠ ${this.nomme(al)}</div>` : ligne('Mât', `${f(s.bascule * 180 / Math.PI, 0)}° couché · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
+      // l'alarme par son titre, sur une ligne (le texte entier est dans le message et sous « Alarmes ») : l'écran s'allongeait et la console montait sous les doigts
+      h += al ? `<div class="l al une"><span>⚠ ${this.nomme(al).split(' : ')[0]}</span></div>` : ligne('Mât', `${f(s.bascule * 180 / Math.PI, 0)}° couché · pivot ${f(s.pivot * 180 / Math.PI, 0)}°`);
     } else if (this.page === 'train') {
       const n = p.tiges.length;
       h += ligne('Tiges dans le trou', n ? String(n) : '0');
