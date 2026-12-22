@@ -285,7 +285,7 @@ export class Pilotage {
     if (mode === 'forage') {
       for (const id of BASCULES) { if (on(id) && !aidePres) s[id] = true; if (off(id)) s[id] = false; }
       if (s.eau) this.efface('eau');
-      if (s.air && !this.partie.gestes.air) this.evenement('air');   // première ouverture : js/piloter.js dit d'où vient l'air
+      if (s.air && !this.partie.air) { this.partie.air = true; this.onEvenement?.('air'); }   // première ouverture : js/piloter.js dit d'où vient l'air (pas un geste)
     }
     if (!hyd) s.air = s.air && !s.estop;   // l'arrêt d'urgence ferme l'air
     if (!this.ouverts().length) for (const k of [...this.actives.keys()]) if (k.startsWith('fuite')) this.efface(k);

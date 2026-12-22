@@ -413,7 +413,7 @@ test('bilan du pilotage : le but, les gestes réussis et les fautes, avec le bon
 test('départ « Train dans le trou » : la première ouverture de l\'air dit, une seule fois, qu\'il est fourni ici', () => {
   const { p } = monte(), vus = []; p.onEvenement = e => vus.push(e);
   for (let i = 0; i < 3; i++) { tient(p, 'forage', 'air:haut', 1); assert.ok(p.s.air); tient(p, 'forage', 'air:bas', 1); }
-  assert.deepEqual(vus, ['air']); assert.deepEqual(p.bilan().gestes, [], 'ouvrir l\'air n\'est pas un geste réussi');
+  assert.deepEqual(vus, ['air']); assert.equal(p.partie.gestes.air, undefined, 'ouvrir l\'air n\'est pas un geste : le bilan déjà lu ne revient pas');
   assert.match(src, /\n    air: 'Air ouvert\. Ici, l\\'air haute pression est fourni\. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements »\.',\n/);
 });
 
