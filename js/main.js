@@ -95,7 +95,7 @@ const calculs = params.get('reserve') === '0' ? Promise.resolve(null) : ouvreCal
 const ch = new Chantier(renderer, { mobile: tablette, formats: params.get('formats'), reserve: calculs.then(o => o?.reserve || null) }); ch.camera = camera;
 // première ouverture dans cet appareil : le poids est dit dès le début (données cellulaires) ; ensuite, plus rien à reprendre.
 // Il compte les fichiers chargés au lancement (essais/manifeste.test.mjs le compare à la liste).
-const POIDS_MO = 76; let titreCharge = 'Chargement du chantier…';
+const POIDS_MO = 63; let titreCharge = 'Chargement du chantier…';
 if (!apk && window.caches && !deja()) caches.match(new URL('modeles/Lot_Securite_Complet.glb', location.href).href)
   .then(r => { if (!r) titreCharge = `Premier chargement (${POIDS_MO} Mo)…`; }).catch(() => { });
 function deja() { try { return !!localStorage.getItem('cubex-deja-charge'); } catch (_) { return false; } }

@@ -896,10 +896,13 @@ soupape 150 psi ; booster 300–350 psi, soupape 380 psi, arrêt sous 45 psi d'e
 arrêt d'urgence sur chaque panneau ; temps accéléré environ ×4.
 
 **Hors ligne** : `sw.js` (service worker) garde chaque fichier du jeu chargé en ligne. Le bouton « Hors ligne : télécharger
-et valider » de l'accueil télécharge tout le reste (≈ 92 Mo, sans la version Unreal ni quatre modèles archivés) et valide chaque fichier par son
+et valider » de l'accueil télécharge tout le reste (≈ 77 Mo, sans la version Unreal ni quatre modèles archivés) et valide chaque fichier par son
 empreinte SHA-256 (`hors-ligne.json`). À une nouvelle version, seuls les fichiers changés sont retéléchargés. Dans l'appli
 Android, tout est déjà dans l'APK : « Valider » relit les fichiers de l'appli.
 **Avant chaque publication** : `node outils/manifeste-hors-ligne.mjs` (le workflow de l'APK échoue si la liste n'est pas à jour).
+Après l'ajout ou la reprise d'un modèle, `node outils/allege-modeles.mjs` d'abord : il sort de `modeles/` les pièces que
+le jeu ne montre pas (gardées dans `archive/`) et les données qu'aucun shader ne lit, et range dans `modeles/images/` les
+images communes à plusieurs modèles, sans rien recompresser. L'essai `essais/modeles-legers.test.mjs` échoue si on l'oublie.
 
 ## Tablette et téléphone (v56)
 

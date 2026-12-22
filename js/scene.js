@@ -75,6 +75,7 @@ export const U = (X, Y, Z = 0) => new THREE.Vector3(X / 100, Z / 100, Y / 100);
 const RAD = Math.PI / 180;
 // Armoire électrique rouge de la console (panneau 600 V, boîtier inox à contacteur, porte vitrée, conduit, transformateur 600/120 V) :
 // retirée de la scène le 2026-12-01 à la demande de François (pièce non reconnue au chantier), gardée en archive (archive/LISEZMOI.md).
+// (v80) le modèle servi ne les contient plus (outils/allege-modeles.mjs) ; la liste reste pour un modèle complet remis en place
 const ARCHIVE_P03 = ['SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1', 'SM_AEE_P03_04_BOITIER_INOX_avec_contacteur_100_D140_1',
   'SM_AEE_P03_05_PORTE_VITREE_du_boitier_1', 'SM_AEE_P03_06_CONDUIT_coude_galvanise_1', 'SM_AEE_P03_07_TRANSFORMATEUR_600_V_120_V_1'];
 const M = 'modeles/';
@@ -195,7 +196,10 @@ export class Chantier {
     this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);   // GLB compressés (EXT_meshopt_compression)
     // (v61) textures KTX2 (Basis Universal) : transcodées vers le format compressé de la carte graphique de l'appareil
     // (BC7/BC1 sur ordinateur, ASTC/ETC2 sur tablette et téléphone) ; elles restent compressées en mémoire graphique.
-    if (renderer) this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader().setTranscoderPath('vendor/basis/').setWorkerLimit(opts.mobile ? 2 : 4).detectSupport(renderer));
+    // (v80) une image commune à plusieurs modèles (modeles/images/) qui n'arrive pas arrête le chargement, comme un modèle
+    // absent : le chargeur, lui, poserait la pièce sans sa peinture et ne dirait rien
+    const images = new THREE.LoadingManager(); images.onError = u => { this.imageAbsente = u; };
+    if (renderer) this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader(images).setTranscoderPath('vendor/basis/').setWorkerLimit(opts.mobile ? 2 : 4).detectSupport(renderer));
     // (v65) essais : ?formats=bureau fait comme une carte d'ordinateur (BC7 seulement, ni ASTC ni ETC2), ?formats=mobile
     // comme un téléphone ou une tablette (ASTC et ETC2, pas de BC7), pour vérifier les deux chemins sur la même machine
     if (this.ktx2 && opts.formats === 'bureau') Object.assign(this.ktx2.workerConfig, { astcSupported: false, etc1Supported: false, etc2Supported: false, pvrtcSupported: false });
@@ -209,7 +213,8 @@ export class Chantier {
   // seul = analyse indépendante (travailleurs : squelette propre à chaque copie) ; sinon clone d'une analyse partagée
   async charge(nom, seul = false) {
     if (!seul) {
-      if (!this.analyses.has(nom)) this.analyses.set(nom, this.charge(nom, true));
+      // un échec (réseau coupé) ne se garde pas : « Ajouter », dans l'aménagement, peut être touché de nouveau
+      if (!this.analyses.has(nom)) this.analyses.set(nom, this.charge(nom, true).catch(e => { this.analyses.delete(nom); this.cache.delete(nom); throw e; }));
       const g = await this.analyses.get(nom);
       return { scene: g.scene.clone(), animations: g.animations };
     }
@@ -219,7 +224,8 @@ export class Chantier {
         .then(buf => { this.charges++; this.onProgres?.(this.charges, this.total, nom); return buf; }));
     }
     const buf = await this.cache.get(nom);
-    const g = await this.loader.parseAsync(buf, '');
+    const g = await this.loader.parseAsync(buf, M);   // M : les images communes sont rangées à côté des modèles
+    if (this.imageAbsente) { const u = this.imageAbsente; this.imageAbsente = null; throw new TypeError('fetch : ' + u); }
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.fusionnePrimitives(g);
     return g;
@@ -1384,9 +1390,9 @@ export class Chantier {
   // emprise au sol (boîte orientée dans le repère de l'objet, voir solides.js)
   solide(o, marge = 0) { const b = new Solide().calcule(o, marge); this.solides.push(b); return b; }
 
-  // Pièces retirées de la scène mais gardées en archive : le nœud reste dans le GLB (rien n'est supprimé du modèle),
-  // il est seulement détaché au chargement, avant la galerie (pour que la paroi ne garde pas d'ancre plate à sa place).
-  archive(lot, noms) { for (const nom of noms) { const o = this.noeud(lot, nom); if (o) o.removeFromParent(); } }
+  // Pièces retirées de la scène mais gardées en archive (archive/LISEZMOI.md) : détachées au chargement, avant la galerie
+  // (pour que la paroi ne garde pas d'ancre plate à leur place). (v80) le modèle servi n'en contient plus : rien à dire alors.
+  archive(lot, noms) { for (const nom of noms) lot.getObjectByName(nom)?.removeFromParent(); }
 
   noeud(lot, nom) { let r = null; lot.traverse(o => { if (!r && o.name === nom) r = o; }); if (!r) console.warn('nœud absent', nom); return r; }
 

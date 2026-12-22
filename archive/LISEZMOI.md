@@ -8,9 +8,12 @@ dans `js/scene.js`.
 
 François ne reconnaît pas cette pièce au chantier : retirée de la scène.
 
-- Modèle : `modeles/SM_AEE_P03_Electricite.glb` (lot électricité), nœuds conservés dans le fichier.
+- Modèle complet : `archive/SM_AEE_P03_Electricite_complet.glb` (lot électricité). Depuis la version 80, le modèle servi
+  (`modeles/SM_AEE_P03_Electricite.glb`) ne contient plus ces pièces : 2,6 Mo de moins à télécharger.
   Source : pieces-3d, équipement `air-eau-electricite`, page P03 (électricité 600 V).
-- Liste dans le code : `ARCHIVE_P03` (`js/scene.js`), détachée au chargement.
+- Listes dans le code : `ARCHIVE_P03` (`js/scene.js`) et `RETIRES` (`outils/allege-modeles.mjs`). Pour remettre une pièce :
+  l'enlever des deux listes, recopier le modèle complet dans `modeles/`, puis passer les deux outils
+  (`node outils/allege-modeles.mjs`, `node outils/manifeste-hors-ligne.mjs`).
 - Pièces :
   - `SM_AEE_P03_03_ARMOIRE_DE_LA_CONSOLE_600_V_1` — armoire rouge
   - `SM_AEE_P03_04_BOITIER_INOX_avec_contacteur_100_D140_1` — panneau 600 V (disjoncteur, DANGER 600 VOLTS)
@@ -70,3 +73,11 @@ plus dans la liste hors ligne ni dans l'APK (0,9 Mo de moins à télécharger).
 - Listes : `ARCHIVES` dans `outils/manifeste-hors-ligne.mjs` et `exclude` dans `android/app/build.gradle`.
 - Pour en remettre un en scène : enlever son nom des deux listes, puis relancer `node outils/manifeste-hors-ligne.mjs`
   (`essais/manifeste.test.mjs` le rappelle).
+
+## Roc, grillage et soutènement de `galerie.glb` (sortis du modèle servi en version 80, 2026-12-22)
+
+Le roc, le grillage et les boulons du chantier viennent de `js/galerie.js`. Ceux du modèle étaient téléchargés, puis
+retirés aussitôt ; seul son sol sert encore.
+
+- Modèle complet conservé : `archive/galerie_complet.glb` (nœuds `Galerie_Roc`, `Galerie_Grillage`, `Galerie_Soutenement`).
+- Liste dans le code : `RETIRES` (`outils/allege-modeles.mjs`).
