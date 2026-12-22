@@ -13,12 +13,15 @@ const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // mêmes dossiers que l'appli Android (android/app/build.gradle, tâche copieSite)
 const DOSSIERS = ['js', 'modeles', 'textures', 'decals', 'donnees', 'vendor'];
 const FICHIERS = ['index.html'];
+// modèles que le jeu n'affiche plus (archive/LISEZMOI.md) : ils restent dans le dépôt, mais personne n'a à les télécharger.
+// Même liste dans android/app/build.gradle (copieSite). Un modèle remis en scène doit sortir des deux listes.
+const ARCHIVES = ['modeles/SM_Marteau_4po.glb', 'modeles/SM_Tige_5_1_2po_5pi_Noire.glb', 'modeles/SM_Tige_5pi_Noire.glb', 'modeles/galerie_hd.glb'];
 
 function parcourt(d, l) {
   for (const n of fs.readdirSync(path.join(RACINE, d)).sort()) {
     if (n.startsWith('.')) continue;
     const r = d + '/' + n, s = fs.statSync(path.join(RACINE, r));
-    if (s.isDirectory()) parcourt(r, l); else l.push(r);
+    if (s.isDirectory()) parcourt(r, l); else if (!ARCHIVES.includes(r)) l.push(r);
   }
 }
 const liste = [...FICHIERS];
