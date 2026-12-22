@@ -10,6 +10,7 @@ register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { Pilotage } = await import('../js/pilotage.js');
 const { installeDepartAjout, commenceAjout, conseilAjout, tigeDuRack, ETAPES_AJOUT, MESSAGES_AJOUT } = await import('../js/ajout-tige.js');
+const { SolidePieton } = await import('../js/solides.js');
 const { visees } = await import('../js/console-echelle.js');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
@@ -206,6 +207,16 @@ test('rack vide de tiges à prendre : dit, sans impasse muette', () => {
   // on en voit encore huit au rack : l'écran dit pourquoi l'aide ne les prend pas, et par où sortir
   assert.equal(conseilAjout(p)[1], 'Celles qui restent font partie du décor. « Menu » montre le bilan.'); assert.match(p.envoieAide(), /: celles qui restent font partie du décor\.$/);
   rackTiges.userData.prochain = 0; assert.equal(conseilAjout(p)[1], '« Menu » montre le bilan.'); assert.equal(p.envoieAide(), 'Plus de tige à prendre au rack.');
+});
+
+test('rack rangé dans le dos du foreur : l\'aide ne se tient pas dans lui, on dit quoi déplacer ; rack éloigné, l\'exercice continue', () => {
+  const { p, ch, rackTiges } = monte(), f = new SolidePieton().personne(ch.foreur); ch.obstacles = () => { f.suit(); return [f]; };
+  suis(p, () => /Faites signe/.test(conseilAjout(p)[0]));
+  const w = tigeDuRack(ch).getWorldPosition(new THREE.Vector3()); ch.foreur.position.set(w.x + 0.08, 0, w.z - 0.4); ch.scene.updateMatrixWorld(true);
+  assert.deepEqual(conseilAjout(p), ['L\'aide-foreur n\'a pas de place devant le rack : le foreur y est.', 'Déplacez ou tournez le rack : « Menu », puis « Aménager la place de travail ». La foreuse garde son état.']);
+  assert.match(p.envoieAide(), /le foreur y est\. Déplacez ou tournez le rack/); assert.equal(p.aideM, null); assert.equal(rackTiges.userData.prochain, 12);
+  const z = rackTiges.position.z; rackTiges.position.x += 2; rackTiges.position.z = -2.4; ch.scene.updateMatrixWorld(true); assert.match(conseilAjout(p)[0], /la paroi est trop près/, 'rack tourné vers la paroi');
+  rackTiges.position.z = z; ch.scene.updateMatrixWorld(true); assert.match(conseilAjout(p)[0], /Faites signe/); suis(p, () => p.avancement().atteint); assert.equal(p.bilan().fautes, 0);
 });
 
 test('dernière tige à prendre : le but atteint n\'invite pas à en ajouter une autre', () => {

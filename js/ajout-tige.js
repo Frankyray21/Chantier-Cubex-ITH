@@ -14,7 +14,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { hauteurSol } from './sol.js';
 import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
-import { trajet, gesteRack, milieuPieds, bottesFixes, penche, PRES_RACK, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
+import { trajet, gesteRack, milieuPieds, bottesFixes, penche, devantLeRack, PRES_RACK, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
 import { chemin, recul } from './chemin.js';
 
 const X_TABLE = X_JOINT, TOL = 0.035;   // coche à la table, à ± 3,5 cm (pilotage.js)
@@ -209,7 +209,8 @@ export function commenceAjout(p) {
       const h = place(p);
       if (h < 0) return `La tige de 5 pi ne passe pas sous la tête : montez la tête de ${f2(h - 0.005)} m.`;
       if (h > LEVEE) return `Tête trop haute : l'aide-foreur ne peut pas y lever la tige. Descendez la tête de ${f2(h - LEVEE + 0.005)} m.`;
-      return tigeDuRack(p.ch) ? null : `Plus de tige à prendre au rack${resteAuRack(p.ch) ? ' : celles qui restent font partie du décor' : ''}.`;
+      if (!tigeDuRack(p.ch)) return `Plus de tige à prendre au rack${resteAuRack(p.ch) ? ' : celles qui restent font partie du décor' : ''}.`;
+      return devantLeRack(p.ch, p.ch.rackTiges.userData.prochain - 1)?.join(' ') || null;
     },
     envoie() {
       const T = p.tiges.at(-1), M = apporteTige(p.ch, p.anim, { mat: T.g.parent, pose: T.g.quaternion.clone(), x: xEngage(p), dx: p.s.dx, ang: p.s.ang, tours: TOURS_MAIN });
@@ -273,6 +274,7 @@ export function conseilAjout(p) {
     if (h > LEVEE) return ['Tête trop haute pour l\'aide-foreur. Descendez-la : joystick gauche vers le bas (S).' + mode, `De ${f2(h - LEVEE + 0.05)} m : il doit pouvoir y engager la tige à la main.`];
     if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
     if (!tigeDuRack(p.ch)) return ['Plus de tige à prendre au rack : l\'exercice s\'arrête ici.', `${resteAuRack(p.ch) ? 'Celles qui restent font partie du décor. ' : ''}« Menu » montre le bilan.`];
+    const non = devantLeRack(p.ch, p.ch.rackTiges.userData.prochain - 1); if (non) return [non[0], `${non[1]} La foreuse garde son état.`];
     return ['Tête relevée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Il prend une tige au rack et l\'engage à la main dans le saver sub.'];
   }
   if (ten >= 0 && ten === top - 1 && !(p.joints[ten].e > 0)) {   // tige ajoutée, pas encore vissée à celle des slips

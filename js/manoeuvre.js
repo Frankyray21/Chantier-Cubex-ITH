@@ -9,7 +9,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { hauteurSol } from './sol.js';
 import { outils, leviers, TOURS, CASSE, PAS } from './cycle.js';
-import { chemin, recul, ligneArrondie } from './chemin.js';
+import { chemin, recul, occupe, ligneArrondie } from './chemin.js';
 
 export const QUART = 0.5;                      // une prise d'un quart de tour (s) : saisir, tourner, reprendre
 export const SORT = 0.06;                      // la broche sort de la boîte : descente droite, le long de l'axe (m)
@@ -77,7 +77,17 @@ export function trajet(P, Q, y0, y1, v, recule = false, via = []) {
 }
 
 // ---------- geste au rack (prendre une tige, ajout-tige.js ; la ranger, ici : le même, à l'envers) ----------
-export const PRES_RACK = -0.07;         // debout devant le rack, le bout des bottes à 2 cm des tiges (recul de devant(), m)
+export const PRES_RACK = -0.07;         // debout devant le rack, le bout des bottes à 4 ou 5 cm des tiges (recul de devant(), m)
+/**
+ * Rack rangé dans le dos du foreur, tout contre une machine, ou tourné vers la paroi : l'aide n'a pas où se tenir devant
+ * l'emplacement rang (il se tenait dans le foreur, dans la console, dans le roc). Rend [ce qui gêne, quoi faire], ou null.
+ */
+export function devantLeRack(ch, rang) {
+  const rack = ch.rackTiges, duRack = b => { for (let o = rack; o; o = o.parent) if (o === b.repere) return true; return b.repere === ch.aide; }; rack.updateWorldMatrix(true, false);
+  const P = rack.userData.emplacement(rang).position.clone().applyMatrix4(rack.matrixWorld).addScaledVector(new THREE.Vector3(0, 0, 1).transformDirection(rack.matrixWorld).setY(0).normalize(), -0.33);   // son milieu, debout devant la tige
+  const b = occupe((ch.obstacles?.() || ch.solides || []).filter(b => !duRack(b)), P), mur = Math.abs(P.z) > 2.45;   // comme le visiteur (controles.js, bornes)
+  return b || mur ? [`L'aide-foreur n'a pas de place devant le rack : ${mur ? 'la paroi est trop près' : b.repere === ch.foreur ? 'le foreur y est' : 'elle est occupée'}.`, 'Déplacez ou tournez le rack : « Menu », puis « Aménager la place de travail ».'] : null;
+}
 /**
  * u de 0 (tige penchée dans le rack, bras tendus) à 1 (tige tenue contre lui). D'abord la tige se redresse sur son pied (k), les
  * genoux presque droits ; puis il fléchit et la reprend plus bas ; puis il la soulève (l). pris : hauteur de prise sur la tige.
