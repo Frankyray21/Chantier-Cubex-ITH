@@ -6,6 +6,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { U } from './scene.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { TOURS } from './cycle.js';
+import { BASCULE } from './leviers_console.js';
+
+const RAD = Math.PI / 180;
 
 // boîte invisible cliquable à la place d'un objet caché (on peut signaler ce qui manque)
 function fantome(ch, objet, id, marge = 0.25) {
@@ -119,7 +122,7 @@ export const SCENARIOS = {
   },
   D07: {
     modifie: ['console'], cibles: ['console'],
-    applique(ch) { ch.levierHorsNeutre.visible = true; ch.boucleBoyau.visible = true; },
+    applique(ch) { ch.levierHorsNeutre.rotation.z = BASCULE; ch.boucleBoyau.visible = true; },   // un vrai levier de la console, et le boyau qui l'accroche
   },
   D08: {
     mat: true, modifie: ['console', 'foreur'], cibles: ['console', 'foreur'],

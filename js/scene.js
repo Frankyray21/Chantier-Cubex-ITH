@@ -15,6 +15,7 @@ import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from '.
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { poseElectricite, brancheCubex } from './electricite.js';
 import { pendAmpoule, pendProjecteur, porteLampeTete } from './lampes.js';
+import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
@@ -1518,16 +1519,11 @@ export class Chantier {
   construitAjouts() {
     const S = this.scene;
     // console de commande à distance de la Cubex (séparée du GLB de la foreuse pour pouvoir la déplacer)
-    const acier = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.5, metalness: 0.7 });
     const con = this.extrait(this.consoleGLB); con.name = 'Console';
     this.console = con;
     this.acteur('console', con, 'Console de commande');
-    // levier poussé hors du neutre (D07) : poignée ajoutée, inclinée, cachée au départ
-    const b = new THREE.Box3().setFromObject(con), haut = b.max.y;
-    const lv = new THREE.Group(); lv.position.set(0, haut - con.position.y - 0.01, 0); con.add(lv);
-    const poignee = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 8), acier); poignee.position.y = 0.1; lv.add(poignee);
-    const bout = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb01d12, roughness: 0.4 })); bout.position.y = 0.2; lv.add(bout);
-    lv.rotation.z = 0.5; lv.visible = false; this.levierHorsNeutre = lv;
+    // D07 : le levier de gauche peut basculer, et un boyau (caché) attend d'être posé en travers des leviers
+    const D07 = leviersConsole(con); this.levierHorsNeutre = D07?.levier; this.boucleBoyau = D07?.boyau;
     // repère du mât (axe de forage) : tige qui tourne pendant le forage
     this.mat = U(625, -38, 0);
     const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 16), new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.5, metalness: 0.7 }));
@@ -1546,9 +1542,6 @@ export class Chantier {
     const cs = new THREE.Mesh(new THREE.TubeGeometry(chemin, 80, 0.024, 10), new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.6 }));
     cs.castShadow = true; cs.visible = false; S.add(cs); this.cableSol = cs;
     this.acteur('cable_sol', cs, 'Câble minier 600 V (au sol)');
-    // boucle de boyau sur les leviers (D07)
-    const boucle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 8, 40), new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 }));
-    boucle.rotation.x = 1.2; boucle.position.set(0, haut - con.position.y - 0.05, 0); boucle.visible = false; con.add(boucle); this.boucleBoyau = boucle;
     // marteau au collet sous les tables (D12)
     this.marteauTete = null;
   }
