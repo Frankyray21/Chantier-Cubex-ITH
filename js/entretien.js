@@ -238,7 +238,7 @@ export class Entretien {
       <section><h3>Pourquoi</h3><p>${esc(fr(A.pourquoi))}</p></section>
       <div class="pied"><button id="ent-commencer">${this.p.phase === 'marche' ? 'Commencer les essais' : 'Commencer'}</button></div>`);
     $('#ent-commencer').onclick = () => { this.fermeCarte(); dit(); };
-    $('#ent-commencer').focus();
+    $('#ent-commencer').focus({ preventScroll: true });   // au téléphone, la carte défilait jusqu'au bouton : on ne voyait ni le titre ni les gestes
   }
 
   // ---------------- repères à l'écran ----------------
@@ -421,6 +421,9 @@ export class Entretien {
   ouvreCarte(html, classe = '') {
     $('#ent-carte-contenu').innerHTML = html; $('#ent-carte').className = classe; $('#ent-carte').hidden = false; this.ctl.actif = false;
     this.racine.hidden = true;
+    // une carte s'ouvre par le haut, titre visible. « Ligne suivante ici » remplace la carte sans la fermer : js/interface.js ne
+    // voit rien, elle gardait le défilement de la ligne d'avant, et le focus s'en allait avec son bouton
+    const P = $('#ent-carte .panneau'); P.scrollTop = 0; if (document.activeElement === document.body) P.focus({ preventScroll: true });
   }
   fermeCarte() {
     $('#ent-carte').hidden = true; this.ctl.actif = true;

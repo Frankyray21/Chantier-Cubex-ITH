@@ -276,3 +276,33 @@ test('entretien : la carte de départ dit quoi faire du train ; « Arrêter et c
     e = neuf(); e.choisitZone('mat'); $('#ent-reprendre').onclick(); assert.equal(pilote.s.pompe, false); assert.equal($('#ent-carte-contenu').innerHTML, '');
   } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });
+
+/** Page réduite pour les cartes : chaque élément demandé existe ; un bouton qui prend le focus fait défiler sa carte, comme au téléphone. */
+function pageReduite() {
+  const E = {}, garde = {}, dits = [], avant = [globalThis.document, globalThis.localStorage];
+  const el = s => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, scrollTop: 0, classList: { toggle() { }, add() { } }, onclick: null, appendChild() { }, scrollIntoView() { },
+    focus(o) { D.activeElement = this; if (s !== '#ent-carte .panneau' && !o?.preventScroll) $('#ent-carte .panneau').scrollTop = 312; } });
+  const D = globalThis.document = { querySelector: s => E[s] ||= el(s), querySelectorAll: () => [], createElement: el, body: {} }, $ = s => D.querySelector(s); D.activeElement = D.body;
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
+  const e = new Entretien({ scene: new THREE.Scene(), reperesEntretien: {} }, { actif: true }, { camera: {}, fiche, toast: t => dits.push(t), onMenu() { } }); e.ouvre();
+  return { e, $, D, dits, fin() { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); } };
+}
+
+test('entretien : chaque carte s\'ouvre par le haut, « Avant les essais » et « Ligne suivante ici » aussi', () => {
+  const { e, $, D, fin } = pageReduite(), P = $('#ent-carte .panneau');
+  try {
+    P.scrollTop = 200; e.choisitZone('hydraulique'); assert.match($('#ent-carte-contenu').innerHTML, /<h2>Avant les essais/); assert.equal(P.scrollTop, 0, 'le bouton prend le focus sans faire défiler'); assert.equal(D.activeElement, $('#ent-commencer'));
+    $('#ent-commencer').onclick();
+    // les lignes d'une même pièce, à la suite : la réponse descend au bouton, la ligne d'après repart du haut
+    const L = restantes(e.p, 'marche').filter(t => t.type === 'regler'), t = L.find(a => L.filter(b => b.point === a.point).length > 1), n = L.filter(b => b.point === t.point).length;
+    e.carteTache(t); assert.equal(P.scrollTop, 0);
+    for (let i = 1; i < n; i++) {
+      $('#ent-valide').onclick(); assert.equal(P.scrollTop, 312, 'la réponse et son bouton sont amenés à l\'écran'); assert.match($('#ent-retour').innerHTML, /Ligne suivante ici/);
+      D.activeElement = D.body;   // le bouton s'en va avec la carte remplacée
+      $('#ent-suivant').onclick(); assert.equal(P.scrollTop, 0, `ligne ${i + 1}`); assert.equal(D.activeElement, P, 'le clavier reste dans la carte');
+    }
+    e.fermeCarte(); P.scrollTop = 50; $('#ent-btn-terminer').onclick(); assert.equal(P.scrollTop, 0);
+    // ouverte par un bouton : le focus y reste, js/interface.js le lui rend à la fermeture
+    e.fermeCarte(); D.activeElement = $('#ent-btn-terminer'); $('#ent-btn-terminer').onclick(); assert.equal(D.activeElement, $('#ent-btn-terminer'));
+  } finally { fin(); }
+});
