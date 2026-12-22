@@ -577,7 +577,7 @@ export class Amenagement {
     const o = { e: {}, a: [] };
     for (const e of this.liste) {
       const c = e.travailleur && e.choisie ? e.choisie : { p: e.racine.position, q: e.racine.quaternion };
-      const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible };
+      const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible, ...(e.aPoser && { aPoser: true }) };
       if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
     }
     if (this.attendus) o.a.push(...this.attendus);   // pas encore chargés, ou modèle qui n'est pas arrivé
@@ -593,9 +593,10 @@ export class Amenagement {
     for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
     // équipement ajouté puis retiré (v === false) : rien à recharger. (v81) Modèle qui n'arrive pas (réseau coupé) : l'équipement
     // reste dans la place gardée, et il revient à un prochain démarrage ; il en sortait pour de bon.
-    this.attendus = (o.a || []).filter(s => TYPE[s.type] && s.v !== false);
+    // (v82) Arrivé en pleine partie, puis jeu fermé (aPoser) : il attend toujours, caché, le prochain « Aménager » ; il était oublié.
+    this.attendus = (o.a || []).filter(s => TYPE[s.type] && (s.v !== false || s.aPoser));
     for (const s of [...this.attendus]) {
-      const e = await this.cree(s.type); if (e) { applique(e, s); this.attendus.splice(this.attendus.indexOf(s), 1); }
+      const e = await this.cree(s.type); if (e) { applique(e, s); e.aPoser = !!s.aPoser; this.attendus.splice(this.attendus.indexOf(s), 1); }
     }
     this.fin(); this.majCatalogue();
   }
