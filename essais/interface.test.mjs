@@ -188,6 +188,19 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
 });
 
+test('bilans de « Repérer » et du pilotage : le pied reste au bas de la fenêtre, le texte défile derrière lui', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [html, pil] = await Promise.all(['index.html', 'js/piloter.js'].map(f => readFile(new URL('../' + f, import.meta.url), 'utf8')));
+  for (const [css, pied] of [[html, '#bilan .pied'], [pil, '#pil-bilan .bas']]) {
+    const regle = css.slice(css.indexOf(pied + ' {')).match(/\{ (.*?) \}/)[1];
+    assert.match(regle, /position: sticky; bottom: 0;/, pied);
+    assert.match(regle, /background: var\(--panneau\);/, `${pied} : le texte se lirait au travers`);
+  }
+  // sans marge sous le pied : le texte y passerait
+  assert.match(html, /#bilan \.panneau \{ padding-bottom: 0;/); assert.match(pil, /#pil-bilan \.panneau \{[^}]*overflow: auto; padding: 0 18px; \}/);
+  assert.match(pil, /bas\.append\(suite, pied\); carte\.append\(contenu, bas\);/, 'tous les boutons du bilan sont dans ce pied');
+});
+
 test('écran de la console : une alarme y tient en une ligne (son titre), la console ne bouge pas sous les doigts', async () => {
   const { readFile } = await import('node:fs/promises'), src = (await readFile(new URL('../js/pilotage.js', import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
   let n = 0;
