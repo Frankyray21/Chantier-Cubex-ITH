@@ -47,7 +47,8 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, on
   const fenetres = liste([['#ordonner', null], ['#bilan', null], ['#ent-choix', '#ent-choix-fermer'], ['#ent-bilan', null], ['#ent-carte', '#ent-carte-fermer'], ['#ent-fiche', '#ent-fiche-fermer'],
     ['#fiche', '#btn-fiche-ok'], ['#hors-ligne', '#hl-fermer'], ['#plan', '#plan-fermer'], ['#aide-touches', '#aide-fermer']]);
   // panneaux posés à côté de la scène : la visite continue derrière, donc Tab peut en sortir ; le reste est pareil
-  const cotes = liste([['#premiers-pas', '#pp-passer'], ['#info-chariot', '#ch-fermer'], ['#sim-equip', '#sim-equip .se-fermer']]);
+  // (aménager : Échap lâche d'abord l'équipement choisi, puis ferme le panneau)
+  const cotes = liste([['#amenager', () => (visible($('#am-sel')) ? '#am-desel' : '#am-fermer')], ['#premiers-pas', '#pp-passer'], ['#info-chariot', '#ch-fermer'], ['#sim-equip', '#sim-equip .se-fermer']]);
   const enHaut = l => { for (let i = l.length - 1; i >= 0; i--) if (visible(l[i].f)) return l[i]; return null; }, dessus = () => enHaut(fenetres);
   for (const x of [...fenetres, ...cotes]) {
     const p = x.f.classList.contains('panneau') ? x.f : x.f.querySelector('.panneau'); if (!p) continue;
@@ -64,7 +65,7 @@ export function installeInterface({ ctl, jeu, renderer, toast, tactile, cell, on
     if (e.key !== 'Tab' && e.key !== 'Escape') return;
     const x = dessus() || (e.key === 'Escape' ? enHaut(cotes) : null); if (!x) return;
     if (e.key === 'Escape') {   // une seule fenêtre à la fois : les autres écouteurs d'Échap n'en ferment pas une deuxième
-      if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(x.ferme).click(); }
+      if (x.ferme) { e.preventDefault(); e.stopImmediatePropagation(); $(typeof x.ferme === 'function' ? x.ferme() : x.ferme).click(); }
       return;
     }
     const l = [...x.f.querySelectorAll('button, select, input, summary, a[href], [tabindex]')].filter(b => !b.disabled && b.tabIndex >= 0 && visible(b));
