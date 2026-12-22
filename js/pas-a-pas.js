@@ -69,6 +69,17 @@ export class Partie {
   }
 }
 
+/**
+ * Double toucher : le second tombait sur une carte dessinée entre les deux, et comptait une réponse que personne n'avait
+ * donnée. Un écran neuf (neuf()) attend donc 0,4 s avant de répondre. C'est l'heure du toucher qui compte, même si la page
+ * le traite en retard ; passé 2 s, tout répond : une horloge décalée ne bloquerait pas l'écran. Sert aussi à entretien.js.
+ */
+export function attente(ms = 400) {
+  const maintenant = () => new Event('x').timeStamp;   // la même horloge que les touchers
+  let dessin = -1e9;
+  return { neuf() { dessin = maintenant(); }, tropTot: e => e?.timeStamp - dessin < ms && maintenant() - dessin < 2000 };
+}
+
 const STYLE = `#pas-a-pas { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 16px; background: #000a; }
 #pas-a-pas .panneau { width: min(680px, 100%); max-height: calc(100dvh / var(--zoom) - 32px); display: flex; flex-direction: column; padding: 16px 18px; }
 #pas-a-pas .panneau:focus { outline: none; }
@@ -101,8 +112,9 @@ export function installePasAPas({ onMenu, toast, lis = () => fetch('donnees/gest
   const message = el('p', 'dit'); message.setAttribute('role', 'status');
   carte.append(corps, pied); racine.append(carte, message); document.head.append(el('style', '', '')); document.head.lastElementChild.textContent = STYLE; document.body.append(racine);
   let donnees = null, partie = null; const gardees = lisGardees();
-  const bouton = (texte, f, classe = '') => { const b = el('button', classe, texte); b.type = 'button'; b.onclick = f; return b; };
-  const pose = (haut, gestes, bas) => { carte.className = `panneau${partie && !partie.finie ? ' jeu' : ''}`; corps.replaceChildren(...haut, ...(gestes ? [gestes] : [])); pied.replaceChildren(...bas); corps.scrollTop = 0; };
+  const { neuf, tropTot } = attente();
+  const bouton = (texte, f, classe = '') => { const b = el('button', classe, texte); b.type = 'button'; b.onclick = e => { if (!tropTot(e)) f(); }; return b; };
+  const pose = (haut, gestes, bas) => { neuf(); carte.className = `panneau${partie && !partie.finie ? ' jeu' : ''}`; corps.replaceChildren(...haut, ...(gestes ? [gestes] : [])); pied.replaceChildren(...bas); corps.scrollTop = 0; };
   const menu = () => bouton('Menu', () => {
     const k = partie?.aGarder() ? partie.k + 1 : 0; ferme(); onMenu();
     if (k) toast?.(`Série gardée dans cet appareil : « Changer le marteau » la reprend au geste ${k}.`, 4200);
@@ -165,9 +177,11 @@ export function installePasAPas({ onMenu, toast, lis = () => fetch('donnees/gest
     carte.focus({ preventScroll: true });
   }
   function ferme() { racine.hidden = true; partie = null; }
+  // une autre fenêtre est ouverte par-dessus (l'aide, avec H) : les touches 1 à 4 ne comptent rien derrière elle
+  const couvert = () => [...document.querySelectorAll('[aria-modal="true"]')].some(f => !racine.contains(f) && f.getClientRects().length > 0);
   // clavier : 1 à 4 choisit une carte (Tab et Entrée aussi)
   addEventListener('keydown', e => {
-    if (racine.hidden || !partie || partie.finie || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (racine.hidden || !partie || partie.finie || e.repeat || e.ctrlKey || e.metaKey || e.altKey || tropTot(e) || couvert()) return;
     const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1]; if (n && partie.offre[n - 1] !== undefined) { e.preventDefault(); choisit(partie.offre[n - 1]); }
   });
   return {

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gestesDe, reference, cartes, Partie, installePasAPas } from '../js/pas-a-pas.js';
+import { gestesDe, reference, cartes, attente, Partie, installePasAPas } from '../js/pas-a-pas.js';
 
 const lis = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const D = JSON.parse(lis('donnees/gestes_pas_a_pas.json')), serie = id => D.series.find(s => s.id === id);
@@ -94,15 +94,16 @@ class El {
   set textContent(t) { this._t = t; } get textContent() { return (this._t.replace(/<[^>]+>/g, ' ') + this.enfants.map(e => e.textContent).join(' ')).replace(/&amp;/g, '&'); }
   get firstElementChild() { return this.enfants[0]; } get lastElementChild() { return this.enfants.at(-1); }
   append(...e) { this.enfants.push(...e); } replaceChildren(...e) { this.enfants = e; } setAttribute(n, v) { this.attributs[n] = v; } focus() { }
+  contains(e) { return this.tous(x => x === e).length > 0; }
   tous(f) { return [...(f(this) ? [this] : []), ...this.enfants.flatMap(e => e.tous(f))]; }
 }
 function ecran(options = {}) {
-  const touches = []; globalThis.document = { createElement: t => new El(t), head: new El('head'), body: new El('body') };
+  const touches = []; globalThis.document = { createElement: t => new El(t), querySelectorAll: () => options.dessus || [], head: new El('head'), body: new El('body') };
   globalThis.addEventListener = (n, f) => { if (n === 'keydown') touches.push(f); };
   let menus = 0; const m = installePasAPas({ onMenu: () => menus++, lis: async () => D, ...options });
   const texte = () => m.racine.textContent.replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ');
   const boutons = () => m.racine.tous(e => e.tag === 'button'), bouton = t => boutons().find(b => b.textContent.replace(/[\u00a0\u202f]/g, ' ').trim().startsWith(t));
-  return { m, texte, boutons, bouton, touche: code => touches.forEach(f => f({ code, preventDefault() { } })), menus: () => menus };
+  return { m, texte, boutons, bouton, touche: (code, e) => touches.forEach(f => f({ code, preventDefault() { }, ...e })), menus: () => menus };
 }
 
 test('écran : la liste des séries, la partie jouée avec une erreur par geste, le bilan, la suite et le menu', async () => {
@@ -158,6 +159,37 @@ test('« Menu » ou « Autre série » au milieu : la reprise est offerte au bon
   assert.match(f.texte(), /Bilan 31 \/ 34/); assert.equal(f.m.partie.bilan().revoir.length, 3); assert.deepEqual(JSON.parse(garde[CLE]), {});
   f.bouton('Autre série').onclick(); assert.ok(!/En cours/.test(f.texte()), 'une série finie ne se reprend plus');
 }));
+
+test('double toucher : le second ne répond jamais à la place de la personne, ni aux cartes, ni aux touches 1 à 4', async () => {
+  const vrai = globalThis.Event; let T = 1e5; globalThis.Event = class { timeStamp = T; };   // l'horloge des touchers, arrêtée : T est l'heure du dernier dessin
+  try {
+    const e = ecran(), apres = ms => ({ timeStamp: T + ms }), touche = (b, ms) => { const t = apres(ms); T += Math.max(0, ms); b.onclick(t); }, place = i => e.boutons()[i];   // place : ce qui est sous le doigt
+    await e.m.ouvre(); const b = e.bouton('Changer le marteau de 6 po');
+    b.onclick(apres(100)); assert.equal(e.m.partie, null, 'ouverture par un double toucher au menu : aucune série ne part'); touche(b, 450);
+    for (let k = 0; k < 10; k++) {
+      const i = e.m.partie.offre.indexOf(k); touche(place(i), 450); assert.equal(e.m.partie.k, k + 1);
+      for (const ms of [5, 180, 390]) place(i).onclick(apres(ms));       // second toucher
+      place(i).onclick(apres(-300));                                     // page lente : touché avant que la carte soit dessinée
+      for (const n of [1, 2, 3, 4]) e.touche(`Digit${n}`, apres(150));
+      assert.deepEqual([e.m.partie.k, e.m.partie.manques.size], [k + 1, 0]);
+    }
+    e.touche(`Digit${e.m.partie.offre.indexOf(10) + 1}`, apres(450)); assert.equal(e.m.partie.k, 11, 'les touches répondent ensuite');
+    // au bilan aussi : « Recommencer » ou « Suite » ne partent pas avec le dernier toucher
+    while (e.m.partie.k < 34) touche(place(e.m.partie.offre.indexOf(e.m.partie.k)), 450);
+    e.bouton('Recommencer').onclick(apres(200)); assert.match(e.texte(), /34 \/ 34/); touche(e.bouton('Recommencer'), 450); assert.match(e.texte(), /Geste 1 sur 34/);
+    // une horloge des touchers décalée d'une heure ne bloque pas l'écran plus de 2 s
+    const A = attente(), vieux = { timeStamp: T - 36e5 }; A.neuf(); T += 1900; assert.equal(A.tropTot(vieux), true); T += 200; assert.equal(A.tropTot(vieux), false);
+  } finally { globalThis.Event = vrai; }
+});
+
+test('aide ouverte par-dessus (H) : les touches 1 à 4 ne comptent rien ; elle se ferme, elles répondent de nouveau', async () => {
+  const aide = { ouverte: true, getClientRects() { return this.ouverte ? [1] : []; } }, e = ecran({ dessus: [aide] }); await e.m.ouvre('complet');
+  for (const n of [1, 2, 3, 4]) { e.touche(`Digit${n}`); e.touche(`Numpad${n}`); } assert.deepEqual([e.m.partie.k, e.m.partie.manques.size], [0, 0]);
+  aide.ouverte = false; e.touche(`Digit${e.m.partie.offre.indexOf(0) + 1}`); assert.equal(e.m.partie.k, 1);
+  // la fenêtre du jeu elle-même porte aussi aria-modal : elle ne se bloque pas
+  const f = ecran({ dessus: [] }); await f.m.ouvre('complet'); const moi = f.m.racine.enfants[0]; moi.getClientRects = () => [1]; globalThis.document.querySelectorAll = () => [moi];
+  f.touche(`Digit${f.m.partie.offre.indexOf(0) + 1}`); assert.equal(f.m.partie.k, 1);
+});
 
 test('série en cours : « Recommencer à neuf » l\'efface, le bilan du mât la propose aussi, une garde abîmée est ignorée', () => avecStockage(async garde => {
   let e = ecran(); await e.m.ouvre('pose-marteau'); assert.match(e.texte(), /Geste 1 sur 10/); assert.equal(garde[CLE], undefined, 'rien n\'est fait : rien à garder');
