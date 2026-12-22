@@ -374,6 +374,13 @@ Suite du plan « expérience, réalisme, appareils » : deuxième passe sur l'in
 jeu ont été capturés sur un téléphone à l'horizontale (658 × 320 points), le même à la verticale et une tablette, puis
 relus un à un. Rien ne change dans la scène ni dans l'image : seulement ce qui se pose par-dessus.
 
+**Depuis la version 80, la console ne rapetisse plus.** Touches et textes gardent leur taille (44 points au moins au doigt ;
+textes de 12 points au moins, 14 sur tablette) et c'est la disposition qui change avec l'écran (`formeConsole`,
+`js/console-echelle.js`) : deux moitiés sous les pouces au téléphone couché, une colonne au téléphone droit, claviers l'un
+sous l'autre ou côte à côte sur tablette et ordinateur. La consigne nomme chaque touche par ce qui est écrit dessus
+(`nommeTouches`), et la vue place la table de la foreuse dans ce que la console laisse libre (`placeTable`). Un message
+bref ne couvre ni cette table ni la consigne. Les réductions en pour cent citées ci-dessous sont celles de la version 71.
+
 - **Console de pilotage sur téléphone** (`js/console.js`, `js/console-echelle.js`). À l'horizontale, la console IP67
   était réduite à 54 % (touches de 37 × 16 points) et la consigne « Que faire ? » se posait sur elle. La consigne tient
   maintenant dans une bande d'une ligne en haut de l'écran (un toucher la déplie en entier) et la console prend toute
