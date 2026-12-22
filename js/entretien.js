@@ -162,6 +162,7 @@ export class Entretien {
     $('#ent-btn-terminer').onclick = () => this.termine();
     $('#ent-carte-fermer').onclick = () => this.fermeCarte();
     $('#ent-fiche-fermer').onclick = () => { $('#ent-fiche').hidden = true; this.ctl.actif = true; };
+    $('#ent-fiche-terminer').onclick = () => { $('#ent-fiche-fermer').onclick(); this.termine(); };   // au téléphone, « Terminer » n'a pas de place dans la barre
     $('#ent-bilan-rejouer').onclick = () => { $('#ent-bilan').hidden = true; this.demarre(this.p.zone); };
     $('#ent-bilan-zones').onclick = () => { $('#ent-bilan').hidden = true; this.ouvre(); };
   }

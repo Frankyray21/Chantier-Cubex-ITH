@@ -216,6 +216,9 @@ test('entretien : « Menu » au milieu garde les réponses ; revenir demande si 
     for (const t of L) { repond(t, e.p.etats[t.id], 'verifie'); e.majPhase(false); }
     // « Terminer » : une question, pas le bilan
     $('#ent-btn-terminer').onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, new RegExp(`Terminer avec ${e.p.taches.length - 8} lignes sans réponse`));
+    // le même choix depuis la fiche en cours : au téléphone, la barre du haut n'a pas « Terminer »
+    $('#ent-rester').onclick(); $('#ent-carte-contenu').innerHTML = ''; $('#ent-btn-fiche').onclick(); assert.equal($('#ent-fiche').hidden, false);
+    $('#ent-fiche-terminer').onclick(); assert.equal($('#ent-fiche').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, /lignes sans réponse \?/);
     $('#ent-rester').onclick(); e.ferme(); assert.match(dits.at(-1), /^Fiche gardée/);
     // page rechargée : la zone est « en cours », et on choisit de reprendre
     e = neuf(); e.ouvre(); assert.match($('#ent-zones').innerHTML, /En cours : 8 lignes sur 76/);
