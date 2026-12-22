@@ -172,7 +172,7 @@ test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les 
   for (const [d, sens] of [[88, 1], [80, 1], [45, 1], [5, 1], [45, -1], [89, -1]]) {
     leve(d * Math.PI / 180, sens); const [a, b] = conseils(p, ch); dits.length = 0;
     p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 0.3; joue(p, 0.1); p.cmd.joyG = p.cmd.joyD = 0; joue(p, 0.2);
-    if (d > 87) { assert.match(a, /^Mât couché\./, `${d}°`); assert.deepEqual(dits, []); continue; }
+    if (d > 87) { assert.match(a, /^Mât couché\./, `${d}°`); assert.match(b, /mode TRAM.*câble 600 V : .*crochet de plastique, jamais avec les mains/, 'PRO-OP-ITH-004, point 5'); assert.deepEqual(dits, []); continue; }
     assert.match(a, /^Mât à moitié relevé\..*relevez le mât au complet pour forer/, `${d}°`); assert.match(b, /^Pour déplacer la foreuse : couchez-le d'abord sur le toit/); dit(dits, /^Mât levé : couchez le mât sur le toit/);
   }
 });

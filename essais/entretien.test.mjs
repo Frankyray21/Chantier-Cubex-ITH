@@ -35,6 +35,10 @@ test('orthographe corrigée : plus aucune faute de la fiche d\'origine', () => {
   for (const f of ['HYDRAUULIQUE', 'pallettes', 'Pignion', 'bearind', 'Reserrer', 'cylindre de', 'menseuel']) assert.ok(!texte.includes(f), f);
 });
 
+test('constat normal : aucune mesure que la fiche ne donne pas', () => {
+  for (const t of fiche.taches) if (t.normal && !t.spec) assert.doesNotMatch(t.normal, /\d\s*(PSI|bar|mm|cm|GPM|°|lb|N·m)|largeur d'un/i, t.id);
+});
+
 test('lectures : un défaut sort toujours de la spec, sinon la lecture y est, sur un cran de la vis', () => {
   const rnd = aleatoire(7);
   for (const t of fiche.taches.filter(t => t.type === 'regler')) for (let i = 0; i < 200; i++) {
