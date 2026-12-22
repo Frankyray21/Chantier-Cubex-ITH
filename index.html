@@ -156,7 +156,7 @@
   .carte.tenue { opacity: .25; }
   .carte.fantome { position: fixed; z-index: 30; pointer-events: none; box-shadow: 0 10px 30px #000c; border-color: var(--jaune); }
   .carte.juste { border-color: var(--vert); background: #1d2b21; } .carte.juste .rang { background: var(--vert); color: #06140a; }
-  .carte.faux { border-color: var(--rouge); background: #2e1c19; } .carte.faux .rang { background: var(--rouge); }
+  .carte.faux { border-color: var(--rouge); background: #2e1c19; } .carte.faux .rang { background: #b0301f; }
   #ord-resultat { min-height: 22px; margin: 10px 0 0; }
   /* manette tactile */
   #manette { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%; background: #111315cc; border: 2px solid #ffffff55; z-index: 11; touch-action: none; }
@@ -426,7 +426,7 @@
     #fiche-contenu button, #ent-carte button { min-height: 44px; }
     .btn-icone, #am-desel, .ent-x { min-width: 44px; }
     .note-clavier { display: none; }
-    #bilan .lien { padding-block: 10px; }
+    #bilan .lien { padding-block: 11px; }
   }
   /* téléphone très étroit (320 points, ou affichage agrandi) : la barre de la visite tient encore sur une rangée */
   @media (max-width: 350px) { #hud, #hud-visite { left: 6px; right: 6px; gap: 5px; } #hud-visite button, #hud button { padding: 7px 7px; font-size: 14px; } .btn-icone { min-width: 40px; } }
@@ -496,12 +496,24 @@
     /* entretien : la barre tient sur une rangée ; la carte couvrait « Menu » et la moitié de « Terminer » */
     #ent-hud { flex-wrap: nowrap; } #ent-hud button { padding: 7px 10px; white-space: nowrap; }
     #ent-hud .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ent-hud .pastille:first-child { display: none; }
+    /* ordonner : les boutons et le résultat à droite de la liste, qui montre quatre cartes (une ou deux avant, sur vingt) */
+    #ordonner .panneau { display: grid; grid-template: auto auto auto 1fr / 1fr 200px; column-gap: 12px; padding: 10px 14px; }
+    #ordonner h2, #ordonner .sous { grid-column: 1 / -1; } #ordonner .sous { font-size: 12.5px; line-height: 1.3; margin-bottom: 6px; }
+    #ordonner .defile { grid-area: 3 / 1 / 5 / 2; } #ordonner .pied { grid-area: 3 / 2; flex-wrap: wrap; margin: 0 !important; } #ordonner .pied button { flex: 1 0 auto; padding-inline: 10px; }
+    #ord-resultat { grid-area: 4 / 2; font-size: 13px; line-height: 1.35; overflow: auto; }
     #plan .panneau { padding: 8px 14px; } #plan .aide { margin: 2px 0 4px; }
     /* le message bref se posait au centre de l'écran, sur ce qu'on vise ; panneau à droite : il reste à sa gauche */
     body:not(.pilote) #toast { top: calc(62px + env(safe-area-inset-top)); bottom: auto; }
     body:is(.sim-equip, .amenager) #toast { top: 88px; right: min(390px, 53vw); max-width: calc(47vw / var(--zoom) - 16px); }
   }
   @media (max-height: 480px) and (max-width: 700px) { #ent-btn-terminer { display: none; } }
+  /* ordonner au téléphone tenu droit : cinq cartes entières au moins (trois avant) ; après « Vérifier », le résultat prend la place du mode d'emploi */
+  @media (max-width: 600px) and (min-height: 481px) {
+    #ordonner { padding: 10px; } #ordonner .panneau { height: calc(100dvh / var(--zoom) - 20px); padding: 12px; } #ordonner h2 { font-size: 18px; line-height: 1.25; }
+    #ordonner .sous { font-size: 13px; line-height: 1.3; margin-bottom: 8px; } #ordonner .pied { flex-wrap: nowrap; } #ordonner .pied button { flex: 1 1 auto; padding-inline: 8px; }
+    #cartes { gap: 5px; } .carte { padding: 7px 8px; gap: 8px; font-size: 14px; line-height: 1.3; } .carte .poignee { margin: -7px -8px -7px 0; width: 44px; }
+  }
+  @media (max-width: 600px), (max-height: 480px) { #ordonner .sous:has(~ #ord-resultat:not(:empty)) { display: none; } }
 </style>
 </head>
 <body>
