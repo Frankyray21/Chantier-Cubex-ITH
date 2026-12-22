@@ -21,7 +21,7 @@ import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
-import { installeDemarrage, installeQualite } from './demarrage.js';
+import { installeDemarrage, installeQualite, creeConfirmation } from './demarrage.js';
 import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
@@ -439,9 +439,9 @@ function prepareRenduDirect() {
     || eq.scenario && !eq.scenario.fini || Object.values(eq.etats).some(e => e.moteur !== 'arret'));
   // ---------- boutons ----------
   // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
-  // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (dans les 10 s) recharge la page et mène
+  // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (après 1 s, dans les 10 s) recharge la page et mène
   // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
-  const neuf = { id: null, fin: 0 };
+  const confirme = creeConfirmation();
   // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
   async function recharge(id, nom) {
     if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
@@ -449,13 +449,9 @@ function prepareRenduDirect() {
     location.reload();
   }
   const repart = async (id, nom, suite = '') => {
-    if (neuf.id !== id || performance.now() > neuf.fin) {
-      neuf.id = id; neuf.fin = performance.now() + 10000;
-      jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
-      return;
-    }
-    neuf.id = null;
-    await recharge(id, nom);
+    const c = confirme(id);
+    if (c === 'avertir') jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
+    if (c === 'oui') await recharge(id, nom);
   };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }

@@ -129,3 +129,19 @@ export function installeQualite({ sel, bouton, enCours, rechargeable, garde, dit
     else if (enCours()) previent(); else essaie(false);
   });
 }
+
+/**
+ * « Touchez encore pour confirmer » (v82) : le premier toucher d'un bouton affiche l'avertissement, le second agit. Un double toucher
+ * (doigt qui rebondit, double clic) effaçait la partie avant qu'on ait pu lire : le second ne compte qu'après une seconde, et
+ * pendant dix. Une touche Entrée tenue enfoncée répète le clic : tant que les clics se suivent de près, ils ne confirment rien.
+ * Renvoie demande(id) : 'avertir' (afficher le message), 'attendre' (trop vite : le message reste à l'écran) ou 'oui'.
+ */
+export function creeConfirmation({ horloge = () => performance.now(), mini = 1000, maxi = 10000, suite = 300 } = {}) {
+  let qui = null, averti = 0, dernier = 0;
+  return id => {
+    const t = horloge(), depuis = t - dernier; dernier = t;
+    if (qui !== id || t - averti > maxi) { qui = id; averti = t; return 'avertir'; }
+    if (t - averti < mini || depuis < suite) return 'attendre';
+    qui = null; return 'oui';
+  };
+}

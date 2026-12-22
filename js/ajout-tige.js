@@ -16,6 +16,7 @@ import { hauteurSol } from './sol.js';
 import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { trajet, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
 import { chemin } from './chemin.js';
+import { creeConfirmation } from './demarrage.js';
 
 const X_TABLE = X_JOINT, TOL = 0.035;   // coche à la table, à ± 3,5 cm (pilotage.js)
 const BROCHE = 0.076;                   // la broche dépasse l'épaulement de la tige (modèle de la tige, m)
@@ -234,21 +235,21 @@ export function commenceAjout(p) {
 // ---------- départ au menu ----------
 /**
  * Bouton « Ajouter une tige » de la tuile « Piloter ». La foreuse garde son état (simulation continue) : quand un autre exercice
- * ou un cycle de tiges est commencé, le premier toucher le dit, le second (dans les 10 s) repart d'un chantier neuf sur le
+ * ou un cycle de tiges est commencé, le premier toucher le dit, le second (après 1 s, dans les 10 s) repart d'un chantier neuf sur le
  * départ demandé. L'inverse aussi : « Train dans le trou » ou « Mât couché » touché pendant qu'on ajoute une tige. Le reste
  * de la tuile garde ses propres règles (main.js).
  */
 export function installeDepartAjout({ tuile, pilote, empeche, commence, repart, entre, toast, horloge = () => performance.now() }) {
-  const neuf = { id: null, fin: 0 };
+  const confirme = creeConfirmation({ horloge });
   tuile.addEventListener('click', e => {
     const b = e.target.closest('button') || tuile.querySelector('#btn-piloter-forage'), ajout = b.id === 'btn-piloter-ajout', p = pilote();
     if (!ajout && !(p.prend && p.ajout)) return;
     e.stopImmediatePropagation();
     const non = empeche(); if (non) { toast(non, 3600); return; }
     if (p.prend ? ajout !== !!p.ajout : commence()) {
-      if (neuf.id === b.id && horloge() < neuf.fin) { repart(b.id); return; }
-      neuf.id = b.id; neuf.fin = horloge() + 10000;
-      toast(`${p.prend ? 'Un autre exercice est commencé à la console' : 'Le cycle de tiges est commencé'} : la foreuse garde son état. Touchez encore ce bouton pour repartir d'un chantier neuf.`, 8000);
+      const c = confirme(b.id);
+      if (c === 'avertir') toast(`${p.prend ? 'Un autre exercice est commencé à la console' : 'Le cycle de tiges est commencé'} : la foreuse garde son état. Touchez encore ce bouton pour repartir d'un chantier neuf.`, 8000);
+      if (c === 'oui') repart(b.id);
       return;
     }
     entre();

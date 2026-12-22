@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { installeQualite } from '../js/demarrage.js';
+import { creeConfirmation, installeQualite } from '../js/demarrage.js';
 
 const NOMS = { auto: 'Auto (selon l\'appareil)', haute: 'Haute (ordinateur)', mobile: 'Tablette', legere: 'Économie (téléphone, batterie)' };
 function menu({ depart = 'auto' } = {}) {
@@ -54,4 +54,19 @@ test('qualité dans la page : le menu suit cette règle, avec les mêmes moyens 
   assert.match(main, /installeQualite\(\{ sel, bouton: oui, enCours: \(\) => partieEnCours\(\) \|\| \$\('#accueil'\)\.hidden, rechargeable: \(\) => horsLigne\.rechargeable\(\)/);
   assert.match(main, /partieEnCours = \(\) => !!\(ch\.pilote\?\.prend/);
   assert.equal(main.match(/location\.(replace|reload)\(/g).length, 4, 'perte de la carte graphique (2), qualité, chantier neuf : aucun autre rechargement');
+});
+
+test('second toucher de confirmation : refusé avant une seconde, bon ensuite pendant dix secondes, un bouton à la fois', () => {
+  let t = 5000; const demande = creeConfirmation({ horloge: () => t });
+  for (const d of [0, 80, 200, 400, 700]) { t += 20000; assert.equal(demande('a'), 'avertir'); t += d; assert.equal(demande('a'), 'attendre', `double toucher à ${d} ms`); t += 1000 - d; assert.equal(demande('a'), 'oui', 'une seconde après l\'avertissement'); }
+  assert.equal(demande('a'), 'avertir', 'une confirmation ne sert qu\'une fois');
+  t += 9900; assert.equal(demande('a'), 'oui'); demande('a'); t += 10001; assert.equal(demande('a'), 'avertir', 'trop tard : l\'avertissement revient');
+  t += 20000; demande('a'); for (let i = 0; i < 200; i++) { t += 33; assert.equal(demande('a'), 'attendre', 'touche Entrée tenue : elle ne confirme pas'); } t += 1000; assert.equal(demande('a'), 'oui');
+  t += 3000; assert.equal(demande('b'), 'avertir', 'un autre bouton a son propre avertissement'); t += 3000; assert.equal(demande('a'), 'avertir');
+});
+
+test('départs à neuf : tous passent par la même confirmation', async () => {
+  const lis = f => readFile(new URL('../js/' + f, import.meta.url), 'utf8'), main = await lis('main.js');
+  assert.match(main, /const confirme = creeConfirmation\(\);\s+\/\/ sans réseau/); assert.match(await lis('ajout-tige.js'), /const confirme = creeConfirmation\(\{ horloge \}\);/);
+  assert.doesNotMatch(main + await lis('ajout-tige.js'), /neuf\.fin/);
 });

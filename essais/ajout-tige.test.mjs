@@ -217,7 +217,7 @@ test('départ au menu : l\'exercice s\'ouvre ; un autre exercice ou un cycle com
   // autre exercice à la console, puis l'inverse : on ajoute une tige, et on touche un autre départ ou la tuile
   etat.prend = true; t += 20000; dit.length = 0; touche('btn-piloter-ajout'); assert.match(dit.pop(), /autre exercice est commencé/);
   etat.ajout = {}; touche('btn-piloter-ajout'); assert.equal(ouvre, 2, 'même exercice : la console reprend');
-  for (const id of ['btn-piloter-transport', null]) { t += 20000; repart.length = 0; assert.ok(!touche(id)); assert.match(dit.pop(), /autre exercice/); touche(id); assert.deepEqual(repart, [id || 'btn-piloter-forage']); }
+  for (const id of ['btn-piloter-transport', null]) { t += 20000; repart.length = 0; assert.ok(!touche(id)); assert.match(dit.pop(), /autre exercice/); touche(id); t += 400; touche(id); assert.deepEqual(repart, [], 'double toucher : l\'avertissement reste, la partie aussi'); t += 700; touche(id); assert.deepEqual(repart, [id || 'btn-piloter-forage']); }
   // deux boutons différents touchés de suite : chacun demande son second toucher
   t += 20000; repart.length = 0; touche('btn-piloter-transport'); touche(null); assert.deepEqual(repart, []); assert.equal(ouvre, 2);
 });
