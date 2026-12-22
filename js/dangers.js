@@ -207,8 +207,11 @@ export const SCENARIOS = {
       dep(ch.couvercleMonterie, 160, -20, 0);
       const t = ch.trouMonterie.position; ch.aide.position.set(t.x + 0.85, 0, t.z + 0.1); ch.aide.rotation.set(0, -Math.PI / 2, 0);
       ch.posture(ch.aide, 'mains');
-      // harnais porté (posé sur les épaules), longe non reliée au bloc
-      const h = ch.harnais; h.position.set(ch.aide.position.x, 0.62, ch.aide.position.z); h.rotation.set(0, -Math.PI / 2, 0);
+      // harnais porté, l'anneau dorsal au milieu du dos, penché comme lui (il était 12 cm derrière le dos, de travers) ; il est
+      // élargi au torse. La longe pend de l'anneau, son bout libre : elle n'est reliée ni au bloc ni à un ancrage.
+      const h = ch.harnais, dos = 18 * RAD; h.position.set(ch.aide.position.x + 0.10, 0.65, ch.aide.position.z); h.scale.set(1.22, 1, 1.22);
+      h.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), dos).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -72.6 * RAD));
+      const b = ch.longeBas; if (b) { h.updateWorldMatrix(true, false); b.quaternion.copy(h.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)); }
     },
   },
   D20: {
