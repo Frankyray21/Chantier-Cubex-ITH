@@ -848,7 +848,9 @@ export class Chantier {
         if (!meme) {
           estampe++; liste = [];
           b.setFromObject(o);
-          if (!b.isEmpty() && b.min.y < 0.35 && b.max.x - b.min.x < 30) {
+          // plus de 30 m : c'est le sol de la galerie. Les cônes retournés, réunis en un seul maillage de 34 m, comptent quand même :
+          // sans eux, le relief recouvrait 17 trous sur 26 (jusqu'à 18 cm)
+          if (!b.isEmpty() && b.min.y < 0.35 && (b.max.x - b.min.x < 30 || o.userData.poseAuSol)) {
             const pos = o.geometry.attributes.position;
             if (o.isSkinnedMesh || o.isInstancedMesh || pos.count > 400000) boite(b);
             else sommetsBas(o);
@@ -1139,6 +1141,7 @@ export class Chantier {
       if (!geo) continue;
       const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || liste.length);
       r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.matrixAutoUpdate = false;
+      if (liste.every(m => m.userData.poseAuSol)) r.userData.poseAuSol = true;   // le sol reste plat dessous (majReliefSol)
       this.scene.add(r);
       const estOcc = occ.has(liste[0]);
       for (const m of liste) { m.removeFromParent(); if (estOcc) { const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1); } }
@@ -1500,7 +1503,7 @@ export class Chantier {
      [34.76, 1.76], [35.53, -2.00]].forEach(([x, z], i) => {
       const c = modeleCone.clone(true); c.name = 'Cone_Inverse_' + (i + 1); c.userData = {}; this.scene.add(c);
       c.position.set(x, 0.008, z); c.rotation.set(Math.PI, i * 0.7, 0);   // retourné : base en haut, à ras du sol
-      c.traverse(m => { m.userData = {}; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
+      c.traverse(m => { m.userData = { poseAuSol: true }; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
     });
     const cas = ['SM_SEC_Casing_Rouge_1', 'SM_SEC_Casing_Rouge_2', 'SM_SEC_Casing_Rouge_3'].map(s);
     [[700, 222], [645, 205], [765, 232]].forEach(([X, Y], i) => { this.place(cas[i], X, Y, -13); trou(X, Y, 0.07); });

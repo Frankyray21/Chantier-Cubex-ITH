@@ -167,3 +167,12 @@ test('câble 600 V : à hauteur de poitrine entre ses crochets ; D02 ne décroch
   ch.scene.traverseVisible(o => { for (let i = 0, p = o.geometry?.attributes.position; p && i < p.count; i++) { o.localToWorld(v.fromBufferAttribute(p, i)); if (v.x > 9.5 && v.x < 12.1) auMur++; } });
   assert.equal(auMur, 0, 'D02 : le tronçon tombé ne se voit plus au mur');
 });
+
+test('trous déjà forés : le sol reste plat autour des cônes retournés, même réunis en un seul maillage de 34 m', async () => {
+  const { Chantier } = await import('../js/scene.js'), { hauteurSol, RELIEF } = await import('../js/sol.js');
+  const ch = Object.assign(Object.create(Chantier.prototype), { acteurs: {}, trous: [], occultants: [], scene: new THREE.Scene(), eclats3D: true }); RELIEF.uEau.value ||= {};
+  const matiere = new THREE.MeshStandardMaterial(), places = [[1.91, -2.15], [2.46, -2.15], [24.83, 1.88], [35.53, -2.0]];
+  for (const [x, z] of places) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.01, 0.24), matiere); m.position.set(x, 0.003, z); m.userData = { poseAuSol: true }; ch.scene.add(m); }
+  ch.fusionneDecor(); assert.equal(ch.scene.children.length, 1, 'un seul maillage'); ch.majReliefSol();
+  for (const [x, z] of places) for (const [a, b] of [[0, 0], [0.12, 0.12], [-0.12, 0.12], [0.12, -0.12], [-0.12, -0.12]]) { const h = hauteurSol(x + a, z + b); assert.ok(Math.abs(h) < 0.008, `sol à ${(h * 100).toFixed(1)} cm sur le trou (${x} ; ${z})`); }
+});
