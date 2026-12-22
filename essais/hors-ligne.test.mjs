@@ -1,6 +1,6 @@
 // Essais de la fenêtre « Hors ligne » (js/hors-ligne.js) dans un faux navigateur : node --test essais/hors-ligne.test.mjs
 //  1) nouvelle version publiée, réseau coupé pendant « Télécharger » : l'ancienne version reste entière dans l'appareil
-//     (jamais un mélange des deux), la fenêtre ne la dit pas complète, et l'essai suivant finit le travail ;
+//     (jamais un mélange des deux), la fenêtre ne la dit pas complète, et l'essai suivant ne redemande que le reste ;
 //  2) « Valider » pendant qu'une nouvelle version est publiée : rien n'est retiré de l'appareil ;
 //  3) appareil plein : le message parle de place, pas de réseau ;
 //  4) fichier abîmé : retiré et signalé, comme avant ;
@@ -23,7 +23,7 @@ function appareil() {
     delete: async u => m.delete(typeof u === 'string' ? u : u.url), keys: async () => [...m.keys()].map(url => ({ url })) }; };
   const el = {}, element = () => ({ hidden: true, textContent: '', className: '', disabled: false, style: {}, enfants: [], replaceChildren() { this.enfants = []; }, appendChild(x) { this.enfants.push(x); return x; } });
   Object.assign(globalThis, { window: globalThis, location: new URL(BASE + 'index.html'), addEventListener() { }, document: { querySelector: s => el[s] ||= element(), createElement: element },
-    caches: { open: async n => ouvre(n), delete: async n => magasins.delete(n) },
+    caches: { open: async n => ouvre(n), has: async n => magasins.has(n), delete: async n => magasins.delete(n) },
     fetch: async u => { const f = String(u).split('?')[0]; E.demandes.push(f); if (E.coupe(f)) throw new TypeError('Failed to fetch');
       if (f === 'hors-ligne.json') return new Response(JSON.stringify(E.site.liste)); const t = E.site.contenu[f]; return t === undefined ? new Response('', { status: 404 }) : new Response(t); } });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, serviceWorker: { register: async () => { }, controller: null }, storage: { persist: async () => true } } });
@@ -48,12 +48,21 @@ test('nouvelle version, réseau coupé en route : l\'ancienne reste entière, pu
   await H.telecharger();
   assert.match(E.etat(), /interrompu/); assert.match(E.etat(), /Reconnectez-vous/);
   assert.deepEqual(await E.dedans(), V1.contenu, 'mélange de deux versions dans l\'appareil');
-  assert.deepEqual(E.caches(), ['cubex-site'], 'les fichiers en attente ne prennent plus de place');
-  await H.resume(); assert.match(E.etat(), /3 fichiers à prendre/);
+  // la page et a.js, déjà pris et vérifiés, attendent la suite à part : il reste un fichier, au singulier
+  await H.resume(); assert.match(E.etat(), /Nouvelle version 2 : 1 fichier à prendre/); assert.match(E.badge(), /à télécharger/);
   E.coupe = () => false; E.demandes.length = 0;
   await H.telecharger();
   assert.deepEqual(await E.dedans(), V2.contenu); assert.match(E.etat(), /^✓ Validé/); assert.match(E.badge(), /v2 validée/);
-  assert.ok(!E.demandes.includes('modeles/m.glb'), 'un fichier inchangé n\'est pas redemandé');
+  assert.deepEqual(E.demandes.filter(f => f !== 'hors-ligne.json'), ['js/b.js'], 'seul le fichier qui manque est redemandé');
+  assert.deepEqual(E.caches(), ['cubex-site'], 'les fichiers en attente ne prennent plus de place');
+});
+
+test('nouvelle version coupée en route, puis une autre publiée : rien de la version sautée n\'entre dans l\'appareil', async () => {
+  const { E, H } = await pret(), V3 = publie(3, { ...V2.contenu, 'index.html': 'page trois' });
+  E.site = V2; E.coupe = f => f === 'js/b.js'; await H.telecharger();
+  E.site = V3; E.coupe = () => false; E.demandes.length = 0; await H.telecharger();
+  assert.deepEqual(await E.dedans(), V3.contenu); assert.match(E.badge(), /v3 validée/); assert.deepEqual(E.caches(), ['cubex-site']);
+  assert.deepEqual(E.demandes.filter(f => f !== 'hors-ligne.json').sort(), ['index.html', 'js/b.js']);   // a.js n'a pas changé de la 2 à la 3
 });
 
 test('« Valider » alors qu\'une nouvelle version est publiée : rien n\'est retiré', async () => {
@@ -66,6 +75,7 @@ test('appareil plein : le message parle de place, pas de réseau', async () => {
   const E = appareil(), H = installeHorsLigne({}); E.plein = (n, u) => /m\.glb/.test(u);
   await H.telecharger();
   assert.match(E.etat(), /plus assez de place/); assert.doesNotMatch(E.etat(), /Reconnectez/);
+  assert.deepEqual(E.caches(), ['cubex-site'], 'la place des fichiers en attente est rendue');
 });
 
 test('fichier abîmé : retiré, signalé, puis repris', async () => {

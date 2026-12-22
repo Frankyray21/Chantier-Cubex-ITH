@@ -48,25 +48,31 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   // sous terre, tombait sur la page d'erreur du navigateur. La page vient de les charger : ils sont repris du cache du
   // navigateur s'ils y sont (empreinte vérifiée), du réseau sinon. S'ils n'arrivent pas, l'installation se fait quand même.
   const coeur = [...apres.keys()].filter(f => /^(index\.html$|js\/|vendor\/|donnees\/)/.test(f) && !present.has(f) && !aPrendre.includes(f));
-  await caches.delete(RESERVE);
+  // Réseau coupé en route : les fichiers déjà pris et vérifiés restent dans la réserve, l'essai suivant ne redemande que le
+  // reste (une grosse mise à jour coupée repartait de zéro à chaque fois). Rangés à leur empreinte, donc jamais confondus
+  // avec ceux d'une autre version ; ceux qui ne servent plus sont jetés.
+  const reserve = await caches.open(RESERVE), place = f => cle(f) + '?hl=' + apres.get(f), utiles = new Set(aPrendre.map(place)), pretes = new Set();
+  for (const r of await reserve.keys()) { if (utiles.has(r.url)) pretes.add(r.url); else await reserve.delete(r); }
   try {
-    const reserve = await caches.open(RESERVE);
     let i = 0;
     const suivant = async () => {
       while (i < aPrendre.length) {
         const f = aPrendre[i++];
-        await reserve.put(cle(f), await prend(f, apres.get(f)));
+        if (!pretes.has(place(f))) await reserve.put(place(f), await prend(f, apres.get(f)));
       }
     };
-    await Promise.all([suivant(), suivant(), suivant(), suivant()]);
+    // les quatre files vont au bout avant d'abandonner : ce qui est en train d'arriver est gardé
+    const rate = (await Promise.allSettled([suivant(), suivant(), suivant(), suivant()])).find(x => x.status === 'rejected');
+    if (rate) throw rate.reason;
     // fichiers retirés ou changés : sortis du cache, sauf ceux qu'on remplace juste après
     const pris = new Set(aPrendre);
     for (const r of await cache.keys()) {
       const f = cheminDe(r);
       if (f && !pris.has(f) && (!apres.has(f) || avant.get(f) !== apres.get(f))) await cache.delete(r);
     }
-    for (const f of aPrendre) await cache.put(cle(f), await reserve.match(cle(f)));
-  } finally { await caches.delete(RESERVE); }
+    for (const f of aPrendre) await cache.put(cle(f), await reserve.match(place(f)));
+  } catch (e) { if (e?.name === 'QuotaExceededError') await caches.delete(RESERVE); throw e; }   // appareil plein : la place est rendue
+  await caches.delete(RESERVE);
   if (etat?.complet) {
     // la version précédente était validée et chaque fichier remplacé vient d'être vérifié : celle-ci l'est aussi
     const valide = etat.valide && etat.valide === vieux?.empreinte ? neuf.empreinte : etat.valide;
