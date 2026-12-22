@@ -738,8 +738,9 @@ export class Chantier {
     // (v34) les 6 tiges 5 1/2 po appuyées à la paroi sont retirées : jamais de tige accotée au mur (archive/LISEZMOI.md)
     taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
     taches.push(this.pose('SM_Chariot_Chaine.glb', 1150, 105, 0, 90).then(o => this.chaine = o));
-    taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 13.5, 90).then(o => this.marteau = o));
-    taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 135.5, 90).then(o => this.driverSub = o));
+    // le marteau (211 lb) repose sur la pelle du chariot (dessus à 0,6 cm du sol) ; il flottait 13 cm plus haut
+    taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 0.7, 90).then(o => this.marteau = o));
+    taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 122.7, 90).then(o => this.driverSub = o));
     taches.push(this.pose('SM_Bit_6po.glb', 1060, 160, 0).then(o => this.bit6 = o));
     taches.push(this.pose('SM_Bit_10po.glb', 1068, 205, 0));
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
