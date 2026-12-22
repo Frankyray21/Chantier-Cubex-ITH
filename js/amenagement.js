@@ -221,7 +221,8 @@ function fusionneModele(racine, creux) {
 
 // ---------- éditeur ----------
 export class Amenagement {
-  constructor(ch, ctl, { camera, majOmbres, toast }) {
+  constructor(ch, ctl, { camera, majOmbres, toast, enPartie = () => false }) {
+    this.enPartie = enPartie;   // un autre mode que la visite libre ou « Aménager » est commencé
     this.ch = ch; this.ctl = ctl; this.cam = camera; this.majOmbres = majOmbres; this.toast = toast;
     this.actif = false; this.sel = null; this.prise = null;
     this.ray = new THREE.Raycaster(); this.ndc = new THREE.Vector2();
@@ -261,7 +262,11 @@ export class Amenagement {
     this.majCatalogue();
   }
 
-  ouvre() { this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager'); this.majCatalogue(); this.majZones(); }
+  ouvre() {
+    this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager');
+    for (const e of this.liste.filter(x => x.aPoser)) this.pose(e);   // arrivé pendant une partie : posé maintenant
+    this.majCatalogue(); this.majZones();
+  }
   ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; this.majZones(); }
 
   // (v49) la zone de travail du RodBot au sol ne sert qu'à l'installer : visible seulement pendant l'aménagement
@@ -451,7 +456,15 @@ export class Amenagement {
       this.charge = true;
       try { e = await this.cree(type); } finally { this.charge = false; }
       if (!e) return;
+      this.attendus = this.attendus?.filter(s => s.type !== type);
+      // (v81) une partie est commencée pendant le chargement : rien n'apparaît devant le joueur, il sera posé au retour dans « Aménager »
+      if (this.enPartie?.()) { e.aPoser = true; e.racine.visible = false; this.fin(e); return; }
     }
+    this.pose(e);
+  }
+
+  pose(e) {
+    const t = TYPE[e.type]; e.aPoser = false; e.racine.visible = true;
     this.poseDevant(e);
     // « Terminer » touché pendant le chargement : l'équipement est posé, sans rester choisi (cadre jaune) hors du panneau
     this.fin(e); if (this.actif) this.choisit(e); this.majCatalogue();
@@ -566,6 +579,7 @@ export class Amenagement {
       const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible };
       if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
     }
+    if (this.attendus) o.a.push(...this.attendus);   // pas encore chargés, ou modèle qui n'est pas arrivé
     return o;
   }
   sauve() { try { localStorage.setItem(CLE, JSON.stringify(this.etat())); } catch (_) { /* stockage indisponible */ } }
@@ -576,16 +590,18 @@ export class Amenagement {
     if (!o) return;
     const applique = (e, s) => { e.racine.position.fromArray(s.p); e.racine.quaternion.fromArray(s.q); e.racine.visible = s.v !== false; };
     for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
-    for (const s of o.a || []) {
-      if (!TYPE[s.type]) continue;
-      if (s.v === false) continue;   // équipement ajouté puis retiré : rien à recharger
-      const e = await this.cree(s.type); if (e) applique(e, s);
+    // équipement ajouté puis retiré (v === false) : rien à recharger. (v81) Modèle qui n'arrive pas (réseau coupé) : l'équipement
+    // reste dans la place gardée, et il revient à un prochain démarrage ; il en sortait pour de bon.
+    this.attendus = (o.a || []).filter(s => TYPE[s.type] && s.v !== false);
+    for (const s of [...this.attendus]) {
+      const e = await this.cree(s.type); if (e) { applique(e, s); this.attendus.splice(this.attendus.indexOf(s), 1); }
     }
     this.fin(); this.majCatalogue();
   }
 
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés
   origine() {
+    this.attendus = [];
     for (const e of this.liste.filter(x => x.ajoute)) {
       e.racine.removeFromParent(); this.liste.splice(this.liste.indexOf(e), 1);
       // son emprise sort de la liste des obstacles (elle y restait, vide, à chaque remise à l'origine)
