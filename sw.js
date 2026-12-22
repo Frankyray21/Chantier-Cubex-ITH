@@ -5,7 +5,7 @@
 // - Nouvelle version publiée : seuls les fichiers dont l'empreinte a changé sont téléchargés, à part, puis mis en service tous
 //   d'un coup. Hors réseau, réseau coupé en route ou appareil éteint, une seule version est en service, entière.
 // La version Unreal (unreal/) a son propre service worker : on n'y touche pas.
-const EMPREINTE = '81-15461c1c2d319a57';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
+const EMPREINTE = '81-169080ee2c4e7488';   // écrite par outils/manifeste-hors-ligne.mjs : change à chaque contenu publié
 const CACHE = 'cubex-site';
 const MANIFESTE = 'hors-ligne.json';
 const ETAT = '__etat-hors-ligne';          // { complet, version, empreinte } : écrit par la page après un téléchargement complet
@@ -109,17 +109,17 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   // sous terre, tombait sur la page d'erreur du navigateur. La page vient de les charger : ils sont repris du cache du
   // navigateur s'ils y sont (empreinte vérifiée), du réseau sinon. S'ils n'arrivent pas, l'installation se fait quand même.
   const coeur = [...apres.keys()].filter(f => /^(index\.html$|js\/|vendor\/|donnees\/)/.test(f) && !present.has(f) && !aPrendre.includes(f));
-  const prendCoeur = (la, ou) => Promise.all(coeur.filter(f => !la.has(ou(f))).map(f => prend(f, apres.get(f), cle(f), 'force-cache').catch(() => prend(f, apres.get(f))).then(r => (vieux ? reserve : cache).put(ou(f), r)).catch(() => { })));
-  const reserve = await caches.open(RESERVE), ici = f => place(f, apres.get(f));
+  const prendCoeur = (la, ou, dans) => Promise.all(coeur.filter(f => !la.has(ou(f))).map(f => prend(f, apres.get(f), cle(f), 'force-cache').catch(() => prend(f, apres.get(f))).then(r => dans.put(ou(f), r)).catch(() => { })));
+  const ici = f => place(f, apres.get(f));
   if (!vieux && !aPrendre.length) {
     // première installation : rien n'est en service, les fichiers vont droit à leur place
     await caches.delete(RESERVE); await cache.put(cle(MANIFESTE), json(neuf));
-    await prendCoeur(new Set(), cle); await self.skipWaiting(); return;
+    await prendCoeur(new Set(), cle, cache); await self.skipWaiting(); return;
   }
   // Réseau coupé en route : les fichiers déjà pris et vérifiés restent dans la réserve, l'essai suivant ne redemande que le
   // reste (une grosse mise à jour coupée repartait de zéro à chaque fois). Rangés à leur empreinte, donc jamais confondus
   // avec ceux d'une autre version ; ceux qui ne servent plus sont jetés.
-  const utiles = new Set([...aPrendre, ...coeur].map(ici)), pretes = new Set();
+  const reserve = await caches.open(RESERVE), utiles = new Set([...aPrendre, ...coeur].map(ici)), pretes = new Set();
   await reserve.delete(cle(ECHANGE));
   for (const r of await reserve.keys()) { if (utiles.has(r.url)) pretes.add(r.url); else if (!enPlace(r, avant)) await reserve.delete(r); }
   try {
@@ -133,11 +133,11 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     // les quatre files vont au bout avant d'abandonner : ce qui est en train d'arriver est gardé
     const rate = (await Promise.allSettled([suivant(), suivant(), suivant(), suivant()])).find(x => x.status === 'rejected');
     if (rate) throw rate.reason;
-    await prendCoeur(pretes, ici);
+    await prendCoeur(pretes, ici, reserve);
     // Tout est-il là, et prêt pour la version encore en service ? Sinon (réserve vidée, « Télécharger » passé avant), on
     // recommence au prochain passage ; ce qui est pris n'est pas redemandé.
-    const la = new Set((await (await caches.open(RESERVE)).keys()).map(r => r.url)), service = (await lisJson(cache, MANIFESTE))?.empreinte;
-    if (service !== neuf.empreinte && (service !== vieux?.empreinte || !aPrendre.every(f => la.has(ici(f))))) throw new Error('mise à jour à reprendre');
+    const la = new Set((await (await caches.open(RESERVE)).keys()).map(r => r.url)), sert = (await lisJson(cache, MANIFESTE))?.empreinte;
+    if (sert !== neuf.empreinte && (sert !== vieux?.empreinte || !aPrendre.every(f => la.has(ici(f))))) throw new Error('mise à jour à reprendre');
     // la version précédente était validée et chaque fichier remplacé vient d'être vérifié : celle-ci l'est aussi
     const valide = etat?.valide && etat.valide === vieux?.empreinte ? neuf.empreinte : etat?.valide;
     await reserve.put(cle(ECHANGE), json({ de: vieux?.empreinte ?? null, liste: neuf,
@@ -147,7 +147,11 @@ self.addEventListener('install', e => e.waitUntil((async () => {
 })()));
 
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const n of [RESERVE, ATTENTE]) try { if (await metEnService(n)) await rangeReserve(n); } catch (_) { }   // plus de place : l'ancienne version sert encore, entière ; repris à la prochaine ouverture
+  const range = [];
+  for (const n of [RESERVE, ATTENTE]) try { if (await metEnService(n)) range.push(rangeReserve(n).catch(() => { })); } catch (_) { }   // plus de place : l'ancienne version sert encore, entière ; repris à la prochaine ouverture
+  // les demandes d'une page déjà ouverte attendent la fin d'« activate » : deux secondes au plus. Le rangement continue après, ou à
+  // la prochaine ouverture ; d'ici là, les fichiers sont servis de la réserve.
+  if (range.length) await Promise.race([Promise.all(range), new Promise(r => setTimeout(r, 2000))]);
   service = null; await self.clients.claim();
 })()));
 
