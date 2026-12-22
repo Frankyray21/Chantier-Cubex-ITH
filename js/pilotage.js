@@ -92,6 +92,12 @@ export class Pilotage {
     this.support = de(f08, '25').map(p => ({ p, z: p.position.z }));
     this.brides = de(f08, '23');                 // bride de l'actionneur rotatif : tourne avec le mât (pivot)
     this.mobilesRepli = this.repli.mobiles.filter(o => o !== this.mat14);
+    // milieu des deux chenilles (F05), dans le repère de la foreuse : c'est autour de lui qu'elle tourne (mode TRAM)
+    const b = new THREE.Box3(); this.cubex.updateWorldMatrix(true, true);
+    for (const c of this.cubex.children) if (c.userData.partRef === 'F05') b.expandByObject(c);
+    this.milieu = b.isEmpty() ? new THREE.Vector3() : this.cubex.worldToLocal(b.getCenter(new THREE.Vector3())).setY(0);
+    // axe du trou mât debout (le modèle est monté dans cette pose), dans le repère de la foreuse
+    this.axe0 = this.cubex.worldToLocal(this.mat14.localToWorld(new THREE.Vector3(X_JOINT, MAST.rodY, 0)));
     // stingers (F15 rep. 38, F19 UPPER / LOWER STING) : tige chromée et patin, dans le repère du mât, côté -Z
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 1, roughness: 0.18 });
     const acier = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, metalness: 0.7, roughness: 0.55 });
@@ -198,7 +204,7 @@ export class Pilotage {
     if (mode === 'miseEnPlace' && !bloque) this.miseEnPlace(dir, dt);
     // ---- chenilles ----
     if (mode === 'chenilles' && !bloque) this.chenilles(c.joyG, c.joyD, dt);
-    else this.efface('mat');
+    else { this.efface('mat'); this.arreteChenilles(); }   // groupe arrêté, arrêt d'urgence ou autre mode : la foreuse s'immobilise
 
     // ---- forage : slips, centreur ----
     if (mode === 'forage' && !bloque) {
@@ -318,15 +324,35 @@ export class Pilotage {
   // ---------- chenilles (mode TRAM) ----------
   chenilles(g, d, dt) {
     const s = this.s;
-    if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { if (this.roule) { this.roule = false; this.onDeplace?.(true); } return; }
+    if (!(Math.abs(g) > 0.08 || Math.abs(d) > 0.08)) { this.arreteChenilles(); return; }
     if (s.bascule < BASCULE_TRANSPORT - 0.05) { this.alarme('mat', 'Mât levé : couchez le mât sur le toit avant de déplacer la foreuse.', true); return; }
     this.efface('mat');
-    const vg = g * 0.45, vd = d * 0.45, v = (vg + vd) / 2, om = (vd - vg) / 1.5;   // voie des chenilles ≈ 1,5 m
     const r = this.racine; if (!r) return;
-    const av = new THREE.Vector3(1, 0, 0).applyQuaternion(r.quaternion);
-    r.position.addScaledVector(av, v * dt);
-    r.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), om * dt);
-    this.roule = true; this.onDeplace?.(false);
+    if (!this.roule) { this.roule = true; this.voie = this.releveVoie?.() || null; }   // ce qui est autour d'elle au départ
+    const vg = g * 0.45, vd = d * 0.45, v = (vg + vd) / 2, om = (vd - vg) / 1.5;   // voie des chenilles ≈ 1,5 m
+    r.updateMatrixWorld(true);
+    const p0 = r.position.clone(), q0 = r.quaternion.clone(), M0 = r.matrixWorld.clone().invert();
+    // elle avance dans son axe et tourne autour du milieu de ses chenilles (elle tournait autour de l'origine de la
+    // galerie : 4 m plus loin, elle glissait de côté de plus de 2 m par seconde)
+    const av = new THREE.Vector3(1, 0, 0).applyQuaternion(r.quaternion), C = this.cubex.localToWorld(this.milieu.clone());
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), om * dt);
+    r.position.sub(C).applyQuaternion(q).add(C).addScaledVector(av, v * dt);
+    r.quaternion.premultiply(q);
+    this.borne?.();   // elle reste entre les parois
+    const o = this.voie?.bute();
+    if (o) {   // arrêt net : elle reste où elle était, l'obstacle aussi
+      r.position.copy(p0); r.quaternion.copy(q0); r.updateMatrixWorld(true);
+      this.alarme('voie', o.texte || `${o.nom} : la foreuse s'arrête.`, true);
+      return;
+    }
+    this.efface('voie');
+    r.updateMatrixWorld(true);
+    this.onDeplace?.(false, M0.premultiply(r.matrixWorld));   // déplacement de cette image (monde → monde)
+  }
+  arreteChenilles() {
+    this.efface('voie');
+    if (!this.roule) return;
+    this.roule = false; this.voie = null; this.onDeplace?.(true);
   }
 
   // ---------- slips (tables) ----------

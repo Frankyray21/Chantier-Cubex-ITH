@@ -12,6 +12,7 @@ const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cy
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
 const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
+const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -28,6 +29,7 @@ function monte({ transport = false } = {}) {
   const anim = { corps: { chariot: [{ p: libre(), base: new THREE.Vector3(MAST.carriageX, 0, 0) }], saver: libre(), fut: libre(), bascule: [], verins: [], haut: haut.children[0], bas } };
   // le mât debout a son axe X vers le haut ; l'extension le fait glisser le long de cet axe
   const repli = { mobiles: [mat14], poser: ({ bascule, extension }) => { mat14.rotation.set(0, 0, Math.PI / 2 + bascule); mat14.position.set(2.64, 0.15 + EXT_FORAGE - extension, 0); } };
+  repli.poser({ bascule: 0, extension: EXT_FORAGE });   // le modèle est monté mât debout
   const aide = G(), foreur = G(), rackTiges = G(); rackTiges.userData = { prochain: 0, capacite: 4 };
   aide.position.set(12, 0, 0); foreur.position.set(3.8, 0, -2.2); scene.add(aide, foreur, rackTiges);
   const ch = { scene, cubex, aide, foreur, rackTiges, poseForeur() { }, etatInitial: new Map() };
@@ -73,4 +75,56 @@ test('extension du mât : elle s\'arrête quand le patin d\'un stinger touche le
   assert.ok(p.s.extension < ext - 0.05, 'le mât a remonté'); assert.ok(p.jeuToit() - p.s.stingHaut > -1e-9, 'patin au roc, pas dedans');
   // tout rentré : course complète
   tient(p, 'miseEnPlace', 'stingHaut:bas', 12); tient(p, 'miseEnPlace', 'extension:haut', 8); presque(p.s.extension, EXT_TRANSPORT, 1e-9, 'extension rentrée');
+});
+
+test('chenilles : la foreuse avance dans son axe et tourne autour du milieu de ses chenilles', () => {
+  const { p, env, cubex } = monte({ transport: true });
+  const milieu = () => { env.updateMatrixWorld(true); return cubex.localToWorld(p.milieu.clone()); };
+  p.cmd.mode = 'chenilles';
+  const m0 = milieu(); presque(m0.x, 3.81, 1e-9, 'milieu des chenilles');
+  p.cmd.joyG = -1; p.cmd.joyD = 1; joue(p, 1);
+  assert.ok(milieu().distanceTo(m0) < 1e-6, `pivot sur place : elle a glissé de ${milieu().distanceTo(m0).toFixed(2)} m`);
+  presque(env.rotation.y, 0.6, 1e-6, 'angle');
+  const av = new THREE.Vector3(1, 0, 0).applyQuaternion(env.quaternion), m1 = milieu();
+  p.cmd.joyG = p.cmd.joyD = 1; joue(p, 1);
+  presque(milieu().sub(m1).dot(av), 0.45, 1e-6, 'avance'); assert.ok(milieu().sub(m1).cross(av).length() < 1e-6, 'pas de glissement de côté');
+});
+
+test('chenilles : mât levé refusé ; arrêt net dès que le mouvement est coupé', () => {
+  const { p, env } = monte(); p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 1; joue(p, 1);
+  assert.deepEqual(env.position.toArray(), [0, 0, 0]);
+  const T = monte({ transport: true }), q = T.p; let fins = 0; q.onDeplace = fin => { if (fin) fins++; };
+  for (const coupe of [() => { q.cmd.mode = 'forage'; }, () => q.arrete(), () => q.urgence(true), () => { q.cmd.joyG = q.cmd.joyD = 0; }]) {
+    q.urgence(false); q.cmd.joyG = q.cmd.joyD = 0; q.demarre(); q.cmd.mode = 'chenilles'; q.cmd.joyG = q.cmd.joyD = 0.3; joue(q, 0.5); assert.equal(q.roule, true);
+    const n = fins; coupe(); joue(q, 0.1);
+    assert.equal(q.roule, false); assert.equal(fins, n + 1, 'fin du déplacement signalée une fois (collisions, ombres, sauvegarde)');
+  }
+});
+
+test('chenilles : arrêt net devant un obstacle, rien ne disparaît, et la marche arrière reste libre', () => {
+  const { p, env, cubex, ch, dits } = monte({ transport: true });
+  cubex.add(boite(0, 1, 0, 5, 1.6, 1.8));                 // châssis : x de 1,46 à 6,46
+  const compresseur = G(); compresseur.add(boite(0, 1, 0, 3, 2, 1.6)); compresseur.position.set(9, 0, 0.3); compresseur.rotation.y = 0.4; ch.scene.add(compresseur);
+  ch.scene.updateMatrixWorld(true);
+  const chassis = { ...empriseSol(cubex, env), bas: 0 }, C = empriseSol(compresseur);
+  p.releveVoie = () => new Voie(env, [chassis], [{ nom: 'Compresseur', haut: C.haut, coins: coinsSol(C, compresseur.matrixWorld) }]);
+  p.cmd.mode = 'chenilles'; p.cmd.joyG = p.cmd.joyD = 1; joue(p, 20);
+  dit(dits, /Compresseur : la foreuse s'arrête/);
+  const x = env.position.x, ecart = ecartSol(coinsSol(chassis, env.matrixWorld), coinsSol(C, compresseur.matrixWorld));
+  assert.ok(x > 0.3, 'elle a roulé jusqu\'à lui'); assert.ok(ecart >= 0 && ecart < 0.03, `écart ${ecart}`);
+  joue(p, 2); assert.equal(env.position.x, x, 'elle ne bouge plus'); assert.ok(compresseur.visible && cubex.visible);
+  p.cmd.joyG = p.cmd.joyD = -1; joue(p, 1); presque(env.position.x, x - 0.45, 1e-6, 'marche arrière');
+});
+
+test('voie : le mât couché passe au-dessus de ce qui est bas, et on se dégage toujours d\'un obstacle déjà touché', () => {
+  const R = G(), chassis = { x0: -2, x1: 2, z0: -1, z1: 1, bas: 0 }, mat = { x0: -2, x1: 5, z0: -0.5, z1: 0.5, bas: 1.8 };
+  const carre = (x, z, r) => coinsSol({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }, new THREE.Matrix4());
+  const va = (v, x) => { R.position.x = x; return v.bute()?.nom || null; };
+  let v = new Voie(R, [chassis, mat], [{ nom: 'bidon', haut: 0.4, coins: carre(6, 0, 0.2) }, { nom: 'aide', haut: 2, coins: carre(9, 0, 0.35) }]);
+  assert.equal(va(v, 1), null); assert.equal(va(v, 3), null, 'le mât est au-dessus du bidon, pas le châssis');
+  assert.equal(va(v, 3.9), 'bidon'); R.position.x = 0; v = new Voie(R, [chassis, mat], [{ nom: 'aide', haut: 2, coins: carre(9, 0, 0.35) }]);
+  assert.equal(va(v, 3.5), null); assert.equal(va(v, 3.7), 'aide', 'jamais le mât au-dessus de quelqu\'un');
+  // posée contre le bidon au départ : s'enfoncer est refusé, reculer est permis
+  R.position.x = 0; v = new Voie(R, [chassis], [{ nom: 'bidon', haut: 0.4, coins: carre(2, 0, 0.2) }]);
+  assert.equal(va(v, 0.05), 'bidon'); assert.equal(va(v, -0.05), null); assert.equal(va(v, -0.5), null); assert.equal(va(v, -0.1), 'bidon');
 });
