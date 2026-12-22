@@ -71,6 +71,29 @@ test('« Valider » alors qu\'une nouvelle version est publiée : rien n\'est re
   assert.deepEqual(await E.dedans(), V1.contenu); assert.match(E.etat(), /Nouvelle version 2 publiée : 3 fichiers ont changé/);
 });
 
+test('appareil neuf : la fenêtre ne parle pas d\'un « reste » à télécharger', async () => {
+  const E = appareil(), H = installeHorsLigne({}); await H.resume();
+  assert.match(E.etat(), /^La version 1 n'est pas encore dans cet appareil \(4 fichiers, .*\)\. Téléchargez-la avant de descendre sous terre\.$/); assert.doesNotMatch(E.etat(), /reste|0 fichier/); assert.match(E.badge(), /à télécharger/);
+  // commencé : là, il y a un reste
+  E.coupe = f => f === 'modeles/m.glb'; await H.telecharger(); await H.resume(); assert.match(E.etat(), /^Version 1 : 3 fichiers sur 4 dans l'appareil .* Téléchargez le reste/);
+});
+
+// des fichiers changés, un ajouté (js/neuf.js), un retiré (js/b.js)
+const V2B = publie(2, { 'index.html': 'page deux', 'js/a.js': 'code a deux', 'js/neuf.js': 'neuf', 'modeles/m.glb': 'modèle' });
+test('nouvelle version avec un fichier ajouté : la fenêtre dit que celle de l\'appareil marche encore, seulement si c\'est vrai', async () => {
+  const marche = /la version déjà dans l'appareil marche/;
+  const { E, H } = await pret(); E.site = V2B; await H.resume(); assert.match(E.etat(), /^Nouvelle version 2 : 3 fichiers à prendre .* marche encore\.$/);
+  await H.valider(); assert.match(E.etat(), /^Nouvelle version 2 publiée : 2 fichiers ont changé, 1 fichier est nouveau\. Touchez « Télécharger » pour la prendre\. D'ici là, la version déjà dans l'appareil marche sans réseau\.$/);
+  assert.deepEqual(await E.dedans(), V1.contenu); await H.telecharger(); assert.match(E.badge(), /v2 validée/);
+  // un fichier manque ou est abîmé dans la version de l'appareil, même un fichier que la neuve n'a plus : on ne le dit pas
+  for (const f of ['js/a.js', 'js/b.js']) for (const quoi of ['manque', 'abîmé']) {
+    const { E, H } = await pret(), c = await caches.open('cubex-site'); if (quoi === 'manque') await c.delete(BASE + f); else await c.put(BASE + f, new Response('abîmé'));
+    E.site = V2B; await H.resume(); if (quoi === 'manque') assert.doesNotMatch(E.etat(), marche, f); await H.valider(); assert.match(E.etat(), /^✗ Validation : 1 fichier bon sur 4/, `${f} ${quoi}`); assert.doesNotMatch(E.etat(), marche);
+  }
+  // jamais téléchargé au complet (aucun état gardé) : on ne promet rien
+  { const { E, H } = await pret(); await (await caches.open('cubex-site')).delete(BASE + '__etat-hors-ligne'); E.site = V2B; await H.resume(); assert.doesNotMatch(E.etat(), marche); }
+});
+
 test('appareil plein : le message parle de place, pas de réseau', async () => {
   const E = appareil(), H = installeHorsLigne({}); E.plein = (n, u) => /m\.glb/.test(u);
   await H.telecharger();

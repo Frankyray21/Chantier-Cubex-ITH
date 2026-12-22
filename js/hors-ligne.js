@@ -122,8 +122,10 @@ export function installeHorsLigne({ apk = false } = {}) {
     bTele.textContent = complet ? 'Tout retélécharger' : `Télécharger le jeu (${aPrendre})`;
     if (complet && e?.valide === m.empreinte) ecrit(`✓ Prêt hors ligne : version ${m.version}, ${m.nombre} fichiers (${Mo(m.octets)}) dans l'appareil, validés.`, 'bien');
     else if (complet) ecrit(`Version ${m.version} : les ${m.nombre} fichiers sont dans l'appareil (${Mo(m.octets)}). Touchez « Valider » pour vérifier qu'aucun n'est abîmé.`);
-    else if (m.fichiers.every(x => S.la.has(x.f))) ecrit(`Nouvelle version ${m.version} : ${nb(reste.length)} à prendre (${aPrendre}). Touchez « Télécharger » avant de descendre sous terre. D'ici là, la version déjà dans l'appareil marche encore.`);
-    else ecrit(`Version ${m.version} : ${nb(presents.length)} sur ${m.nombre} dans l'appareil (${Mo(oct)} sur ${Mo(m.octets)}). Téléchargez le reste avant de descendre sous terre.`, presents.length ? '' : 'mal');
+    // la version en service est-elle entière ? (elle marche alors sans réseau, même si la neuve ajoute des fichiers)
+    else if (S.entiere && S.liste.empreinte !== m.empreinte && (e?.complet || e?.valide === S.liste.empreinte)) ecrit(`Nouvelle version ${m.version} : ${nb(reste.length)} à prendre (${aPrendre}). Touchez « Télécharger » avant de descendre sous terre. D'ici là, la version déjà dans l'appareil marche encore.`);
+    else if (!presents.length) ecrit(`La version ${m.version} n'est pas encore dans cet appareil (${nb(m.nombre)}, ${Mo(m.octets)}). Téléchargez-la avant de descendre sous terre.`, 'mal');
+    else ecrit(`Version ${m.version} : ${nb(presents.length)} sur ${m.nombre} dans l'appareil (${Mo(oct)} sur ${Mo(m.octets)}). Téléchargez le reste avant de descendre sous terre.`);
     badge.textContent = complet && e?.valide === m.empreinte ? `✓ Hors ligne : v${m.version} validée` : complet ? 'Hors ligne : à valider' : 'Hors ligne : à télécharger';
     badge.className = complet && e?.valide === m.empreinte ? 'ok' : 'non';
   }
@@ -193,20 +195,26 @@ export function installeHorsLigne({ apk = false } = {}) {
         if (!buf) manque.push(x.f); else if (h === x.h) ok++; else if (h === S?.h.get(x.f)) anciens.push(x.f); else abime.push(x.f);
         lu += x.o; progres(lu / m.octets); ecrit(`Validation… ${ok + manque.length + abime.length + anciens.length} / ${m.nombre} fichiers`);
       });
+      // Une version plus neuve est publiée : celle de l'appareil est-elle entière ? (ses fichiers retirés de la neuve sont relus aussi)
+      const neufs = manque.filter(f => S?.liste && !S.h.has(f));
+      let encore = !!S?.liste && S.liste.empreinte !== m.empreinte && !abime.length && neufs.length === manque.length;
+      if (encore) for (const { f, h } of S.liste.fichiers.filter(x => !m.fichiers.some(y => y.f === x.f))) { const r = await lisGarde(S, f); if (!r || await empreinte(await r.arrayBuffer()) !== h) encore = false; }
       if (!manque.length && !abime.length && !anciens.length) {
         if (!apk) { const e = await lisEtat() || {}; await S.cache.put(cle(ETAT), json({ ...e, complet: true, valide: m.empreinte, version: m.version, quand: new Date().toISOString() })); }
         progres(1);
       } else {
-        if (manque.length) montreListe(`${nb(manque.length)} manquant${s(manque.length)}`, manque);
+        if (manque.length && !encore) montreListe(`${nb(manque.length)} manquant${s(manque.length)}`, manque);
         if (abime.length) {
           montreListe(`${nb(abime.length)} abîmé${s(abime.length)} (retiré${s(abime.length)} : « Télécharger » ${abime.length > 1 ? 'les' : 'le'} remet)`, abime);
           if (S) for (const f of abime) { const [c, u] = S.la.get(f); await S.cache.delete(cle(f)); await c.delete(u); }
         }
       }
       await resume();
-      if (anciens.length && !manque.length && !abime.length) ecrit(`Nouvelle version ${m.version} publiée : ${nb(anciens.length)} ${anciens.length > 1 ? 'ont' : 'a'} changé. ${navigator.onLine ? 'Touchez « Télécharger » pour la prendre.' : 'Reconnectez-vous pour la prendre.'} D'ici là, la version déjà dans l'appareil marche sans réseau.`);
-      else if (manque.length || abime.length) ecrit(`✗ Validation : ${nb(ok)} bon${s(ok)} sur ${m.nombre}. ${navigator.onLine ? 'Touchez « Télécharger » pour compléter.' : 'Reconnectez-vous pour compléter.'}`, 'mal');
-      else ecrit(`✓ Validé : les ${m.nombre} fichiers de la version ${m.version} (${Mo(m.octets)}) sont complets${apk ? ' dans l\'appli' : ' dans l\'appareil'}. Le jeu marche sans réseau.`, 'bien');
+      if (!manque.length && !abime.length && !anciens.length) ecrit(`✓ Validé : les ${m.nombre} fichiers de la version ${m.version} (${Mo(m.octets)}) sont complets${apk ? ' dans l\'appli' : ' dans l\'appareil'}. Le jeu marche sans réseau.`, 'bien');
+      else if (encore) {
+        const quoi = [anciens.length && `${nb(anciens.length)} ${anciens.length > 1 ? 'ont' : 'a'} changé`, neufs.length && `${nb(neufs.length)} ${neufs.length > 1 ? 'sont nouveaux' : 'est nouveau'}`].filter(Boolean).join(', ');
+        ecrit(`Nouvelle version ${m.version} publiée : ${quoi}. ${navigator.onLine ? 'Touchez « Télécharger » pour la prendre.' : 'Reconnectez-vous pour la prendre.'} D'ici là, la version déjà dans l'appareil marche sans réseau.`);
+      } else ecrit(`✗ Validation : ${nb(ok)} bon${s(ok)} sur ${m.nombre}. ${navigator.onLine ? 'Touchez « Télécharger » pour compléter.' : 'Reconnectez-vous pour compléter.'}`, 'mal');
     } catch (e) { ecrit('Validation impossible : ' + e.message, 'mal'); }
     finally { if (!deja) occupe = false; bTele.disabled = bValide.disabled = false; }
   }
