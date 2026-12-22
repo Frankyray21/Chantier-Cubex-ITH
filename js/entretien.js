@@ -5,8 +5,14 @@
 // des énergies, puis l'inspection foreuse arrêtée. À la fin, la fiche remplie est corrigée ligne par ligne.
 // Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
 import * as THREE from '../vendor/three.module.min.js';
-import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe } from './entretien-logique.js';
+import { tirePartie, constat, repond, tourneVis, cadenasse, finitEssais, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
 
+// fiches en cours, une par zone : « Menu » au milieu de la fiche complète effaçait toutes les réponses (76 lignes)
+const CLE = 'chantierCubex.entretien.v1';
+const lisGardees = () => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (_) { return {}; } };
+const ecritGardees = o => { try { localStorage.setItem(CLE, JSON.stringify(o)); } catch (_) { /* stockage indisponible : la fiche reste en mémoire */ } };
+
+const copie = o => JSON.parse(JSON.stringify(o));
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
@@ -92,13 +98,11 @@ export class Entretien {
     Object.assign(this, { ch, ctl, camera, toast, fiche, onMenu });
     this.p = null; this.ouvert = false; this.marques = []; this.zoneChoisie = 'hydraulique';
     this.racine = $('#ent-marqueurs');
-    $('#ent-zones').innerHTML = [...this.fiche.zones, { id: 'tout', nom: 'Fiche complète', detail: 'Les cinq zones à la suite' }].map(z =>
-      `<button class="sec" data-zone="${z.id}"><b>${esc(z.nom)}</b><small>${tachesDe(this.fiche, z.id).length} lignes · ${esc(z.detail)}</small></button>`).join('');
-    for (const b of document.querySelectorAll('#ent-zones button')) b.onclick = () => this.demarre(b.dataset.zone);
+    this.gardees = lisGardees(); this.montreZones();
     $('#ent-choix-fermer').onclick = () => { this.ferme(); this.onMenu?.(); };
     $('#ent-btn-fiche').onclick = () => this.montreFiche();
     $('#ent-btn-suite').onclick = () => this.suite();
-    $('#ent-btn-terminer').onclick = () => this.montreBilan();
+    $('#ent-btn-terminer').onclick = () => this.termine();
     $('#ent-carte-fermer').onclick = () => this.fermeCarte();
     $('#ent-fiche-fermer').onclick = () => { $('#ent-fiche').hidden = true; this.ctl.actif = true; };
     $('#ent-bilan-rejouer').onclick = () => { $('#ent-bilan').hidden = true; this.demarre(this.p.zone); };
@@ -112,27 +116,56 @@ export class Entretien {
     for (const m of this.coulures) this.ch.scene.add(m);
   }
 
+  // ---------------- fiches gardées ----------------
+  /** Fiche en cours d'une zone (null si aucune ou si la fiche du jeu a changé depuis). */
+  gardee(zone) { const o = this.gardees[zone], p = o ? reprend(this.fiche, copie(o)) : null; return p && vides(p) < p.taches.length ? p : null; }
+  sauve() { const p = this.p; if (!p) return; this.gardees[p.zone] = copie(aGarder(p)); ecritGardees(this.gardees); }
+  oublie(zone) { delete this.gardees[zone]; ecritGardees(this.gardees); }
+
   // ---------------- choix de la zone ----------------
+  nomZone(zone) { return zone === 'tout' ? 'Fiche complète' : this.fiche.zones.find(z => z.id === zone).nom; }
+  montreZones() {
+    $('#ent-zones').innerHTML = [...this.fiche.zones, { id: 'tout', detail: 'Les cinq zones à la suite' }].map(z => {
+      const p = this.gardee(z.id), n = tachesDe(this.fiche, z.id).length;
+      return `<button class="sec" data-zone="${z.id}"><b>${esc(this.nomZone(z.id))}</b><small>${p ? `En cours : ${n - vides(p)} ligne${n - vides(p) > 1 ? 's' : ''} sur ${n}` : `${n} lignes · ${esc(z.detail)}`}</small></button>`;
+    }).join('');
+    for (const b of document.querySelectorAll('#ent-zones button')) b.onclick = () => this.choisitZone(b.dataset.zone);
+  }
+  // une fiche est en cours dans cette zone : la reprendre, ou en commencer une autre (on le demande avant d'effacer)
+  choisitZone(zone) {
+    const p = this.gardee(zone); if (!p) { this.demarre(zone); return; }
+    const n = p.taches.length - vides(p), s = n > 1 ? 's' : '';
+    $('#ent-zones').innerHTML = `<button id="ent-reprendre"><b>Reprendre la fiche</b><small>${esc(this.nomZone(zone))} : ${n} ligne${s} faite${s} sur ${p.taches.length}</small></button>
+      <button class="sec" id="ent-neuf"><b>Recommencer à neuf</b><small>${n > 1 ? `Les ${n} réponses sont effacées` : 'La réponse est effacée'}</small></button><button class="sec" id="ent-autre"><b>Autre zone</b><small>La fiche reste gardée</small></button>`;
+    $('#ent-reprendre').onclick = () => this.demarre(zone, p);
+    $('#ent-neuf').onclick = () => this.demarre(zone);
+    $('#ent-autre').onclick = () => this.montreZones();
+    $('#ent-reprendre').focus();
+  }
   ouvre() {
-    this.ouvert = true; this.p = null; this.videMarques(); this.montreDefauts();
+    this.ouvert = true; this.p = null; this.videMarques(); this.montreDefauts(); this.montreZones();
     $('#accueil').hidden = true; $('#ent-hud').hidden = true; $('#ent-choix').hidden = false; this.ctl.actif = false;
   }
 
   ferme() {
+    if (this.gardee(this.p?.zone)) this.toast('Fiche gardée dans cet appareil : « Entretien mensuel » la reprend où vous l\'avez laissée.', 4200);
     this.ouvert = false; this.p = null; this.videMarques(); this.montreDefauts();
     for (const s of ['#ent-choix', '#ent-hud', '#ent-carte', '#ent-fiche', '#ent-bilan']) $(s).hidden = true;
   }
 
-  demarre(zone) {
+  // p : fiche gardée à reprendre ; sinon, une fiche neuve
+  demarre(zone, p = null) {
     this.repondu = false;
-    this.p = tirePartie(this.fiche, zone);
+    this.p = p || tirePartie(this.fiche, zone);
+    this.sauve();
     this.reperes = this.ch.reperesEntretien || {};
     this.montreDefauts();
     $('#ent-choix').hidden = true; $('#ent-hud').hidden = false;
-    $('#ent-zone').textContent = zone === 'tout' ? 'Fiche complète' : this.fiche.zones.find(z => z.id === zone).nom;
+    $('#ent-zone').textContent = this.nomZone(zone);
     this.majPhase(true);
     this.ctl.actif = true;
-    this.toast(this.p.phase === 'marche'
+    if (p) this.toast('Fiche reprise où vous l\'aviez laissée. Touchez un repère jaune ou un cadenas rouge.', 4200);
+    else this.toast(this.p.phase === 'marche'
       ? 'Essais foreuse en marche : touchez un repère jaune. Personne à moins de 1,5 m du mât pendant les essais.'
       : 'Cadenassez d\'abord les énergies : touchez les cadenas rouges dans l\'ordre.', 5200);
   }
@@ -245,7 +278,7 @@ export class Entretien {
 
   // ---------------- phase ----------------
   majPhase(regarder) {
-    const p = this.p;
+    const p = this.p; this.sauve();
     const nom = { marche: 'Essais foreuse en marche', cadenassage: 'Cadenassage des énergies', arret: 'Inspection foreuse cadenassée' }[p.phase];
     const reste = p.phase === 'cadenassage' ? this.fiche.energies.filter(e => !p.energies[e.id]).length : restantes(p, p.phase).length;
     const total = p.phase === 'cadenassage' ? this.fiche.energies.length : dePhase(p, p.phase).length;
@@ -264,7 +297,15 @@ export class Entretien {
       const r = restantes(p, 'marche').length;
       finitEssais(p); this.majPhase(true);
       this.toast((r ? `${r} essai${r > 1 ? 's' : ''} laissé${r > 1 ? 's' : ''} vide${r > 1 ? 's' : ''}. ` : '') + 'Foreuse arrêtée : cadenassez chaque énergie, dans l\'ordre des numéros.', 4800);
-    } else this.montreBilan();
+    } else this.termine();
+  }
+  // des lignes sont sans réponse : on demande avant de corriger, la fiche ne se rouvre pas après
+  termine() {
+    const n = this.p ? vides(this.p) : 0; if (!n) { this.montreBilan(); return; }
+    this.ouvreCarte(`<div class="ent-tete"><span>${esc(this.nomZone(this.p.zone))}</span></div><h2>Terminer avec ${n} ligne${n > 1 ? 's' : ''} sans réponse ?</h2>
+      <section><p>La fiche est corrigée tout de suite et ne se rouvre pas après. Pour la finir plus tard, touchez « Menu » : elle est gardée.</p></section>
+      <div class="pied"><button class="sec" id="ent-finir">Terminer et corriger</button><button id="ent-rester">Continuer la fiche</button></div>`);
+    $('#ent-finir').onclick = () => this.montreBilan(); $('#ent-rester').onclick = () => this.fermeCarte();
   }
 
   // ---------------- cartes ----------------
@@ -330,7 +371,7 @@ export class Entretien {
     this.ouvreCarte(tete + corps + '<div id="ent-retour"></div>');
     this.brancheLexique();
     const verdict = (v, texte) => {
-      this.repondu = true;
+      this.repondu = true; this.sauve();
       const suivante = restantes(p, p.phase).find(x => x.point === t.point);
       $('#ent-retour').innerHTML = `<section class="ent-verdict ${v.juste ? 'juste' : 'faux'}"><h3>${v.juste ? 'Juste' : 'À revoir'}</h3><p>${texte}</p></section>
         <div class="pied"><button id="ent-suivant">${suivante ? 'Ligne suivante ici' : 'Continuer'}</button></div>`;
@@ -355,7 +396,7 @@ export class Entretien {
     } else {
       for (const b of document.querySelectorAll('#ent-carte .ent-choix button')) b.onclick = () => {
         const v = repond(t, e, b.dataset.c);
-        if (!v.juste) { b.classList.add('faux'); b.disabled = true; this.toast(`Non : ${b.dataset.c} ne va pas ici. Essayez encore.`, 2600); return; }
+        if (!v.juste) { this.sauve(); b.classList.add('faux'); b.disabled = true; this.toast(`Non : ${b.dataset.c} ne va pas ici. Essayez encore.`, 2600); return; }
         b.classList.add('juste');
         verdict({ juste: e.reponse.juste }, `${esc(t.choix[0])} : c'est la bonne. Ligne faite.${e.reponse.juste ? '' : ' (pas du premier coup)'}`);
       };
@@ -405,6 +446,7 @@ export class Entretien {
 
   montreBilan() {
     const p = this.p; if (!p) return;
+    this.oublie(p.zone);   // corrigée : elle ne se reprend plus
     const b = bilan(p), date = new Date().toLocaleDateString('fr-CA');
     $('#ent-bilan-contenu').innerHTML = `
       <div class="ent-entete"><div><b>Programme d'entretien mensuel</b><span>Foreuse ITH · Machines Roger International</span></div>

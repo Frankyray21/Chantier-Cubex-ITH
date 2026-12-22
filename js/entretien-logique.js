@@ -66,6 +66,24 @@ export function tirePartie(fiche, zone, rnd = Math.random) {
   return { zone: zone || 'tout', taches, etats, energies: {}, phase: taches.some(t => t.marche) ? 'marche' : 'cadenassage' };
 }
 
+// fiche en cours, à garder dans l'appareil (js/entretien.js) : tout, sauf les lignes, qui viennent de la fiche du jeu
+export const aGarder = ({ taches, ...p }) => p;
+// remet une fiche gardée où on l'a laissée ; null si elle ne correspond plus à la fiche du jeu (ligne ajoutée, choix changé)
+export function reprend(fiche, o) {
+  if (!o?.etats || !PHASES.includes(o.phase)) return null;
+  const taches = tachesDe(fiche, o.zone);
+  if (!taches.length || taches.length !== Object.keys(o.etats).length) return null;
+  for (const t of taches) {
+    const e = o.etats[t.id]; if (!e) return null;
+    if (t.type === 'inspecter' && e.defaut && !t.defauts[e.variante]) return null;
+    if (t.type === 'regler' && !Number.isFinite(e.valeur)) return null;
+    if (t.type === 'changer' && (e.choix?.length !== t.choix.length || !t.choix.every(c => e.choix.includes(c)))) return null;
+  }
+  return { ...o, energies: o.energies || {}, taches };
+}
+// lignes sans réponse, toutes étapes comprises
+export const vides = p => p.taches.filter(t => !p.etats[t.id].reponse).length;
+
 export const constat = (t, e) => t.type !== 'inspecter' ? null : e.defaut ? t.defauts[e.variante].constat : t.normal;
 
 // tourne la vis de réglage d'un cran (sens = +1 ou -1)

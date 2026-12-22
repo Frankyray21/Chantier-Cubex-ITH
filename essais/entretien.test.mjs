@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe } from '../js/entretien-logique.js';
+import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, bilan, constat, tachesDe, aGarder, reprend, vides } from '../js/entretien-logique.js';
 
 const fiche = JSON.parse(fs.readFileSync(new URL('../donnees/entretien_mensuel.json', import.meta.url)));
 
@@ -165,4 +165,42 @@ test('fuite visible : là pendant la tournée si la ligne est en défaut, retir�
   e.montreDefauts(); assert.equal(vues(), 1); e.p.etats.M11.defaut = false; e.montreDefauts(); assert.equal(vues(), 0);
   e.p.etats.M11.defaut = true; e.montreDefauts(); e.p = null; e.montreDefauts(); assert.equal(vues(), 0);
   for (const id of ['E06', 'M11', 'M16']) assert.match(fiche.taches.find(t => t.id === id).defauts[0].constat, /huile|graisse/i);   // la fiche parle bien d'huile ou de graisse
+});
+
+// ---------- fiche gardée : « Menu » ou « Terminer » au milieu ----------
+test('fiche gardée : reprise à l\'identique, à la première ligne vide ; refusée si la fiche du jeu a changé', () => {
+  const p = tirePartie(fiche, 'tout', aleatoire(21)); let k = 0;
+  for (const t of restantes(p, 'marche').slice(0, 20)) { repond(t, p.etats[t.id], t.type === 'inspecter' ? 'verifie' : t.type === 'changer' ? t.choix[0] : null); if (p.etats[t.id].reponse) k++; }
+  const texte = JSON.stringify(aGarder(p)), q = reprend(fiche, JSON.parse(texte));
+  assert.ok(k >= 15); assert.equal(vides(q), p.taches.length - k); assert.deepEqual(q.etats, p.etats); assert.equal(q.phase, 'marche');
+  assert.equal(restantes(q, 'marche')[0]?.id, restantes(p, 'marche')[0]?.id); assert.ok(texte.length < 60000, `${texte.length} caractères gardés`);
+  // ligne ajoutée au jeu, choix d'une pièce changé, étape inconnue, texte abîmé : fiche neuve plutôt qu'une fiche fausse
+  assert.equal(reprend({ ...fiche, taches: fiche.taches.slice(1) }, JSON.parse(texte)), null);
+  assert.equal(reprend({ ...fiche, taches: fiche.taches.map(t => t.type === 'changer' ? { ...t, choix: [t.choix[0], 'autre', 'encore'] } : t) }, JSON.parse(texte)), null);
+  assert.equal(reprend(fiche, { ...JSON.parse(texte), phase: 'x' }), null); assert.equal(reprend(fiche, null), null); assert.equal(reprend(fiche, {}), null);
+});
+
+test('entretien : « Menu » au milieu garde les réponses ; revenir demande si on reprend ; « Terminer » avec des lignes vides demande avant', () => {
+  // page réduite : chaque élément demandé existe et garde ce qu'on y met
+  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { } });
+  const avant = [globalThis.document, globalThis.localStorage];
+  globalThis.document = { querySelector: s => E[s] ||= el(), querySelectorAll: () => [], createElement: el };
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
+  const $ = s => globalThis.document.querySelector(s);
+  try {
+    const dits = [], neuf = () => new Entretien({ scene: new THREE.Scene(), reperesEntretien: {} }, { actif: true }, { camera: {}, fiche, toast: t => dits.push(t), onMenu() { } });
+    let e = neuf(); e.ouvre(); e.choisitZone('tout');
+    const L = e.p.taches.filter(t => t.marche && t.type === 'inspecter').slice(0, 8);
+    for (const t of L) { repond(t, e.p.etats[t.id], 'verifie'); e.majPhase(false); }
+    // « Terminer » : une question, pas le bilan
+    $('#ent-btn-terminer').onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, new RegExp(`Terminer avec ${e.p.taches.length - 8} lignes sans réponse`));
+    $('#ent-rester').onclick(); e.ferme(); assert.match(dits.at(-1), /^Fiche gardée/);
+    // page rechargée : la zone est « en cours », et on choisit de reprendre
+    e = neuf(); e.ouvre(); assert.match($('#ent-zones').innerHTML, /En cours : 8 lignes sur 76/);
+    e.choisitZone('tout'); assert.equal(e.p, null, 'rien n\'est effacé sans demander'); assert.match($('#ent-zones').innerHTML, /Reprendre la fiche.*Recommencer à neuf/s);
+    $('#ent-reprendre').onclick(); assert.equal(vides(e.p), e.p.taches.length - 8); assert.ok(L.every(t => e.p.etats[t.id].reponse));
+    // « Terminer et corriger » : bilan, et la fiche corrigée ne se reprend plus
+    $('#ent-btn-terminer').onclick(); $('#ent-finir').onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, / \/ 76<\/b>/);
+    dits.length = 0; e.ferme(); assert.deepEqual(dits, []); assert.equal(neuf().gardee('tout'), null);
+  } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });
