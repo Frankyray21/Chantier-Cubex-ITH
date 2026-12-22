@@ -3,6 +3,17 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Notation et rondes d'améliorations (v79)
+
+- Repérer : le taillant et le marteau des dangers D11 et D12 sont dans l'axe du trou ; l'adaptateur de tête reste en D13.
+- Piloter : la foreuse s'arrête au contact d'un compresseur, de l'aide ou du visiteur, avec un message ; l'extension du mât
+  s'arrête au toit quand un stinger est sorti ; le mât ne se relève plus au-dessus de quelqu'un (1,5 m, PRO-OP-ITH-004, point 15).
+- R-55 : la courroie ne se vérifie qu'une fois la machine cadenassée.
+- Entretien : trois fuites décrites par la fiche coulent sur leur pièce ; au téléphone, chaque carte défile jusqu'à son bouton.
+- Hors ligne : la page et le code sont gardés dès la première visite ; une nouvelle version ne remplace l'ancienne qu'une fois
+  complète.
+- Téléphone et clavier : cibles de 44 points, Échap et focus dans les fiches, messages plus longs à l'écran.
+
 ## Revue complète (v78)
 
 - Hors ligne : une mise à jour coupée en route ne touche plus au jeu installé. Tout est téléchargé à part, vérifié
