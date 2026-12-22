@@ -251,6 +251,8 @@ export class Pilotage {
   // ---------- mise en place : mât, glissière, pivot, stingers ----------
   miseEnPlace(dir, dt) {
     const s = this.s, vide = this.tiges.length === 0 || s.transport;
+    // le train de tiges est dans le roc : le mât ne bouge plus tant qu'il n'est pas sorti (il balayait la roche avec lui)
+    const TRAIN = 'Train de tiges dans le trou : le mât ne bouge plus. Pivot, glissière et extension se règlent avant de forer.';
     const d = dir('bascule');
     if (d) {
       const vers = s.bascule - d * 0.175 * dt;
@@ -262,43 +264,56 @@ export class Pilotage {
     } else this.efface('basc');
     const e = dir('extension');
     if (e) {
-      if (e < 0 && s.bascule > 0.03) this.alarme('ext', 'Mât couché : le pied ne peut pas descendre. Relevez d\'abord le mât.');
-      else { s.extension = Math.min(EXT_FORAGE, Math.max(EXT_TRANSPORT, s.extension - e * 0.1 * dt)); this.efface('ext'); }
+      if (!vide) this.alarme('ext', TRAIN, true);
+      else if (e < 0 && s.bascule > 0.03) this.alarme('ext', 'Mât couché : le pied ne peut pas descendre. Relevez d\'abord le mât.');
+      else {
+        // stinger sorti : le mât s'arrête quand son patin touche le toit ou le sol (le patin entrait dans le roc).
+        // Le schéma F19 ne montre aucun verrouillage entre l'extension et les stingers : seul le contact arrête le mât.
+        const st = e > 0 ? s.stingHaut : s.stingBas, pas = 0.1 * dt;
+        const jeu = st > 0.01 ? Math.max(0, (e > 0 ? this.jeuToit() : this.jeuSol()) - st) : Infinity;
+        s.extension = Math.min(EXT_FORAGE, Math.max(EXT_TRANSPORT, s.extension - e * Math.min(pas, jeu)));
+        if (jeu < pas) this.alarme('ext', e > 0 ? 'Stinger haut appuyé au toit : rentrez-le avant de remonter l\'extension.' : 'Stinger bas appuyé au sol : rentrez-le avant de descendre l\'extension.');
+        else this.efface('ext');
+      }
     } else this.efface('ext');
     const appuye = s.stingHaut > 0.01 || s.stingBas > 0.01;
     const p = dir('pivot');
     if (p) {
-      if (appuye) this.alarme('piv', 'Stingers appuyés : rentrez-les avant de pivoter le mât.');
+      if (!vide) this.alarme('piv', TRAIN, true);
+      else if (appuye) this.alarme('piv', 'Stingers appuyés : rentrez-les avant de pivoter le mât.');
       else if (s.bascule > 0.03) this.alarme('piv', 'Le pivot du mât sert mât debout seulement.');
       else { s.pivot = Math.min(0.52, Math.max(-0.52, s.pivot + p * 0.1 * dt)); this.efface('piv'); }
     } else this.efface('piv');
     const g = dir('glissiere');
     if (!g) this.efface('gl');
-    if (g && appuye) this.alarme('gl', 'Stingers appuyés : rentrez-les avant de déplacer la glissière.');
-    else if (g) s.glissiere = Math.min(0.2, Math.max(-0.2, s.glissiere - g * 0.08 * dt));
+    else if (!vide) this.alarme('gl', TRAIN, true);
+    else if (appuye) this.alarme('gl', 'Stingers appuyés : rentrez-les avant de déplacer la glissière.');
+    else { s.glissiere = Math.min(0.2, Math.max(-0.2, s.glissiere - g * 0.08 * dt)); this.efface('gl'); }
     // stingers : le haut s'appuie au toit, le bas au sol (patins)
-    const h = dir('stingHaut');
+    const h = dir('stingHaut'), b = dir('stingBas');
+    if ((h > 0 || b < 0) && s.bascule > 0.05) this.alarme('sting', 'Mât couché : relevez-le avant de sortir les stingers.');
+    else this.efface('sting');
     if (h) s.stingHaut = Math.min(this.courseToit(), Math.max(0, s.stingHaut + h * 0.15 * dt));
-    const b = dir('stingBas');
     if (b) s.stingBas = Math.min(this.courseSol(), Math.max(0, s.stingBas - b * 0.12 * dt));
   }
-  // course libre du stinger haut jusqu'au roc du toit (profil de la galerie, galerie.js), et du stinger bas jusqu'au sol
-  courseToit() {
-    if (this.s.bascule > 0.05) return 0;
+  // distance libre devant le stinger haut jusqu'au roc du toit (profil de la galerie, galerie.js), et devant le stinger bas
+  // jusqu'au sol, le long du mât ; course : la même, dans la longueur du vérin (rien à appuyer mât couché)
+  jeuToit() {
     this.mat14.updateWorldMatrix(true, false);
     const p = new THREE.Vector3(2.96, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
     const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
     const { W, Yepaule, Yclef } = PROFIL, e = 2.6, z = Math.min(W * 0.99, Math.abs(p.z));
     const toit = Yepaule + (Yclef - Yepaule) * Math.pow(1 - Math.pow(z / W, e), 1 / e) - 0.3;   // relief du roc
-    return Math.max(0, Math.min(1.5, (toit - p.y) / Math.max(0.3, ax.y) - 0.012));
+    return (toit - p.y) / Math.max(0.3, ax.y) - 0.012;
   }
-  courseSol() {
-    if (this.s.bascule > 0.05) return 0;
+  jeuSol() {
     this.mat14.updateWorldMatrix(true, false);
     const p = new THREE.Vector3(0.1, 0, -0.27).applyMatrix4(this.mat14.matrixWorld);
     const ax = new THREE.Vector3(1, 0, 0).transformDirection(this.mat14.matrixWorld);
-    return Math.max(0, Math.min(0.6, (p.y - hauteurSol(p.x, p.z)) / Math.max(0.3, ax.y) - 0.012));
+    return (p.y - hauteurSol(p.x, p.z)) / Math.max(0.3, ax.y) - 0.012;
   }
+  courseToit() { return this.s.bascule > 0.05 ? 0 : Math.max(0, Math.min(1.5, this.jeuToit())); }
+  courseSol() { return this.s.bascule > 0.05 ? 0 : Math.max(0, Math.min(0.6, this.jeuSol())); }
 
   // ---------- chenilles (mode TRAM) ----------
   chenilles(g, d, dt) {
