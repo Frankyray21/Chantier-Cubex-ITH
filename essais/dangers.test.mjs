@@ -146,3 +146,24 @@ test('D03 : les deux mains de l\'aide sont sur le câble 600 V, la gauche du bon
   const { o, g, d } = ch.tenu; assert.equal(o, ch.aide); for (const p of [g, d]) assert.ok(p.distanceTo(ch.axeCable(p.x)) < 1e-9);
   assert.ok(g.x < d.x, 'face au mur, sa gauche est vers la foreuse'); assert.ok(ch.aide.position.z > -2.4);
 });
+
+test('câble 600 V : à hauteur de poitrine entre ses crochets ; D02 ne décroche que ce tronçon, et l\'arrosage évite toute la longueur', async () => {
+  const { Chantier } = await import('../js/scene.js'), lot = new THREE.Group(); lot.position.set(10.5, 0, -2.63);
+  const noeud = (nom, x, y) => { const o = new THREE.Group(); o.name = nom; o.position.set(x, y, 0); lot.add(o); return o; };
+  const crochets = [-1.2, 0.3, 1.8].map((x, i) => noeud('SM_AEE_P03_02_CROCHET_AU_MUR_' + (i + 1), x, 2.1));
+  for (const nom of ['09_ARRET_D_URGENCE_1', '10_CROCHET_DE_PLASTIQUE_jaune_1', '10_CROCHET_DE_PLASTIQUE_jaune_2', '11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1']) noeud('SM_AEE_P03_' + nom, -1, 1.5);
+  const trace = new THREE.CatmullRomCurve3([[-1.97, 1.85], [-1.2, 2.04], [1.8, 2.04], [3.2, 1.3]].map(([x, y]) => new THREE.Vector3(x, y, 0.06)), false, 'catmullrom', 0.05);
+  const cab = new THREE.Mesh(new THREE.TubeGeometry(trace, 160, 0.027, 8), new THREE.MeshStandardMaterial()); cab.name = 'SM_AEE_P03_01_CABLE_MINIER_600_V_1'; lot.add(cab);
+  const ch = Object.assign(Object.create(Chantier.prototype), { acteurs: {}, pickables: [], scene: new THREE.Scene() }); ch.scene.add(lot); ch.baisseCable600(lot);
+  ch.acteur('cable_600v', ch.cable600, 'Câble minier 600 V'); ch.cableSol = new THREE.Group(); ch.flaque = new THREE.Group();
+  ch.trous = []; ch.occultants = []; ch.fusionneDecor();   // comme dans construit() : la fusion ne doit pas souder le tronçon aux bouts
+  for (const c of crochets) assert.ok(c.position.y > 1.2 && c.position.y < 1.5, `crochet à ${c.position.y.toFixed(2)} m`);
+  for (const x of [9.4, 10.5, 11.8, 12.2]) { const y = ch.axeCable(x).y; assert.ok(y > 1.2 && y < 1.5, `câble à ${y.toFixed(2)} m du sol (x ${x})`); }
+  assert.ok(Math.abs(ch.axeCable(13.68).y - 1.3) < 0.05, 'le bout qui entre dans la boîte n\'a pas bougé');
+  const boite = () => new THREE.Box3().setFromObject(ch.acteurs.cable_600v.objet), avant = boite(); assert.ok(avant.min.x < 8.6 && avant.max.x > 13.6);
+  SCENARIOS.D02.applique(ch); assert.equal(ch.cableTroncon.visible, false); assert.ok(ch.acteurs.cable_600v.objet.visible, 'les bouts restent accrochés'); assert.deepEqual(boite(), avant);
+  const t = new THREE.Box3().setFromObject(ch.cableTroncon); assert.ok(Math.abs(t.min.x - 9.3) < 0.08 && Math.abs(t.max.x - 12.3) < 0.08, `tronçon de ${t.min.x.toFixed(2)} à ${t.max.x.toFixed(2)}`);
+  const v = new THREE.Vector3(); let auMur = 0; ch.scene.updateMatrixWorld(true);
+  ch.scene.traverseVisible(o => { for (let i = 0, p = o.geometry?.attributes.position; p && i < p.count; i++) { o.localToWorld(v.fromBufferAttribute(p, i)); if (v.x > 9.5 && v.x < 12.1) auMur++; } });
+  assert.equal(auMur, 0, 'D02 : le tronçon tombé ne se voit plus au mur');
+});

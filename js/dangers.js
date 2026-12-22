@@ -97,7 +97,7 @@ export const SCENARIOS = {
   D02: {
     modifie: ['cable_600v', 'flaque'], cibles: ['cable_600v', 'cable_sol', 'flaque'],
     applique(ch) {   // segment du câble décroché, au sol, dans une flaque
-      ch.acteurs.cable_600v.objet.visible = false; ch.cableSol.visible = true;
+      (ch.cableTroncon || ch.acteurs.cable_600v.objet).visible = false; ch.cableSol.visible = true;
       ch.flaque.visible = true;
     },
   },

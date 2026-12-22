@@ -1102,8 +1102,8 @@ export class Chantier {
     const enFlottants = (m, inv, garde) => this.enMonde(m, inv, garde);
     let avant = 0, apres = 0;
     // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
-    //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle) et les acteurs imbriqués.
-    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau].filter(Boolean));
+    //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle, tronçon du câble 600 V) et les acteurs imbriqués.
+    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon].filter(Boolean));
     const racines = new Set();
     for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
     for (const g of this.racinesMobiles || []) racines.add(g);
@@ -1424,7 +1424,9 @@ export class Chantier {
     };
     m.geometry = part(dedans);
     const reste = new THREE.Mesh(part(dehors), m.material); reste.name = 'Cable_600V_Reste'; reste.castShadow = m.castShadow; reste.receiveShadow = m.receiveShadow;
-    reste.position.copy(m.position); reste.quaternion.copy(m.quaternion); reste.scale.copy(m.scale); m.parent.add(reste); this.cableReste = reste;
+    reste.position.copy(m.position); reste.quaternion.copy(m.quaternion); reste.scale.copy(m.scale);
+    // les deux morceaux sous un même groupe : c'est lui, l'acteur « câble 600 V » (l'arrosage évite toute sa longueur)
+    const cable = new THREE.Group(); cable.name = 'Cable_600V'; m.parent.add(cable); cable.add(m, reste); this.cable600 = cable; this.cableTroncon = m;
   }
   // milieu du câble 600 V (monde) à la place x le long du mur : là où l'aide-foreur met les mains (D03)
   axeCable(x) {
@@ -1453,8 +1455,8 @@ export class Chantier {
     this.acteur('boyau_eau', n(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_1'), 'Boyau d\'eau 1 po', { cible: false });
     // électricité
     // armoire 600 V de la console : retirée de la scène (archive/LISEZMOI.md)
-    const cab = n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
-    this.acteur('cable_600v', cab, 'Câble minier 600 V', { pick: [cab, this.cableReste].filter(Boolean) });
+    const cab = this.cable600 || n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
+    this.acteur('cable_600v', cab, 'Câble minier 600 V');
     this.acteur('crochets_plastique', n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), 'Crochets de plastique jaunes',
       { pick: [n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2')] });
     this.acteur('arret_urgence', n(el, 'SM_AEE_P03_09_ARRET_D_URGENCE_1'), 'Arrêt d\'urgence', { cible: false });
