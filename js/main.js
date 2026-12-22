@@ -21,7 +21,7 @@ import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
-import { installeDemarrage } from './demarrage.js';
+import { installeDemarrage, installeQualite } from './demarrage.js';
 import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
@@ -135,6 +135,8 @@ ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
 window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais et ligne « Mesure » : ce que la réserve a relu ou gardé
 
+// Ce qu'un rechargement ferait perdre (console prise, cycle de tiges, compresseur en marche…) : connu une fois le chantier construit.
+let partieEnCours = () => false;
 // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
 // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
 // (v71) branché avant le chargement : on change de qualité sans attendre la fin d'un chargement trop lourd.
@@ -148,10 +150,14 @@ window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais
     // choix gardé, « Auto » le plus souvent : choisir « Auto » ne changeait rien et l'appareil restait en économie.
     sel.value = nomQ[qualite] ? qualite : 'auto';
     $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
-    sel.addEventListener('change', () => {
-      try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
-      const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
-    });
+    // (v82) une partie en cours, ou un jeu qui ne rouvrirait pas sans réseau : la page ne se recharge pas sans un oui (demarrage.js)
+    const oui = Object.assign(document.createElement('button'), { type: 'button', className: 'sec', textContent: 'Recharger maintenant' }), avantJeu = {};
+    $('#regl-qualite').after(oui);
+    const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
+    installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
+      garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
+      dit: (t, ms) => (window.__cubex.jeu ? window.__cubex.jeu.toast(t, ms) : Jeu.prototype.toast.call(avantJeu, t, ms)),
+      recharge: () => location.replace(sansForce()) });
   }
   // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
   { const bR = $('#btn-reglages'), L = $('#ligne-qualite');
@@ -429,6 +435,8 @@ function prepareRenduDirect() {
     else ecrit('Fin du forage', 'Rotation arrêtée, joint du saver sub juste au-dessus des tables. Le foreur peut dévisser la tige.');
   }
 
+  partieEnCours = () => !!(ch.pilote?.prend || ac?.enCours() || rc?.enCours() || ac?.temps() > 0 || ac?.derniere()
+    || eq.scenario && !eq.scenario.fini || Object.values(eq.etats).some(e => e.moteur !== 'arret'));
   // ---------- boutons ----------
   // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
   // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (dans les 10 s) recharge la page et mène

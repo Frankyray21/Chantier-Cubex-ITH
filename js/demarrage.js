@@ -102,3 +102,30 @@ export function installeDemarrage() {
     get retenue() { return retenue; },
   };
 }
+
+/**
+ * Choix de la qualité au menu (v82). La qualité se décide au chargement : la page doit être rechargée. Même règle que « repartir
+ * d'un chantier neuf » (recharge() et repart(), main.js) : une partie en cours n'est perdue qu'après un oui, et sans réseau un jeu
+ * gardé en partie reste ouvert (il ne rouvrirait pas sous terre). Le choix est retenu dans tous les cas : il sert à la prochaine
+ * ouverture. Rien en cours et jeu rechargeable : la page se recharge tout de suite.
+ *   sel : la liste ; bouton : « Recharger maintenant » (caché d'ici là) ; enCours() : une partie serait perdue ;
+ *   rechargeable() : promesse, la page rouvrirait-elle ? ; garde(valeur) : retient le choix ; dit(texte, ms) ; recharge()
+ */
+export function installeQualite({ sel, bouton, enCours, rechargeable, garde, dit, recharge }) {
+  const depart = sel.value; let tour = 0;
+  const nom = () => `Qualité « ${(sel.selectedOptions?.[0]?.textContent || sel.value).split(' (')[0]} » retenue pour la prochaine ouverture`;
+  const previent = () => { bouton.hidden = false; dit(`${nom()} du jeu. Votre partie continue. Pour l'avoir tout de suite, touchez « ${bouton.textContent} » : le chantier repart à neuf.`, 8000); };
+  const essaie = async confirme => {
+    const n = ++tour, attente = setTimeout(() => dit('Vérification du réseau…', 6000), 700);
+    const possible = await rechargeable().catch(() => false); clearTimeout(attente);
+    if (n !== tour) return;                              // un autre choix a été fait pendant l'attente
+    if (!possible) { bouton.hidden = false; dit(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas.${enCours() ? ' Votre partie est gardée.' : ''} ${nom()} : reconnectez-vous, puis touchez « ${bouton.textContent} ».`, 8000); return; }
+    if (!confirme && enCours()) previent(); else recharge();   // (une activité a pu commencer pendant l'attente)
+  };
+  bouton.hidden = true; bouton.onclick = () => essaie(true);
+  sel.addEventListener('change', () => {
+    tour++; garde(sel.value);
+    if (sel.value === depart) bouton.hidden = true;      // revenu à la qualité en cours : rien à recharger
+    else if (enCours()) previent(); else essaie(false);
+  });
+}
