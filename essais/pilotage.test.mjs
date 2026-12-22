@@ -254,6 +254,18 @@ test('train perdu : le jeu dit pourquoi et ramène juste avant l\'erreur ; train
   assert.ok(p.saver.e >= TOURS - 0.05, 'vissé');
 });
 
+test('rotation : « serré à fond » et « la machine s\'arrête là » se disent une fois par essai, puis s\'effacent', () => {
+  const { p, dits } = monte(), tourne = (sens, fini) => { p.cmd.joyD = sens; for (let i = 0; i < 400 && !fini(); i++) p.pas(0.05); p.cmd.joyD = 0; joue(p, 2); return dits.splice(0).map(d => d.t); };
+  tient(p, 'forage', 'slips:haut', 1.6); dits.length = 0;
+  let n = 0; const deuxSecondes = () => ++n > 40;
+  assert.deepEqual(tourne(1, deuxSecondes).map(t => t.slice(0, 19)), ['Joint serré à fond ']); assert.equal(p.alarmes.length, 1, 'le journal garde les autres alarmes');
+  for (let k = 0; k < 2; k++) {
+    assert.equal(tourne(-1, () => p.saver.e < 4.5).filter(t => /la machine s'arrête là/.test(t)).length, 1, `essai ${k + 1}`);
+    assert.equal(p.actives.size, 0, 'rotation relâchée : plus rien à l\'écran');
+    tourne(1, () => p.saver.serre);
+  }
+});
+
 test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {
   assert.equal(typeof (await import('../js/piloter.js')).installePilotage, 'function');
 });

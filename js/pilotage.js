@@ -435,7 +435,7 @@ export class Pilotage {
     let tours = s.w * dt / (2 * Math.PI);
     s.pRot = Math.abs(s.w) > 0.05 ? 25 + 60 * Math.abs(s.w) / W_MAX : 0;
     s.pAvance = 0;
-    this.efface('serre');
+    let serre = false, main = false;   // joint serré à fond, joint du saver sub trop dévissé : vrais tant que la rotation y est
 
     // ---- rotation ----
     if (tours !== 0) {
@@ -450,12 +450,12 @@ export class Pilotage {
           const avant = J.e;
           J.e = Math.max(0, J.e + tours);
           if (TOURS - J.e >= CASSE && !J.casse) { J.casse = true; J.serre = false; this.onEvenement?.(j === 'saver' ? 'saverCasse' : 'jointCasse'); }
-          if (j === 'saver' && TOURS - J.e > 1.5) this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.');
+          if (j === 'saver' && TOURS - J.e > 1.5) { main = true; this.alarme('main', 'Le joint du saver sub est cassé : la machine s\'arrête là. L\'aide finit de dévisser la tige à la main.'); }
           if (J.e <= 0 && avant > 0) { J.e = 0; this.libre = true; this.onEvenement?.(j === 'saver' ? 'saverLibre' : 'jointLibre'); }
           s.pRot = 60 + 80 * Math.min(1, Math.abs(s.w) / W_MAX);
         } else {           // rotation avant : le joint se resserre, puis la tête cale
           J.e = Math.min(TOURS, J.e + tours);
-          if (J.e >= TOURS) { J.serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
+          if (J.e >= TOURS) { J.serre = serre = true; s.pRot = 170; this.alarme('serre', 'Joint serré à fond : la rotation cale. Relâchez le joystick de rotation.'); }
           J.casse = J.casse && J.e < TOURS;
         }
         // les tiges au-dessus du joint tournent avec la tête
@@ -472,6 +472,10 @@ export class Pilotage {
       }
       s.ang += s.w * dt;
     }
+    // rotation relâchée : l'alarme s'en va, et revient au prochain essai (« serré à fond » revenait à chaque image et vidait
+    // le journal ; « la machine s'arrête là » restait à l'écran jusqu'à la fin de la partie et ne se redisait plus)
+    if (!serre) this.efface('serre');
+    if (!main) this.efface('main');
 
     // ---- avance ----
     G = this.grappes();
