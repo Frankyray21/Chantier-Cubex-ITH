@@ -4,7 +4,7 @@
 // Simulation continue : les machines gardent leur état (pression, température, cadenas) quand on ferme le panneau,
 // change de mode ou de machine ; rien n'apparaît ni ne disparaît dans la scène.
 import * as THREE from '../../vendor/three.module.min.js';
-import { MACHINES, majEnv as majEnvMachines } from './machines.js';
+import { MACHINES, etapeCourante, majEnv as majEnvMachines } from './machines.js';
 import { boite } from '../amenagement.js';
 
 const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
@@ -179,8 +179,8 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   }
   function avanceScen() {
     if (!scen || scen.fini) return;
-    const s = etats[scen.M.id]; let bouge = false;
-    while (scen.i < scen.def.etapes.length && scen.def.etapes[scen.i].fait(s, env)) { scen.i++; bouge = true; }
+    const s = etats[scen.M.id], i = etapeCourante(scen.def, scen.i, s, env), bouge = i !== scen.i;
+    scen.i = i;
     if (scen.i >= scen.def.etapes.length) {
       const g2 = scen.fautes.filter(f => f.g === 2).length, g1 = scen.fautes.filter(f => f.g === 1).length, g0 = scen.fautes.filter(f => !f.g).length;
       const score = Math.max(0, 100 - 25 * g2 - 10 * g1 - 3 * g0);

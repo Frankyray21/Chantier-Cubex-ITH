@@ -3,7 +3,7 @@
 // et doit finir sans faute ; les verrouillages de sécurité (cadenas, sectionneur, arrêt d'urgence) sont vérifiés.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MACHINES, R55, BOOSTER, majEnv } from '../js/equipements/machines.js';
+import { MACHINES, R55, BOOSTER, etapeCourante, majEnv } from '../js/equipements/machines.js';
 
 const neuf = () => Object.fromEntries(MACHINES.map(M => [M.id, M.etat0()]));
 function pas(E, env, dt, opts) { majEnv(env, E, opts); for (const M of MACHINES) M.pas(E[M.id], dt, env); }
@@ -17,7 +17,7 @@ function joue(E, M, S, env = {}, opts = {}) {
   while (i < S.etapes.length) {
     assert.ok((t += 0.1) < 900, `${S.id} : bloqué à l'étape ${i + 1} « ${S.etapes[i].titre} »`);
     majEnv(env, E, opts);
-    while (i < S.etapes.length && S.etapes[i].fait(s, env)) i++;
+    i = etapeCourante(S, i, s, env);
     if (i >= S.etapes.length) break;
     const e = S.etapes[i];
     if (e.equipement && !e.fait(s, env)) {   // l'autre machine d'abord (R-55 pour le surcompresseur)
@@ -120,4 +120,29 @@ test('R-55 : la courroie ne se vérifie que compresseur cadenassé, et le scéna
   assert.deepEqual(joue(E, R55, S), []); assert.equal(s.moteur, 'marche');
   // la courroie vérifiée, retirer son cadenas pour démarrer ne ramène pas ces deux étapes (démonstration du surcompresseur)
   assert.ok(S.etapes.slice(0, 2).every(e => e.fait(s, {})));
+});
+
+test('R-55, panne : essai de démarrage avant la fin ; cadenas retiré ou sectionneur à ON, le scénario revient en arrière', () => {
+  const E = neuf(), env = {}, s = E.r55, P = R55.scenarios[2], fin = P.etapes.length; joue(E, R55, R55.scenarios[0], env);
+  s.verifs = {}; s.tour = s.signale = s.essai = false; P.prepare(s);
+  // signaler trop tôt : la machine n'est pas cadenassée, et le message ne le prétend pas
+  R55.agir(s, 'arret', env); assert.match(R55.agir(s, 'signaler', env).msg, /n'est pas cadenassé/);
+  for (const c of ['sortie', 'sect', 'cadenas', 'purge']) R55.agir(s, c, env);
+  let i = 0; const titre = () => { i = etapeCourante(P, i, s, env); return P.etapes[i]?.titre; };
+  for (let k = 0; k < 60; k++) { pas(E, env, 0.1); titre(); } assert.equal(titre(), 'Attendre 0 psi au réservoir');
+  for (let k = 0; k < 3000 && s.p >= 1; k++) pas(E, env, 0.1); assert.match(titre(), /^Essayer de démarrer/, 'avisé, purgé et cadenassé : il manque l\'essai');
+  R55.agir(s, 'cadenas', env); assert.equal(titre(), 'Poser votre cadenas'); R55.agir(s, 'sect', env); assert.match(titre(), /sectionneur/);
+  R55.agir(s, 'demarrer', env); assert.notEqual(i, fin, 'moteur relancé : la panne n\'est pas finie');
+  for (const c of ['arret', 'sect', 'cadenas', 'demarrer']) R55.agir(s, c, env);
+  assert.match(R55.agir(s, 'signaler', env).msg, /machine cadenassée en attendant/); assert.equal(titre(), undefined); assert.equal(i, fin);
+});
+
+test('purge : la démonstration ne fait qu\'un geste, puis attend 0 psi (panne et arrêt du R-55, arrêt du surcompresseur)', () => {
+  for (const [M, S] of [[R55, R55.scenarios[1]], [R55, R55.scenarios[2]], [BOOSTER, BOOSTER.scenarios[1]]]) {
+    const E = neuf(), env = {}, s = E[M.id]; joue(E, M, M.scenarios[0], env);
+    let gestes = 0; const agir = M.agir; try { M.agir = (s, id, env) => { if (id === 'purge') gestes++; return agir(s, id, env); }; joue(E, M, S, env); } finally { M.agir = agir; }
+    assert.equal(gestes, 1, `${S.id} : ${gestes} gestes sur la purge`);
+    // purge refermée avant 0 psi : on revient à « Ouvrir la purge » au lieu d'attendre pour rien
+    const iP = S.etapes.findIndex(e => e.cmd === 'purge'); s.purge = 0; s.p = 40; assert.equal(etapeCourante(S, iP + 1, s, env), iP);
+  }
 });
