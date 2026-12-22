@@ -60,11 +60,15 @@ export function boite(o, b = new THREE.Box3()) {
   v(o); return b;
 }
 
-// Première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), le joueur d'abord ; null : personne. Mât couché :
-// compté sur tout son trajet, de l'axe des tiges à sa place debout (ch.mat).
-export function presDuMat(ch, axe, joueur) {
+// Distance au sol (m) entre un point et le mât. Le mât va de l'axe des tiges (axe) à son repère (ch.mat) : 60 cm d'épaisseur
+// debout, et tout son trajet quand il est couché.
+export function ecartMat(ch, p, axe = ch.animCubex?.axe() || ch.mat) {
   const B = ch.mat || axe, dx = B.x - axe.x, dz = B.z - axe.z, l2 = dx * dx + dz * dz || 1;
-  const la = p => { const t = Math.min(1, Math.max(0, ((p.x - axe.x) * dx + (p.z - axe.z) * dz) / l2)); return Math.hypot(p.x - axe.x - t * dx, p.z - axe.z - t * dz) < 1.5; };
+  const t = Math.min(1, Math.max(0, ((p.x - axe.x) * dx + (p.z - axe.z) * dz) / l2)); return Math.hypot(p.x - axe.x - t * dx, p.z - axe.z - t * dz);
+}
+// première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), le joueur d'abord ; null : personne
+export function presDuMat(ch, axe, joueur) {
+  const la = p => ecartMat(ch, p, axe) < 1.5;
   return la(joueur) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
 }
 
@@ -389,8 +393,8 @@ export class Amenagement {
   // place d'une personne (ou de la foreuse) : la distance au mât est mesurée et dite, avec sa règle. La barricade n'est pas
   // mesurée : le coffre à outils du chantier est déjà à moins de 3 m du ruban, question posée à François.
   distances(e, confirme = true) {
-    const M = this.ch.mat, gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
-      .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: Math.hypot(x.racine.position.x - M.x, x.racine.position.z - M.z) }));
+    const gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
+      .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: ecartMat(this.ch, x.racine.position) }));
     if (!gens.length || !this.presents('cubex').length) return;
     const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = p.d.toFixed(1).replace('.', ','), regle = '(PRO-OP-ITH-004, point 15)';
     if (p.d < 1.5) this.toast(`${p.nom} à ${+p.d.toFixed(1) >= 1.5 ? 'moins de 1,5' : m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);

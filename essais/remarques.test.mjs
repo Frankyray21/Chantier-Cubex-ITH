@@ -34,12 +34,15 @@ test('aménager : la distance au mât est dite, avec la règle, quand on place u
   let dit = null; const e = (type, x, z) => ({ id: type, type, racine: personne(x, z) });
   const aide = e('aide', 6.25, 0.5), foreur = e('foreur', 3.85, 2.15), cubex = e('cubex', 4, 0), bidon = e('bidon', 6.25, 0);
   for (const x of [aide, foreur, cubex, bidon]) x.racine.parent = {};
-  const am = Object.assign(Object.create(Amenagement.prototype), { ch: { mat: new THREE.Vector3(6.25, 0, -0.38), equipements: [aide, foreur, cubex, bidon] }, toast: t => { dit = t; } });
+  // comme dans le jeu : l'axe des tiges est 60 cm devant le repère du mât
+  const am = Object.assign(Object.create(Amenagement.prototype), { ch: { mat: new THREE.Vector3(6.25, 0, -0.38), animCubex: { axe: () => new THREE.Vector3(6.85, 1.1, -0.4) }, equipements: [aide, foreur, cubex, bidon] }, toast: t => { dit = t; } });
   am.distances(aide); assert.match(dit, /^Aide-foreur à 0,9 m du mât : trop près\..*1,5 m.*PRO-OP-ITH-004, point 15/);
   aide.racine.position.z = 1.1; am.distances(aide); assert.match(dit, /à moins de 1,5 m du mât : trop près/, '1,48 m ne se lit pas « 1,5 m »');
   aide.racine.position.z = 2; dit = null; am.distances(aide, false); assert.equal(dit, null, 'à l\'ajout, rien si la place est bonne'); am.distances(aide); assert.match(dit, /^Aide-foreur à 2,4 m du mât : c'est correct/);
+  aide.racine.position.set(8, 0, -0.4); am.distances(aide); assert.match(dit, /^Aide-foreur à 1,2 m du mât : trop près/, 'mesuré depuis les tiges, pas depuis l\'arrière du mât (1,75 m)');
+  aide.racine.position.set(6.25, 0, 2);
   dit = null; am.distances(bidon); assert.equal(dit, null, 'un bidon n\'est pas une personne'); am.distances(cubex); assert.equal(dit, null);
-  aide.racine.position.z = 0; am.distances(cubex); assert.match(dit, /^Aide-foreur à 0,4 m/, 'la foreuse posée sur quelqu\'un');
+  aide.racine.position.set(6.25, 0, 0); am.distances(cubex); assert.match(dit, /^Aide-foreur à 0,4 m/, 'la foreuse posée sur quelqu\'un');
   dit = null; cubex.racine.visible = false; am.distances(aide); assert.equal(dit, null, 'pas de mât, pas de distance');
 });
 
