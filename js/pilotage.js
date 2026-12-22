@@ -413,7 +413,9 @@ export class Pilotage {
     const o = this.voie?.bute();
     if (o) {   // arrêt net : elle reste où elle était, l'obstacle aussi
       r.position.copy(p0); r.quaternion.copy(q0); r.updateMatrixWorld(true);
-      this.alarme('voie', o.texte || `${o.nom} : la foreuse s'arrête.`, true);
+      // le geste qui dégage dépend du sens où elle roulait : en marche arrière, il faut avancer
+      const degage = v < -0.02 ? 'Avancez' : v > 0.02 ? 'Reculez' : 'Tournez dans l\'autre sens';
+      this.alarme('voie', (o.texte || `${o.nom} : la foreuse s'arrête. Reculez.`).replace('Reculez', degage), true);
       return;
     }
     this.efface('voie');

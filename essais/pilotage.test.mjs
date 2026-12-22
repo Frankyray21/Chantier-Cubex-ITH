@@ -120,6 +120,16 @@ test('chenilles : arrêt net devant un obstacle, rien ne disparaît, et la march
   p.cmd.joyG = p.cmd.joyD = -1; joue(p, 1); presque(env.position.x, x - 0.45, 1e-6, 'marche arrière');
 });
 
+test('chenilles : le message dit le geste qui dégage selon le sens de la marche', () => {
+  const { p, env, cubex, ch, dits } = monte({ transport: true });
+  cubex.add(boite(0, 1, 0, 5, 1.6, 1.8)); ch.scene.updateMatrixWorld(true);
+  const chassis = { ...empriseSol(cubex, env), bas: 0 }, carre = x => coinsSol({ x0: x - 0.3, x1: x + 0.3, z0: -0.3, z1: 0.3 }, new THREE.Matrix4());
+  p.releveVoie = () => new Voie(env, [chassis], [{ nom: 'Tas', haut: 2, coins: carre(8), texte: 'Tas sur le passage. Reculez ou contournez.' }, { nom: 'Baril', haut: 2, coins: carre(0) }]);
+  p.cmd.mode = 'chenilles';
+  p.cmd.joyG = p.cmd.joyD = 1; joue(p, 20); dit(dits, /Tas sur le passage\. Reculez ou contournez/);
+  p.cmd.joyG = p.cmd.joyD = -1; joue(p, 20); dit(dits, /Baril : la foreuse s'arrête\. Avancez/);
+});
+
 test('voie : le mât couché passe au-dessus de ce qui est bas, et on se dégage toujours d\'un obstacle déjà touché', () => {
   const R = G(), chassis = { x0: -2, x1: 2, z0: -1, z1: 1, bas: 0 }, mat = { x0: -2, x1: 5, z0: -0.5, z1: 0.5, bas: 1.8 };
   const carre = (x, z, r) => coinsSol({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }, new THREE.Matrix4());
