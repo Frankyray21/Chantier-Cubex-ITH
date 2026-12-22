@@ -1,7 +1,10 @@
 // Essais du cœur de simulation : node --test essais/lavage.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from '../vendor/three.module.min.js';
 import { SimLavage } from '../js/lavage.js';
+import { Cailloux } from '../js/cailloux.js';
+import { GerbeCuttings } from '../js/rendu-lavage.js';
 import { epaisseurCouronne, COURONNE } from './couronne-v7.js';
 
 const C = { x: -0.35, z: 0.25 }, BAS = { x: -1.0, z: -1.25 }, DT = 1 / 60;
@@ -161,4 +164,22 @@ test('forage d\'une tige : couronne au bord du trou et gravier soufflé, tout le
   let hmax = 0, pente = 0; for (let j = 1; j < 159; j++) for (let i = 1; i < 159; i++) { const k = j * 160 + i; hmax = Math.max(hmax, S.s[k]); if (!S.solide[k] && !S.solide[k + 1]) pente = Math.max(pente, Math.abs(S.s[k] - S.s[k + 1]) / 0.025); }
   assert.ok(hmax > 0.08 && hmax < 0.3, `couronne de ${(hmax * 100).toFixed(0)} cm de haut`);
   assert.ok(pente < 0.95, `talus tenu (pente max ${pente.toFixed(2)})`);
+});
+
+// François, 2026-12-04 : le marteau ITH donne « surtout du petit gravier (roches de moins de 0,5 cm) »
+test('gravier rejeté par le forage : moins de 5 mm, posé au sol, et le jet le pousse', () => {
+  const S = new SimLavage({ nx: 160, nz: 160, pas: 0.025, x0: -2, z0: -2 }); S.definisSol(() => 0); S.definisObstacles(() => false);
+  const C = new Cailloux(THREE, S, { n: 400, sol: () => 0 }); C.ejecte(0, 0, 1.524, 0.083, 0, true);
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), P = C.mesh.geometry.attributes.position; let gros = 0, petit = 1;
+  assert.ok(C.sortis > 300, `${C.sortis} éclats sortis`);
+  for (let i = 0; i < C.sortis; i++) {
+    C.mesh.getMatrixAt(i, m); const pts = []; for (let k = 0; k < P.count; k++) pts.push(v.fromBufferAttribute(P, k).applyMatrix4(m).clone());
+    let d = 0; for (const a of pts) for (const b of pts) d = Math.max(d, a.distanceTo(b)); gros = Math.max(gros, d); petit = Math.min(petit, d);
+    const e = C.lis(i); assert.equal(e.etat, 2, 'au sol et immobile'); assert.ok(e.y > 0 && e.y < 0.005, `éclat à ${(e.y * 1000).toFixed(1)} mm du sol`);
+  }
+  assert.ok(gros < 0.005 && petit > 0.0015, `éclats de ${(petit * 1000).toFixed(1)} à ${(gros * 1000).toFixed(1)} mm`);
+  C.place(0, 0.5, 0); for (let k = 0; k < 30; k++) C.pas(1 / 60, { actif: true, x: 0.48, z: 0, dx: 1, dz: 0, pousse: 1 });
+  const e = C.lis(0); assert.ok(e.x > 0.56 && e.x < 2, `poussé à x ${e.x.toFixed(2)} m`);
+  const g = new GerbeCuttings(THREE, { grains: 300 }); g.maj(1, 0, 0, 0, true);
+  for (let i = 0; i < g.nG; i++) assert.ok(g.taille[i] <= 0.00501, `grain en vol de ${(g.taille[i] * 1000).toFixed(1)} mm`);
 });

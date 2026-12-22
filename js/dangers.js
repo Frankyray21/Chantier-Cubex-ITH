@@ -36,6 +36,19 @@ function aideAuTrou(ch, posture, recul = 0) {
   a.position.set(2 * A.x - p.x + recul * d.x, 0, 2 * A.z - p.z + recul * d.z); ch.posture(a, posture);
   return ch.prise(a);
 }
+// Un travailleur tourné vers « vers », les deux mains posées en g (gauche) et d (droite) : il se place à longueur de bras.
+function mainsA(ch, o, g, d, vers) {
+  const m = g.clone().add(d).multiplyScalar(0.5);
+  o.position.set(m.x, 0, m.z).addScaledVector(vers, -0.5); o.rotation.set(0, Math.atan2(vers.x, vers.z), 0); ch.posture(o, 'mains');
+  const p = ch.prise(o); o.position.x += m.x - p.x; o.position.z += m.z - p.z; ch.posture(o, 'mains');
+  ch.tient(o, g, d);
+}
+// Point au sol à côté du mât, du côté de p : à ecart mètres du plan du mât (axe des tiges et corps), recul mètres derrière
+// son corps, vers la machine. Mesure de la règle des 1,5 m : ecartMat (amenagement.js).
+function aCote(ch, p, ecart, recul) {
+  const m = ch.mat.clone().setY(0), a = axeTrou(ch).sub(m).normalize(), d = p.clone().sub(m).setY(0);
+  return m.addScaledVector(d.addScaledVector(a, -d.dot(a)).normalize(), ecart).addScaledVector(a, -recul);
+}
 // Changement de bit (D11) : le train est sorti du trou, la tête est levée avec le marteau, la bit est tenue juste dessous.
 // main : hauteur de la bit (monde), sur l'axe du mât. La foreuse reprend son état à la fin de la partie.
 function changeBit(ch, main) {
@@ -84,14 +97,15 @@ export const SCENARIOS = {
   D02: {
     modifie: ['cable_600v', 'flaque'], cibles: ['cable_600v', 'cable_sol', 'flaque'],
     applique(ch) {   // segment du câble décroché, au sol, dans une flaque
-      ch.acteurs.cable_600v.objet.visible = false; ch.cableSol.visible = true;
+      (ch.cableTroncon || ch.acteurs.cable_600v.objet).visible = false; ch.cableSol.visible = true;
       ch.flaque.visible = true;
     },
   },
   D03: {
     modifie: ['aide_foreur', 'cable_600v'], cibles: ['aide_foreur', 'cable_600v'],
+    // face au mur, les deux mains sur le câble, à plus de 3 m des crochets de plastique jaunes
     applique(ch) {
-      ch.posture(ch.aide, 'mains'); ch.placeTravailleur(ch.aide, 960, -205, U(960, -270, 120));
+      mainsA(ch, ch.aide, ch.axeCable(11.83), ch.axeCable(12.17), new THREE.Vector3(0, 0, -1));
     },
   },
   D04: { modifie: ['whip_bp'], cibles: ['whip_bp', 'joint_bp'], applique(ch) { const w = ch.acteurs.whip_bp.objet; fantome(ch, w, 'whip_bp'); w.visible = false; } },
@@ -109,16 +123,16 @@ export const SCENARIOS = {
   },
   D08: {
     mat: true, modifie: ['console', 'foreur'], cibles: ['console', 'foreur'],
+    // la console à 1 m du mât, au sol, à côté de lui : avant, elle était dans la chenille, et le foreur aussi
     applique(ch) {
-      const m = ch.mat, c = monde(ch.console), d = c.clone().sub(m); d.y = 0; d.setLength(1.0);
-      const n = m.clone().add(d); n.y = c.y; const off = n.clone().sub(c); pose(ch.console, n);
-      ch.foreur.position.add(off);
+      const c = monde(ch.console), n = aCote(ch, c, 0.99, 0.15); n.y = c.y; const off = n.clone().sub(c);
+      pose(ch.console, n); ch.foreur.position.add(off);
     },
   },
   D09: {
     mat: true, modifie: ['aide_foreur', 'tige_rotation'], cibles: ['aide_foreur'],
     applique(ch) {
-      const m = ch.mat, c = monde(ch.console), p = m.clone().lerp(c, 0.5);
+      const m = axeTrou(ch), c = monde(ch.console), p = m.clone().lerp(c, 0.5);   // au milieu, entre la console et les tiges
       ch.aide.position.set(p.x, 0, p.z); const d = m.clone().sub(p); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.tigeRotation.visible = true;
     },
@@ -126,7 +140,7 @@ export const SCENARIOS = {
   D10: {
     mat: true, modifie: ['aide_foreur', 'tige_rotation'], cibles: ['aide_foreur'],
     applique(ch) {
-      const m = ch.mat, c = monde(ch.console), d = m.clone().sub(c); d.y = 0; d.setLength(0.8);
+      const m = axeTrou(ch), c = monde(ch.console), d = m.clone().sub(c); d.y = 0; d.setLength(0.8);   // à 80 cm des tiges, dos à l'entrée
       const p = m.clone().add(d); ch.aide.position.set(p.x, 0, p.z); ch.aide.rotation.set(0, Math.atan2(-d.x, -d.z), 0);
       ch.tigeRotation.visible = true;
     },
@@ -180,7 +194,8 @@ export const SCENARIOS = {
   D16: { modifie: ['cone'], cibles: ['cone', 'trou_descendant'], applique(ch) { const c = ch.acteurs.cone.objet; fantome(ch, c, 'cone', 0.15); c.visible = false; } },
   D17: {
     modifie: ['casing'], cibles: ['casing'],
-    applique(ch) { const c = ch.acteurs.casing.objet; c.position.copy(U(985, 140, 17)); },
+    // le tube sort du sol et dépasse de 30 cm (il flottait à 17 cm du plancher) : modèle de 28 cm, étiré à 42 cm
+    applique(ch) { const c = ch.acteurs.casing.objet; c.position.copy(U(985, 140, -12)); c.scale.y *= 0.42 / 0.276; },
   },
   D18: { modifie: ['extincteur'], cibles: ['extincteur'], applique(ch) { const e = ch.extincteur; fantome(ch, e, 'extincteur', 0.3); e.visible = false; } },
   D19: {
@@ -197,10 +212,12 @@ export const SCENARIOS = {
     mat: true, modifie: ['cadenassage', 'foreur', 'aide_foreur'], cibles: ['cadenassage', 'foreur', 'aide_foreur'],
     applique(ch) {
       for (const o of ch.cadenas) o.visible = false; for (const o of ch.etiquettes) o.visible = false;
-      const m = ch.mat;
-      ch.foreur.position.set(m.x + 0.75, 0, m.z - 0.45); ch.foreur.rotation.set(0, Math.atan2(m.x - ch.foreur.position.x, m.z - ch.foreur.position.z), 0);
-      ch.posture(ch.foreur, 'mains');
-      ch.aide.position.set(m.x + 1.2, 0, m.z + 0.7); ch.aide.rotation.set(0, Math.atan2(m.x - ch.aide.position.x, m.z - ch.aide.position.z), 0);
+      // le foreur devant le mât, les mains sur le gear box (il était dedans) ; l'aide à côté de lui, à 1,2 m des tiges
+      const A = axeTrou(ch), v = A.clone().sub(ch.mat).setY(0).normalize(), c = new THREE.Vector3(v.z, 0, -v.x);
+      if (c.dot(monde(ch.console).sub(A)) < 0) c.negate();   // côté console
+      const main = k => A.clone().setY(1.38).addScaledVector(v, 0.25).addScaledVector(c, 0.13 * k), g = new THREE.Vector3(-v.z, 0, v.x);   // g : sa gauche
+      mainsA(ch, ch.foreur, main(g.dot(c) > 0 ? 1 : -1), main(g.dot(c) > 0 ? -1 : 1), v.clone().negate());
+      const a = ch.aide.position; a.copy(A).addScaledVector(v, 0.8).addScaledVector(c, 0.9); ch.aide.rotation.set(0, Math.atan2(A.x - a.x, A.z - a.z), 0);
     },
   },
 };

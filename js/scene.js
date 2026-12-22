@@ -645,6 +645,7 @@ export class Chantier {
     for (const [o, e] of this.etatInitial) { o.position.copy(e.p); o.quaternion.copy(e.q); o.scale.copy(e.s); o.visible = e.v; if (o.isMesh) o.material = e.m; }
     for (const f of this.nettoyages || []) f();
     this.nettoyages = [];
+    for (const o of [this.foreur, this.aide]) if (o) o.userData.tient = null;
   }
 
   async construit() {
@@ -713,7 +714,7 @@ export class Chantier {
     // ---------- lots air / eau / électricité / balisage (pivot = origine du lot) ----------
     taches.push(this.pose('SM_AEE_P01_Air.glb', 1085, -40, 0).then(o => this.lotAir = o));
     taches.push(this.pose('SM_AEE_P02_Eau.glb', 1080, -135, 0).then(o => this.lotEau = o));
-    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => { this.lotElec = o; this.archive(o, ARCHIVE_P03); }));
+    taches.push(this.pose('SM_AEE_P03_Electricite.glb', 1050, -263, 0).then(o => { this.lotElec = o; this.archive(o, ARCHIVE_P03); this.baisseCable600(o); }));
     taches.push(this.pose('SM_AEE_P04_Balisage.glb', 2700, -200, 0).then(o => this.lotBalisage = o));
     taches.push(this.charge('Lot_Securite_Complet.glb').then(g => { this.lotSecu = g.scene; S.add(g.scene); }));
     // ---------- décor ----------
@@ -722,9 +723,10 @@ export class Chantier {
     // tas de roche : on ne marche pas dedans (seule la partie au-dessus du genou fait obstacle)
     taches.push(this.pose('roche_a.glb', -22, 130, 0, 90).then(o => this.solide(o)));
     taches.push(this.pose('roche_b.glb', 2650, 262, 0).then(o => this.solide(o)));
-    taches.push(this.pose('SM_Chevalet_Bois.glb', 840, 190, 0));
-    taches.push(this.pose('SM_Boite_Cles.glb', 840, 190, 90.5));
-    taches.push(this.pose('SM_Chiffon.glb', 815, 191, 57));
+    // chevalet à 17 cm du rack à tiges (il passait à travers sa dernière tige et son cadre)
+    taches.push(this.pose('SM_Chevalet_Bois.glb', 810, 182, 0));
+    taches.push(this.pose('SM_Boite_Cles.glb', 810, 182, 90.5));
+    taches.push(this.pose('SM_Chiffon.glb', 785, 183, 57));
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1760, -232, 0));
     // ---------- train de forage ----------
@@ -738,8 +740,9 @@ export class Chantier {
     // (v34) les 6 tiges 5 1/2 po appuyées à la paroi sont retirées : jamais de tige accotée au mur (archive/LISEZMOI.md)
     taches.push(this.pose('SM_Chariot_Marteau.glb', 1150, 105, 0, 90).then(o => this.chariot = o));
     taches.push(this.pose('SM_Chariot_Chaine.glb', 1150, 105, 0, 90).then(o => this.chaine = o));
-    taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 13.5, 90).then(o => this.marteau = o));
-    taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 135.5, 90).then(o => this.driverSub = o));
+    // le marteau (211 lb) repose sur la pelle du chariot (dessus à 0,6 cm du sol) ; il flottait 13 cm plus haut
+    taches.push(this.pose('SM_Marteau_6po.glb', 1150, 105, 0.7, 90).then(o => this.marteau = o));
+    taches.push(this.pose('SM_DriverSub_6po.glb', 1150, 105, 122.7, 90).then(o => this.driverSub = o));
     taches.push(this.pose('SM_Bit_6po.glb', 1060, 160, 0).then(o => this.bit6 = o));
     taches.push(this.pose('SM_Bit_10po.glb', 1068, 205, 0));
     taches.push(this.pose('SM_CasseBit_6po.glb', 1095, 175, 0));
@@ -845,7 +848,9 @@ export class Chantier {
         if (!meme) {
           estampe++; liste = [];
           b.setFromObject(o);
-          if (!b.isEmpty() && b.min.y < 0.35 && b.max.x - b.min.x < 30) {
+          // plus de 30 m : c'est le sol de la galerie. Les cônes retournés, réunis en un seul maillage de 34 m, comptent quand même :
+          // sans eux, le relief recouvrait 17 trous sur 26 (jusqu'à 18 cm)
+          if (!b.isEmpty() && b.min.y < 0.35 && (b.max.x - b.min.x < 30 || o.userData.poseAuSol)) {
             const pos = o.geometry.attributes.position;
             if (o.isSkinnedMesh || o.isInstancedMesh || pos.count > 400000) boite(b);
             else sommetsBas(o);
@@ -896,6 +901,9 @@ export class Chantier {
     tex.needsUpdate = true; RELIEF.uRelief.value = 1;
     if (!RELIEF.uEau.value) RELIEF.uEau.value = this.carteEau(nx, nz, pas, Z);
     if (!this.eclats3D) this.semeEclats(data, nx, nz, pas, Z);
+    // les travailleurs étaient posés sur l'ancien relief (retour au menu après D08 : le foreur restait à 6 cm du sol) :
+    // ils prennent la hauteur du nouveau, sans que leur posture change
+    for (const o of [this.foreur, this.aide]) if (o?.parent === this.scene) o.position.y = hauteurSol(o.position.x, o.position.z);
     this.reliefMs = +(performance.now() - t0).toFixed(0);
     return true;
   }
@@ -1096,8 +1104,8 @@ export class Chantier {
     const enFlottants = (m, inv, garde) => this.enMonde(m, inv, garde);
     let avant = 0, apres = 0;
     // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
-    //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle) et les acteurs imbriqués.
-    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau].filter(Boolean));
+    //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle, tronçon du câble 600 V) et les acteurs imbriqués.
+    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon].filter(Boolean));
     const racines = new Set();
     for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
     for (const g of this.racinesMobiles || []) racines.add(g);
@@ -1133,6 +1141,7 @@ export class Chantier {
       if (!geo) continue;
       const r = new THREE.Mesh(geo, liste[0].material); r.name = 'fusion_' + (liste[0].material.name || liste.length);
       r.castShadow = liste[0].castShadow; r.receiveShadow = liste[0].receiveShadow; r.matrixAutoUpdate = false;
+      if (liste.every(m => m.userData.poseAuSol)) r.userData.poseAuSol = true;   // le sol reste plat dessous (majReliefSol)
       this.scene.add(r);
       const estOcc = occ.has(liste[0]);
       for (const m of liste) { m.removeFromParent(); if (estOcc) { const i = this.occultants.indexOf(m); if (i >= 0) this.occultants.splice(i, 1); } }
@@ -1388,6 +1397,50 @@ export class Chantier {
   // il est seulement détaché au chargement, avant la galerie (pour que la paroi ne garde pas d'ancre plate à sa place).
   archive(lot, noms) { for (const nom of noms) { const o = this.noeud(lot, nom); if (o) o.removeFromParent(); } }
 
+  // Câble 600 V à la hauteur de la poitrine : 4 à 5 pi du banc, soit 1,2 à 1,5 m (PRO-OP-ITH-004, point 6 ; fiche D02 et étape
+  // E09). Le modèle l'accroche à 2 m. Le câble et ses trois crochets descendent de 68 cm, jusqu'à la descente vers la boîte de
+  // défaut à la terre. L'arrêt d'urgence, qui était à cette hauteur, passe 30 cm plus bas avec son fil ; les deux crochets de
+  // plastique jaunes qui tiennent ce fil sont regroupés du côté de la foreuse, à plus de 3 m de l'aide de l'erreur D03.
+  // Le câble est coupé en deux maillages : le tronçon entre le premier et le dernier crochet (acteur, décroché par D02), et le reste.
+  baisseCable600(lot) {
+    const BAISSE = 0.68, X = [-1.2, 1.8, 1.85, 3.2], n = nom => this.noeud(lot, nom);   // repère du lot : crochets 1 et 3, début et fin de la descente
+    for (const i of [1, 2, 3]) n('SM_AEE_P03_02_CROCHET_AU_MUR_' + i).position.y -= BAISSE;
+    for (const nom of ['SM_AEE_P03_09_ARRET_D_URGENCE_1', 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1', 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2', 'SM_AEE_P03_11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1']) n(nom).position.y -= 0.3;
+    n('SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1').position.x = -1.52; n('SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2').position.x = -1.68;
+    const cab = n('SM_AEE_P03_01_CABLE_MINIER_600_V_1'); let m = null; cab?.traverse(o => { if (!m && o.isMesh) m = o; }); if (!m) return;
+    lot.updateWorldMatrix(true, true);
+    const M = lot.matrixWorld.clone().invert().multiply(m.matrixWorld), Mi = M.clone().invert(), g = m.geometry, P = g.attributes.position, Q = g.attributes.normal;
+    const v = new THREE.Vector3(), pos = new Float32Array(P.count * 3), nor = new Float32Array(P.count * 3), xl = new Float32Array(P.count), pente = BAISSE / (X[3] - X[2]);
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(M); xl[i] = v.x;
+      const dans = v.x > X[2] && v.x < X[3]; v.y -= BAISSE * Math.min(1, Math.max(0, (X[3] - v.x) / (X[3] - X[2])));
+      v.applyMatrix4(Mi).toArray(pos, i * 3);
+      if (Q) { v.fromBufferAttribute(Q, i); if (dans) v.x -= pente * v.y; v.normalize().toArray(nor, i * 3); }   // le nœud n'est ni tourné ni étiré
+    }
+    const idx = g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), T = g.attributes.uv, dedans = [], dehors = [];
+    for (let t = 0; t < idx.length; t += 3) { const c = (xl[idx[t]] + xl[idx[t + 1]] + xl[idx[t + 2]]) / 3; (c > X[0] && c < X[1] ? dedans : dehors).push(idx[t], idx[t + 1], idx[t + 2]); }
+    const part = L => {   // seulement les sommets de ce bout (sa boîte et son empreinte au sol en dépendent)
+      const ou = new Map(), garde = [], q = new THREE.BufferGeometry(), I = L.map(i => { if (!ou.has(i)) { ou.set(i, garde.length); garde.push(i); } return ou.get(i); });
+      const prend = (n, lit) => { const a = new Float32Array(garde.length * n); garde.forEach((i, k) => { for (let c = 0; c < n; c++) a[k * n + c] = lit(i, c); }); return new THREE.BufferAttribute(a, n); };
+      q.setAttribute('position', prend(3, (i, c) => pos[i * 3 + c])); if (Q) q.setAttribute('normal', prend(3, (i, c) => nor[i * 3 + c])); if (T) q.setAttribute('uv', prend(2, (i, c) => T.getComponent(i, c)));
+      q.setIndex(I); return q;
+    };
+    m.geometry = part(dedans);
+    const reste = new THREE.Mesh(part(dehors), m.material); reste.name = 'Cable_600V_Reste'; reste.castShadow = m.castShadow; reste.receiveShadow = m.receiveShadow;
+    reste.position.copy(m.position); reste.quaternion.copy(m.quaternion); reste.scale.copy(m.scale);
+    // les deux morceaux sous un même groupe : c'est lui, l'acteur « câble 600 V » (l'arrosage évite toute sa longueur)
+    const cable = new THREE.Group(); cable.name = 'Cable_600V'; m.parent.add(cable); cable.add(m, reste); this.cable600 = cable; this.cableTroncon = m;
+  }
+  // milieu du câble 600 V (monde) à la place x le long du mur : là où l'aide-foreur met les mains (D03)
+  axeCable(x) {
+    const b = new THREE.Box3(), v = new THREE.Vector3(); this.scene.updateMatrixWorld(true);
+    this.acteurs.cable_600v.objet.traverse(m => {
+      if (!m.isMesh) return; const P = m.geometry.attributes.position, I = m.geometry.index;
+      for (let k = 0; k < (I ? I.count : P.count); k++) { v.fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(m.matrixWorld); if (Math.abs(v.x - x) < 0.05) b.expandByPoint(v); }
+    });
+    return b.isEmpty() ? null : b.getCenter(v).clone();
+  }
+
   noeud(lot, nom) { let r = null; lot.traverse(o => { if (!r && o.name === nom) r = o; }); if (!r) console.warn('nœud absent', nom); return r; }
 
   organiseLots() {
@@ -1395,7 +1448,8 @@ export class Chantier {
     const n = (lot, nom) => this.noeud(lot, nom);
     // air
     this.acteur('whip_bp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_1'), 'Whip check — air basse pression');
-    this.acteur('whip_hp', n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_2'), 'Whip check — air haute pression');
+    // celui de la connexion à la foreuse (boyaux_sol.js) : la fiche D05 dit « raccordé à la foreuse sans dispositif de retenue »
+    this.acteur('whip_hp', this.whipCubex || n(air, 'SM_AEE_P01_08_WHIP_CHECK_2_po_2'), 'Whip check — air haute pression');
     this.acteur('boyau_tresse', n(air, 'SM_AEE_P01_04_BOYAU_TRESSE_INOX_2_po_1'), 'Boyau tressé inox 800 °F (sortie du surcompresseur)');
     const bp = ['SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_1', 'SM_AEE_P01_01_BOYAU_D_AIR_BASSE_PRESSION_2_po_2', 'SM_AEE_P01_07_EMBOUT_MALE_1', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_2', 'SM_AEE_P01_05_TIGE_A_BOYAU_2_po_avec_collier_a_deux_boulons_3', 'SM_AEE_P01_06_ECROU_A_OREILLES_2'].map(x => n(air, x));
     this.acteur('joint_bp', bp[0], 'Joint du boyau d\'air basse pression', { pick: bp });
@@ -1404,7 +1458,7 @@ export class Chantier {
     this.acteur('boyau_eau', n(eau, 'SM_AEE_P02_01_BOYAU_D_EAU_1_po_1'), 'Boyau d\'eau 1 po', { cible: false });
     // électricité
     // armoire 600 V de la console : retirée de la scène (archive/LISEZMOI.md)
-    const cab = n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
+    const cab = this.cable600 || n(el, 'SM_AEE_P03_01_CABLE_MINIER_600_V_1');
     this.acteur('cable_600v', cab, 'Câble minier 600 V');
     this.acteur('crochets_plastique', n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), 'Crochets de plastique jaunes',
       { pick: [n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_1'), n(el, 'SM_AEE_P03_10_CROCHET_DE_PLASTIQUE_jaune_2')] });
@@ -1449,7 +1503,7 @@ export class Chantier {
      [34.76, 1.76], [35.53, -2.00]].forEach(([x, z], i) => {
       const c = modeleCone.clone(true); c.name = 'Cone_Inverse_' + (i + 1); c.userData = {}; this.scene.add(c);
       c.position.set(x, 0.008, z); c.rotation.set(Math.PI, i * 0.7, 0);   // retourné : base en haut, à ras du sol
-      c.traverse(m => { m.userData = {}; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
+      c.traverse(m => { m.userData = { poseAuSol: true }; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.material = matConeInv(m.material); } });   // décor, pas l'acteur « cône »
     });
     const cas = ['SM_SEC_Casing_Rouge_1', 'SM_SEC_Casing_Rouge_2', 'SM_SEC_Casing_Rouge_3'].map(s);
     [[700, 222], [645, 205], [765, 232]].forEach(([X, Y], i) => { this.place(cas[i], X, Y, -13); trou(X, Y, 0.07); });
@@ -1509,8 +1563,8 @@ export class Chantier {
     const fl = new THREE.Mesh(new THREE.CircleGeometry(0.75, 40), new THREE.MeshPhysicalMaterial({ color: 0x2b2a26, roughness: 0.08, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.7, envMapIntensity: 4 }));
     fl.rotation.x = -Math.PI / 2; fl.scale.set(1.8, 0.75, 1); fl.position.copy(U(1130, -195, 1.5)); fl.visible = false; S.add(fl);
     this.flaque = fl; this.acteur('flaque', fl, 'Flaque d\'eau');
-    // tronçon du câble 600 V décroché, au sol dans la flaque (D02), caché au départ
-    const chemin = new THREE.CatmullRomCurve3([[923, -258, 205], [950, -245, 60], [1000, -215, 3], [1130, -190, 3], [1205, -222, 40], [1230, -258, 205]].map(p => U(...p)));
+    // tronçon du câble 600 V décroché, au sol dans la flaque (D02), caché au départ ; ses bouts tiennent encore aux crochets 1 et 3
+    const chemin = new THREE.CatmullRomCurve3([[930, -257, 141], [950, -246, 45], [1000, -215, 3], [1130, -190, 3], [1208, -224, 30], [1230, -257, 141]].map(p => U(...p)));
     const cs = new THREE.Mesh(new THREE.TubeGeometry(chemin, 80, 0.024, 10), new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.6 }));
     cs.castShadow = true; cs.visible = false; S.add(cs); this.cableSol = cs;
     this.acteur('cable_sol', cs, 'Câble minier 600 V (au sol)');
@@ -1628,8 +1682,12 @@ export class Chantier {
     this.placeForeur();   // derrière la console, face aux commandes
     this.placeTravailleur(this.aide, 1215, 0, U(1150, 105));
   }
-  // après le calcul du relief (majReliefSol) : chaque travailleur reprend la hauteur du sol sous lui
-  asseoirTravailleurs() { for (const o of [this.foreur, this.aide]) if (o) this.posture(o, o.userData.posture || 'debout'); }
+  // après le calcul du relief (majReliefSol) : chaque travailleur reprend la hauteur du sol sous lui, les mains sur ce qu'il tient
+  asseoirTravailleurs() {
+    for (const o of [this.foreur, this.aide]) if (o) { this.posture(o, o.userData.posture || 'debout'); if (o.userData.tient) this.mainsSur(o, ...o.userData.tient); }
+  }
+  // mains gardées sur deux points fixes (monde) jusqu'à la fin de la partie : câble, pièce de la machine (dangers.js)
+  tient(o, cG, cD) { o.userData.tient = [cG, cD]; this.mainsSur(o, cG, cD); }
 
   // place un travailleur au sol (X, Y) et le tourne vers un point (Vector3)
   placeTravailleur(o, X, Y, vers, Z = 0) {
@@ -1769,7 +1827,7 @@ export class Chantier {
 
   // ---------- boyaux du mât simulés (js/boyaux.js) ----------
   // Les 8 boyaux hydrauliques de la tête (2 faisceaux sous spirale) et le boyau d'air 2 po vont de la tête de rotation
-  // (bout A, suit le chariot) à leur raccord fixe (machine, pied du mât). Ils remplacent le caoutchouc et les spirales
+  // (bout A, suit le chariot) à leur raccord fixe (machine, patte du mât). Ils remplacent le caoutchouc et les spirales
   // de Cubex_Boyaux_Mat_Haut5 (qui suivait le chariot d'un bloc) et les tronçons de Bas2 qui les prolongeaient.
   // Les embouts restent ceux des GLB. Longueur constante : quand la tête descend, la boucle pend ; quand elle monte, elle se tend.
   async boyauxSimules() {
@@ -1782,7 +1840,7 @@ export class Chantier {
     const caou = mats.Caoutchouc || new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
     const sc = this.suitChariot, p0 = sc.position.clone();
     sc.position.set(0, 0, 0); sc.updateMatrixWorld(true);   // les tracés sont donnés tête au repos
-    // le boyau d'air 2 po finit au pied du mât : ce bout suit le mât (repli pour le transport)
+    // le boyau d'air 2 po finit sous une patte du mât (boyaux_sol.js) : ce bout suit le mât (repli pour le transport)
     const { sys, groupes } = creeBoyauxMat(routes, sc, { iterations: this.mobile ? 8 : 12, ancresB: { A: this.cubex, B: this.cubex, air: this.suitMat } });
     // (v77) les deux mises en place sont relues de la réserve quand elles y sont (même état de départ, même code)
     await poseGardee(this.reserve, sys, 2.5);
@@ -1794,19 +1852,22 @@ export class Chantier {
     const rendus = sys.boyaux.map(b => new RenduBoyau(b, caou, opt));
     for (const f of sys.faisceaux) rendus.push(new RenduSpirale(f, mats[f.groupe === 'A' ? 'Spirale' : 'SpiraleNoire'] || caou, { rayon: 0.042 }));
     for (const r of rendus) { r.maj(); grp.add(r.mesh); }
-    // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) au pied du mât, posé par raccordeBoyauxSol
+    // boyau d'air : raccord complet 2 po (tige, écrou à oreilles, embout) sous la patte du mât, posé par raccordeBoyauxSol
     this.boyaux = { sys, rendus };
     // simulation continue : les boyaux se posent au chargement, suivent la tête pendant le dévissage,
     // et le calcul se met en veille 6 s après le dernier mouvement de la tête (il reprend dès qu'elle bouge).
-    let calme = 0, cleCubex = '', posee = null;
+    let calme = 0, cleCubex = '', posee = null, couche = !!this.repliCubex?.transport;
     this.anim.push(dt => {
       // la Cubex déplacée (aménagement, chenilles) réveille aussi le calcul : les raccords de la machine la suivent ;
       // de même quand une erreur de Repérer pose la tête ailleurs, puis la rend (miseEnScene, D11)
       const cle = this.cubex ? this.cubex.matrixWorld.elements.join(',') : '', scene = this.miseEnScene || null;
-      const bouge = this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
+      // mât debout ou couché d'un coup (menu) : endormis, les boyaux restaient 2,7 m à côté de leurs raccords
+      const saut = couche !== !!this.repliCubex?.transport; if (saut) couche = !couche;
+      const bouge = saut || this.animCubex?.enCours() || this.repliCubex?.enCours() || this.pilote?.bouge() || cle !== cleCubex || scene !== posee; cleCubex = cle; posee = scene;
       calme = bouge ? 0 : calme + dt;
       if (calme > 6) return;
       sc.updateMatrixWorld(true);
+      if (saut) sys.replace();
       sys.avance(dt);
       for (const r of rendus) r.maj();
     });

@@ -982,9 +982,10 @@ Les détails trop petits pour l'écran s'estompent selon la distance (pas de sci
 
 ## Le jet déplace les éclats de roc (v53)
 
-`js/cailloux.js` (même fichier que le simulateur DU, pieces-3d v721) : éclats de 10 à 45 mm rejetés au collet par le
-forage (rien n'apparaît : ils sortent du trou), poussés par le jet et le courant de la nappe ; les petits filent, les
-gros bougent à peine ; ils roulent, glissent, butent sur la foreuse et restent où ils s'arrêtent.
+`js/cailloux.js` (même code que le simulateur DU, pieces-3d v721) : gravier rejeté au collet par le forage (rien
+n'apparaît : il sort du trou), poussé par le jet et le courant de la nappe ; il roule, glisse, bute sur la foreuse et
+reste où il s'arrête. Taille : moins de 5 mm, comme les cuttings du marteau ITH (François, 2026-12-04) ; jusqu'à la
+v79, c'étaient des éclats de 10 à 45 mm. Le simulateur DU garde l'ancienne taille.
 
 ## Eau encore plus réaliste (v51)
 
@@ -1163,7 +1164,7 @@ Menu « Aménager la place de travail » ou bouton « Équipements » en visite 
 Bouton « Supprimer de la scène » au-dessus de l'équipement choisi (v29). Une seule foreuse par scène. Un équipement retiré est rangé, pas détruit. L'aménagement est gardé dans le navigateur
 (« Remettre le chantier d'origine » l'efface). RodBot LP v6 et R-110 : modeles/SM_RodBot_LP_v6.glb (allégé, 144 k triangles)
 et modeles/SM_Compresseur_R110.glb, chargés seulement quand on les ajoute.
-Boyaux au sol (v30) : ils suivent en temps réel une machine déplacée (bouts rigides sur 0,9 m, le reste glisse au sol) et sont débranchés (cachés) avec une machine retirée. RodBot (v33) : zones au sol sans texte — rouge = atteint par le bras télescope rentré (1,9 m), orange = télescope sorti (3,02 m), limite rayée rouge et blanc, rien dans les 30° hors butées (± 165°) ; axe du bras en tirets blancs, axe de pivot jaune et noir.
+Boyaux au sol (v30) : ils suivent en temps réel une machine déplacée (bouts rigides sur 0,9 m, le reste glisse au sol) et sont débranchés (cachés) avec une machine retirée. Trajets : `donnees/boyaux_sol.json`, faits par `python3 outils/routes_boyaux_sol.py donnees/boyaux_sol.json bp` (`hp`, `bp`, `eau` : lignes à redraper, les autres sont gardées). Après la v79, le boyau basse pression ne passe plus à travers lui-même ni à travers le joint haute pression, et le long boyau haute pression n'a plus de petit zigzag (`deplisse`). RodBot (v33) : zones au sol sans texte — rouge = atteint par le bras télescope rentré (1,9 m), orange = télescope sorti (3,02 m), limite rayée rouge et blanc, rien dans les 30° hors butées (± 165°) ; axe du bras en tirets blancs, axe de pivot jaune et noir.
 
 Chariot à marteau (v35, js/chariot.js) : en visite libre, une icône jaune flotte au-dessus du chariot (ou toucher le chariot
 lui-même). Elle ouvre une fiche de sécurité — marteau 6 po 211 lb (95,7 kg) + driver sub 13 lb, jamais déplacé à bras,

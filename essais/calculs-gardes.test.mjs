@@ -332,6 +332,7 @@ test('boyaux : chaque donnée de la simulation entre dans la clé', async () => 
   cas['boyau : pli de la pose'] = S => { B(S).lap[1].L[40] += 1e-5; }; cas['boyau : pas du pli'] = S => { B(S).lap[0].k = 2; };
   cas['raccord : particule'] = S => { B(S).ancres[1].i = 2; }; cas['raccord : place'] = S => { B(S).ancres[2].local.y += 1e-5; };
   cas['raccord : porteur'] = S => { B(S).ancres[3].obj = S.tete; }; cas['raccord : sans porteur'] = S => { B(S).ancres[0].obj = null; };
+  cas['boyau d\'air : départ de la boucle'] = S => { S.sys.boyaux[8].boucle += 1; };
   cas['tête de départ'] = S => { B(S).MAinv0.elements[13] += 1e-5; }; cas['bout B de départ'] = S => { B(S).MBinv0.elements[12] += 1e-5; };
   cas['porteur du bout B'] = S => { B(S).B = S.mat; }; cas['sans porteur au bout A'] = S => { B(S).A = null; };
   const vues = new Set([base]);

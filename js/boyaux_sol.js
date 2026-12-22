@@ -71,6 +71,47 @@ function remplaceGeo(mesh, gMonde) {
   mesh.geometry.dispose(); mesh.geometry = gMonde;
 }
 
+// Whip check du joint d'origine, relevé dans le repère du joint : s le long du boyau (0 au milieu), h vers le haut, c de côté.
+function formeWhip(objet, o, a) {
+  const R = [], M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+  const inv = base(a).setPosition(o).invert();
+  objet.updateWorldMatrix(true, true);
+  objet.traverse(m => {
+    if (!m.isMesh) return;
+    const g = m.geometry, P = g.attributes.position, Q = g.attributes.normal, pos = new Float32Array(P.count * 3), nor = new Float32Array(P.count * 3);
+    M.multiplyMatrices(inv, m.matrixWorld); N.getNormalMatrix(M);
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(pos, i * 3); if (Q) v.fromBufferAttribute(Q, i).applyMatrix3(N).normalize().toArray(nor, i * 3); }
+    R.push({ pos, nor, uv: g.attributes.uv, index: g.index, matiere: m.material });
+  });
+  return R;
+}
+// Copie de ce whip check au raccord d'une machine, ajoutée à g : une boucle sur la sortie de la machine, l'autre sur le boyau.
+// F : bout du raccord où le boyau commence ; t : sens machine → boyau ; trajet(s) : point du boyau à s mètres de F.
+// Le câble suit le coude du boyau (repère transporté le long du trajet), au lieu de rester droit dans le vide.
+function coucheWhip(whip, g, F, t, trajet) {
+  const PAS = 0.01, S0 = -0.4, n = 81, C = [], T = [], H = [], v = new THREE.Vector3();
+  const point = s => (s <= 0 ? F.clone().addScaledVector(t, s) : trajet(s));
+  for (let i = 0; i < n; i++) {
+    const s = S0 + i * PAS; C.push(point(s)); T.push(point(s + 0.03).sub(point(s - 0.03)).normalize());
+    H.push((i ? H[i - 1] : Y).clone().addScaledVector(T[i], -(i ? H[i - 1] : Y).dot(T[i])).normalize());
+  }
+  const W = T.map((a, i) => new THREE.Vector3().crossVectors(a, H[i]));
+  const groupe = new THREE.Group(); groupe.name = 'WHIP_CHECK_machine'; g.add(groupe); groupe.updateWorldMatrix(true, false);
+  const inv = groupe.matrixWorld.clone().invert();
+  for (const { pos, nor, uv, index, matiere } of whip) {
+    const p = new Float32Array(pos.length), q = new Float32Array(nor.length);
+    for (let o = 0; o < pos.length; o += 3) {
+      const u = Math.min(n - 1.001, Math.max(0, (pos[o] - S0) / PAS)), i = Math.floor(u), f = u - i;
+      v.copy(C[i]).lerp(C[i + 1], f).addScaledVector(H[i], pos[o + 1]).addScaledVector(W[i], pos[o + 2]).toArray(p, o);
+      v.set(0, 0, 0).addScaledVector(T[i], nor[o]).addScaledVector(H[i], nor[o + 1]).addScaledVector(W[i], nor[o + 2]).toArray(q, o);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(q, 3));
+    if (uv) geo.setAttribute('uv', uv); if (index) geo.setIndex(index);
+    const m = new THREE.Mesh(geo.applyMatrix4(inv), matiere); m.castShadow = m.receiveShadow = true; groupe.add(m);
+  }
+  return groupe;
+}
+
 export async function raccordeBoyauxSol(ch) {
   const { lignes } = await fetch('donnees/boyaux_sol.json').then(r => r.json());
   const L = Object.fromEntries(lignes.map(l => [l.id, l]));
@@ -108,7 +149,7 @@ export async function raccordeBoyauxSol(ch) {
     const o0 = centre(tiges[0]).add(centre(tiges[tiges.length - 1])).multiplyScalar(0.5);
     // pose d'origine de chaque pièce : les raccords sont clonés depuis cette pose, même après le déplacement du joint
     const pose = new Map(grp.map(g => [g, [g.position.clone(), g.quaternion.clone(), g.scale.clone()]]));
-    Object.assign(j, { grp, tiges, a0, o0, pose });
+    Object.assign(j, { grp, tiges, a0, o0, pose, whip: grp.filter(g => /WHIP/.test(g.name)).flatMap(g => formeWhip(g, o0, a0)) });
   }
 
   // ---------- raccords des bouts (clones des pièces du joint de la même ligne)
@@ -132,8 +173,12 @@ export async function raccordeBoyauxSol(ch) {
   const utilises = new Set(Object.values(joints).flatMap(j => j.grp));
   for (const lot of [air, eau]) for (const g of pieces(lot)) if (!utilises.has(g)) g.removeFromParent();
 
-  // boyau d'air du mât (simulé) : raccord complet 2 po vissé dans le pied du mât, boyau qui arrive selon -Z
-  raccord(joints.bp, 'complet', [6.865, 0.35, 0.30], [0, 0, 1]);
+  // boyau d'air du mât (simulé) : son bout fixe pend sous une patte soudée à l'aile arrière du mât, à côté de la course de
+  // la tête. Avant, le raccord était au pied du mât : tables fermées, il restait seul en l'air, à 40 cm de toute pièce.
+  // Hauteur estimée d'après la photo du chantier (la boucle remonte vers le haut du mât) : place exacte à confirmer.
+  const pied = [6.17, 2.74, 0.12];
+  raccord(joints.bp, 'complet', pied, [0, -1, 0]);
+  joints.bp.dernier.attach(patteMat(...pied));
   // il est vissé dans le mât : il suit le mât quand on le replie pour le transport
   if (ch.suitMat && joints.bp.dernier) {
     joints.bp.dernier.traverse(o => { if (o.isMesh) o.userData.anime = true; });
@@ -149,8 +194,15 @@ export async function raccordeBoyauxSol(ch) {
     const La = raccord(j, l.depart.raccord, l.depart.P, l.depart.t), gA = j.dernier;
     const Lb = raccord(j, l.arrivee.raccord, l.arrivee.P, l.arrivee.t), gB = j.dernier;
     const grp = new THREE.Group(); grp.name = 'Boyau_' + l.id; j.lot.add(grp); grp.updateWorldMatrix(true, false);
-    const tubes = l.troncons.map(t => boyaux[t]);
-    const L = { l, j, J: m1 - m0, La, Lb, gA, gB, grp, tubes, gaine: l.gaine ? gaine : null, radial, o: j.o0.clone(), a: j.a0.clone(), tr0: new Trajet(l.pts) };
+    const tubes = l.troncons.map(t => boyaux[t]), tr0 = new Trajet(l.pts);
+    // air : un whip check à chaque connexion d'une machine, pas seulement au joint du milieu (PRO-OP-ITH-004, points 8 et 9)
+    if (l.id !== 'eau' && j.whip.length) {
+      const bout = (r, La) => new THREE.Vector3(...r.P).addScaledVector(new THREE.Vector3(...r.t), La);
+      coucheWhip(j.whip, gA, bout(l.depart, La), new THREE.Vector3(...l.depart.t), s => tr0.point(s));
+      const w = coucheWhip(j.whip, gB, bout(l.arrivee, Lb), new THREE.Vector3(...l.arrivee.t), s => tr0.point(tr0.L - s));
+      if (l.id === 'hp') ch.whipCubex = w;   // connexion à la foreuse : c'est lui qui manque dans l'erreur D05
+    }
+    const L = { l, j, J: m1 - m0, La, Lb, gA, gB, grp, tubes, gaine: l.gaine ? gaine : null, radial, o: j.o0.clone(), a: j.a0.clone(), tr0 };
     for (const o of [...j.grp, gA, gB, ...tubes, L.gaine]) if (o) grp.attach(o);
     // pièces qui bougent : jamais fusionnées avec le décor fixe (fusionneDecor)
     grp.traverse(o => { if (o.isMesh) o.userData.anime = true; });
@@ -196,6 +248,17 @@ export function poseLigne(L, MA = I4, MB = I4) {
   remplaceGeo(L.tubes[0], tube(p1, l.r, L.radial));
   remplaceGeo(L.tubes[1], tube(p2, l.r, L.radial));
   if (L.gaine) remplaceGeo(L.gaine, tube(tr.sous(l.gaine[0] * k + 0.02, l.gaine[1] * k), l.r + 0.006, L.radial));
+}
+
+// Patte du raccord d'air sur le mât : cornière qui part de l'aile arrière (z -0,155) et passe à côté du vérin ; (x, y, z) =
+// face du raccord, sous la cornière ; l'embout la traverse et un contre-écrou le tient.
+function patteMat(x, y, z) {
+  const acier = new THREE.MeshStandardMaterial({ color: 0x3b3d3f, metalness: 0.6, roughness: 0.6 }), g = new THREE.Group(); g.name = 'Patte_Boyau_Air';
+  const z0 = -0.17, z1 = z + 0.05, L = z1 - z0, pose = (geo, px, py, pz) => { const m = new THREE.Mesh(geo, acier); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); };
+  pose(new THREE.BoxGeometry(0.07, 0.01, L), x, y + 0.005, (z0 + z1) / 2);
+  pose(new THREE.BoxGeometry(0.008, 0.05, L), x - 0.031, y + 0.035, (z0 + z1) / 2);
+  pose(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 6), x + 0.006, y + 0.02, z);
+  return g;
 }
 
 // Piquage du réseau d'eau de la mine : mamelon galvanisé sortant du mur, vanne à bille 1 po (poignée jaune).
