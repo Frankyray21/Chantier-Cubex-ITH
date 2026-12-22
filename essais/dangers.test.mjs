@@ -67,7 +67,7 @@ function auMat() {
   const bit6 = piece(0.3, 0.076); const envBit = G(); envBit.position.set(-2, 0, 0.5); scene.add(envBit); envBit.add(bit6); bit6.position.set(12, 0, 1);
   const marteauTete = piece(1.22, 0.076); marteauTete.visible = false; const console_ = G(); env.add(console_); console_.position.set(4, 0, 1.6);
   const aide = G(), foreur = G(); scene.add(aide, foreur, marteauTete);
-  const Y = { porte: 1.02, collet: 0.4 };
+  const Y = { porte: 1.02, collet: 0.4, mains: 1.3 };
   const ch = {
     scene, cubex, aide, foreur, bit6, marteau, driverSub, marteauTete, console: console_, nettoyages: [], mat: new THREE.Vector3(6.25, 0, -0.38),
     acteurs: { marteau_tete: { nom: 'Marteau 6 po au collet', objet: marteauTete } },
@@ -77,6 +77,9 @@ function auMat() {
   };
   ch.boite = o => { scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
   ch.ecart = o => { const c = ch.boite(o).getCenter(new THREE.Vector3()), a = ch.animCubex.axe(); return Math.hypot(c.x - a.x, c.z - a.z); };
+  // corps du mât : 60 cm derrière l'axe des tiges, vers la machine (comme dans la scène)
+  { const A = ch.animCubex.axe().setY(0), d = A.clone().sub(cubex.getWorldPosition(new THREE.Vector3())).setY(0).normalize(); ch.mat = A.addScaledVector(d, -0.6); ch.avant = d; }
+  ch.tigeRotation = G(); ch.cadenas = [G()]; ch.etiquettes = [G()]; ch.tient = (o, g, d) => { ch.tenu = { o, g, d }; };
   ch.tiges = tiges; return ch;
 }
 
@@ -107,4 +110,39 @@ test('D13 : le driver sub reste vissé au marteau porté à la main', () => {
   const avant = rel(), y = ch.boite(ch.driverSub).max.y; SCENARIOS.D13.applique(ch);
   assert.ok(ch.driverSub.visible); rel().forEach((v, i) => assert.ok(Math.abs(v - avant[i]) < 1e-6, `case ${i}`));
   assert.ok(ch.boite(ch.driverSub).max.y < y, 'il a suivi le marteau'); assert.ok(SCENARIOS.D13.cibles.includes('driver_sub'));
+});
+
+// ---------- mises en scène mesurées comme la règle des 1,5 m (amenagement.js, ecartMat) ----------
+const { ecartMat } = await import('../js/amenagement.js');
+const place = o => o.getWorldPosition(new THREE.Vector3()).setY(0);
+
+test('D08 : la console est à 1 m du mât, à côté de lui, et le foreur derrière elle dans la zone de 1,5 m', () => {
+  const ch = auMat(); ch.foreur.position.copy(place(ch.console)).addScaledVector(ch.avant, -0.44);
+  const avant = place(ch.foreur).sub(place(ch.console)); SCENARIOS.D08.applique(ch); ch.scene.updateMatrixWorld(true);
+  const c = place(ch.console); assert.ok(Math.abs(ecartMat(ch, c) - 1) < 0.02, `console à ${ecartMat(ch, c).toFixed(2)} m`);
+  assert.ok(ecartMat(ch, place(ch.foreur)) < 1.5); assert.ok(place(ch.foreur).sub(c).distanceTo(avant) < 1e-6, 'le foreur reste derrière la console');
+  // à côté du mât et non dans la machine : à peine en arrière du corps du mât
+  assert.ok(Math.abs(c.sub(ch.mat).dot(ch.avant) + 0.15) < 1e-6);
+});
+
+test('D09 : l\'aide est au milieu, entre la console et les tiges ; D10 : à 80 cm des tiges, du côté opposé à la console', () => {
+  const ch = auMat(), A = ch.animCubex.axe().setY(0), c = place(ch.console);
+  SCENARIOS.D09.applique(ch); assert.ok(place(ch.aide).distanceTo(A.clone().lerp(c, 0.5)) < 1e-6); assert.ok(ch.tigeRotation.visible);
+  SCENARIOS.D10.applique(ch); const p = place(ch.aide); assert.ok(Math.abs(p.distanceTo(A) - 0.8) < 1e-6); assert.ok(Math.abs(ecartMat(ch, p) - 0.8) < 0.01);
+  assert.ok(p.sub(A).normalize().dot(c.sub(A).normalize()) < -0.999);
+});
+
+test('D20 : le foreur est devant le gear box, les deux mains dessus, et l\'aide dans la zone', () => {
+  const ch = auMat(); SCENARIOS.D20.applique(ch); const A = ch.animCubex.axe().setY(0), { o, g, d } = ch.tenu;
+  assert.equal(o, ch.foreur); for (const p of [g, d]) { const e = p.clone().setY(0).sub(A); assert.ok(e.length() > 0.2 && e.length() < 0.35, `main à ${e.length().toFixed(2)} m de l'axe`); assert.ok(e.dot(ch.avant) > 0.2); }
+  assert.ok(place(ch.foreur).sub(A).dot(ch.avant) > 0.5, 'devant le mât, pas dedans'); assert.ok(ecartMat(ch, place(ch.aide)) < 1.5);
+  assert.ok(place(ch.foreur).distanceTo(place(ch.aide)) > 0.55, 'les deux travailleurs ne se traversent pas');
+  // la main gauche du côté de sa gauche
+  const gauche = new THREE.Vector3(0, 1, 0).cross(ch.avant.clone().negate()); assert.ok(g.clone().sub(d).dot(gauche) > 0);
+});
+
+test('D03 : les deux mains de l\'aide sont sur le câble 600 V, la gauche du bon côté', () => {
+  const ch = auMat(); ch.axeCable = x => new THREE.Vector3(x, 1.35, -2.56); SCENARIOS.D03.applique(ch);
+  const { o, g, d } = ch.tenu; assert.equal(o, ch.aide); for (const p of [g, d]) assert.ok(p.distanceTo(ch.axeCable(p.x)) < 1e-9);
+  assert.ok(g.x < d.x, 'face au mur, sa gauche est vers la foreuse'); assert.ok(ch.aide.position.z > -2.4);
 });

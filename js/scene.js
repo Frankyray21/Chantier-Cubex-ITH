@@ -645,6 +645,7 @@ export class Chantier {
     for (const [o, e] of this.etatInitial) { o.position.copy(e.p); o.quaternion.copy(e.q); o.scale.copy(e.s); o.visible = e.v; if (o.isMesh) o.material = e.m; }
     for (const f of this.nettoyages || []) f();
     this.nettoyages = [];
+    for (const o of [this.foreur, this.aide]) if (o) o.userData.tient = null;
   }
 
   async construit() {
@@ -1672,8 +1673,12 @@ export class Chantier {
     this.placeForeur();   // derrière la console, face aux commandes
     this.placeTravailleur(this.aide, 1215, 0, U(1150, 105));
   }
-  // après le calcul du relief (majReliefSol) : chaque travailleur reprend la hauteur du sol sous lui
-  asseoirTravailleurs() { for (const o of [this.foreur, this.aide]) if (o) this.posture(o, o.userData.posture || 'debout'); }
+  // après le calcul du relief (majReliefSol) : chaque travailleur reprend la hauteur du sol sous lui, les mains sur ce qu'il tient
+  asseoirTravailleurs() {
+    for (const o of [this.foreur, this.aide]) if (o) { this.posture(o, o.userData.posture || 'debout'); if (o.userData.tient) this.mainsSur(o, ...o.userData.tient); }
+  }
+  // mains gardées sur deux points fixes (monde) jusqu'à la fin de la partie : câble, pièce de la machine (dangers.js)
+  tient(o, cG, cD) { o.userData.tient = [cG, cD]; this.mainsSur(o, cG, cD); }
 
   // place un travailleur au sol (X, Y) et le tourne vers un point (Vector3)
   placeTravailleur(o, X, Y, vers, Z = 0) {
