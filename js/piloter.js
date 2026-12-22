@@ -137,6 +137,11 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast, o
     const mode = p.cmd.mode !== 'forage' ? ' Passez d\'abord en mode Drilling (touche M).' : '';
     const G = p.grappes(), gT = p.saver.e > 0 ? G.at(-1) : null, ten = p.tenue;
     const resteDans = gT && ten >= 0 && gT[0] === ten + 1 && Math.abs(p.tiges[gT[0]].x - (p.haut(ten) + TOURS * PAS)) < 0.004;
+    // train pris par les slips : un joint s'ouvre, puis l'aide y met les mains. L'air et l'eau se ferment avant.
+    const O = ten >= 0 ? p.ouverts() : [], POURQUOI = 'Un joint va s\'ouvrir, et l\'aide-foreur manipule les tiges à la main.';
+    if (O[0] === 'air') return ['Fermez l\'air du marteau avant de travailler au joint : clavier 12, colonne 1 en bas (Maj+1).' + mode, POURQUOI];
+    if (O[0] === 'eau') return ['Fermez l\'eau avant de travailler au joint : clavier 12, colonne 2 en bas (Maj+2).' + mode, POURQUOI];
+    if (O[0] === 'pompeEau') return ['Arrêtez la pompe à eau avant de travailler au joint : clavier 12, colonne 3 en bas (Maj+3).' + mode, POURQUOI];
     // (v44) ordre validé par François : la machine casse d'abord le saver sub, la tige du haut prise dans la table
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];

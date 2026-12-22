@@ -29,6 +29,7 @@ const V_LENTE = 0.12, V_RAPIDE = 0.4;  // avance (m/s) : SLOW FEED (joystick), F
 const W_MAX = 2 * Math.PI * 1.0;   // rotation : 60 tr/min au plus
 const PENETRATION = 0.012;         // marteau ITH : 0,7 m/min au plus (air, rotation, pull-down à fond)
 const CASSE = 0.3;                 // tours inverses qui cassent un joint serré
+const BASCULES = ['air', 'eau', 'pompeEau'], NOMS = { air: 'l\'air', eau: 'l\'eau', pompeEau: 'la pompe à eau' };   // clavier 12, colonnes 1 à 3
 const lisse = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /** Libellés des commandes, tels que sur les décalques de la console (F22). */
@@ -188,7 +189,8 @@ export class Pilotage {
     // l'aide-foreur travaille sous la tête : aucune commande ne doit bouger (PRO-OP-ITH-004, point 15)
     const aidePres = !!this.aideM;
     const veut = Math.abs(c.joyG) > 0.08 || Math.abs(c.joyD) > 0.08 || [...B].some(b => !/^(air|eau|pompeEau|pompe):/.test(b));
-    if (aidePres && veut && hyd) this.alarme('aide', 'Aide-foreur au mât : commande refusée. Aucun mouvement pendant qu\'il manipule la tige.', true);
+    const ouvre = mode === 'forage' && BASCULES.some(on);   // Air ON, Eau ON, Pompe à eau ON : refusés aussi, groupe arrêté ou non
+    if (aidePres && (veut && hyd || ouvre)) this.alarme('aide', 'Aide-foreur au mât : commande refusée. Rien ne bouge et rien ne s\'ouvre pendant qu\'il manipule la tige.', true);
     else if (!aidePres) this.efface('aide');
     // même règle que les boutons de manœuvre (main.js, empechement) : rien ne bouge au mât si quelqu'un est à moins de 1,5 m
     const pres = hyd && veut && !aidePres && mode !== 'chenilles' ? this.tropPres() : null;
@@ -196,9 +198,9 @@ export class Pilotage {
     else if (!veut) this.efface('pres');
     const bloque = !hyd || aidePres || !!pres;
 
-    // bascules ON / OFF (air, eau, pompe à eau) : seulement en mode forage
+    // bascules ON / OFF (air, eau, pompe à eau) : seulement en mode forage ; l'aide au mât, fermer reste permis
     if (mode === 'forage') {
-      for (const id of ['air', 'eau', 'pompeEau']) { if (on(id)) s[id] = true; if (off(id)) s[id] = false; }
+      for (const id of BASCULES) { if (on(id) && !aidePres) s[id] = true; if (off(id)) s[id] = false; }
     }
     if (!hyd) s.air = s.air && !s.estop;   // l'arrêt d'urgence ferme l'air
 
@@ -512,6 +514,9 @@ export class Pilotage {
     s.profondeur = Math.max(0, this.profondeur0 - s.fond);
   }
 
+  // air, eau ou pompe à eau encore ouverts (ils passent dans les tiges jusqu'au marteau)
+  ouverts() { return BASCULES.filter(id => this.s[id]); }
+
   // ---------- aide-foreur : dévisse la tige cassée à la main et la range au rack (manoeuvre.js) ----------
   /** null si l'aide peut y aller, sinon la raison. */
   aidePeut() {
@@ -526,6 +531,8 @@ export class Pilotage {
     if (top < 1) return 'C\'est la dernière tige du trou.';
     if (this.tenue !== top - 1) return 'La tige du dessous doit rester prise par les slips.';
     if (this.tiges[top].x < this.haut(top - 1) + TOURS * PAS + 0.08) return 'Relevez un peu la tête : la coche de la tige doit sortir de la table.';
+    const O = this.ouverts();
+    if (O.length) return `Fermez d'abord ${O.map(id => NOMS[id]).join(' et ')} (clavier 12, rangée du bas) : personne ne manipule la tige avec l'air ou l'eau ouverts.`;
     if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return 'Rotation et avance au neutre d\'abord (point 22).';
     const r = this.ch.rackTiges?.userData; if (r && r.prochain >= r.capacite) return 'Le rack est plein.';
     return null;
