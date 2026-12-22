@@ -71,6 +71,8 @@ const REMISE = [
 ];
 
 // ---------------------------------------------------------------- compresseur R-55
+// le surcompresseur tourne sur l'air du R-55 (env.aval) : sans cet air, il s'arrête seul en défaut (voir son pas)
+const COUPE_AVAL = { g: 1, texte: 'Air du R-55 coupé pendant que le surcompresseur tourne : il s\'arrête en défaut, encore sous pression et sans cadenas. Arrêtez-le et cadenassez-le d\'abord.' };
 export const R55 = {
   id: 'r55', type: 'r55', nom: 'Compresseur R-55', court: 'Le compresseur',
   sousTitre: 'Compresseur à piston électrique : réservoir, boîte à 4 cadrans, vanne de sortie vers la ligne d\'air.',
@@ -110,7 +112,9 @@ export const R55 = {
     ] },
   ],
   agir(s, id, env) {
-    const e = agirElectrique(s, id, R55); if (e) return e;
+    // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute
+    const coupe = env.aval && !s.panne && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && s.sortie > 0.5);
+    const e = agirElectrique(s, id, R55); if (e) return coupe ? { ...e, faute: COUPE_AVAL } : e;
     if (id === 'demarrer') return demarrer(s, R55);
     if (id.startsWith('v_')) {
       const k = id.slice(2);
@@ -123,6 +127,7 @@ export const R55 = {
       s.sortieCible = s.sortie > 0.5 ? 0 : 1;
       const r = { msg: s.sortieCible ? 'Ouverture lente de la vanne de sortie…' : 'Fermeture de la vanne de sortie…', anime: true };
       if (s.sortieCible && s.moteur !== 'arret' && s.p < 95) r.faute = { g: 1, texte: `Vanne de sortie ouverte à ${Math.round(s.p)} psi : attendez au moins 100 psi au réservoir.` };
+      if (coupe) r.faute = COUPE_AVAL;
       return r;
     }
     if (id === 'purge') {
@@ -131,7 +136,11 @@ export const R55 = {
       if (s.purge) { return { msg: s.p > 5 ? 'Purge ouverte : l\'air et l\'eau de condensation sortent du réservoir (bruit fort, protecteurs auditifs).' : 'Purge ouverte : réservoir sans pression.' }; }
       return { msg: 'Purge fermée.' };
     }
-    if (id === 'signaler') { s.signale = true; return { msg: !(s.defaut || s.panne) ? 'Superviseur avisé.' : s.cadenas && !s.sect ? 'Superviseur avisé : défaut noté, machine cadenassée en attendant le mécanicien.' : 'Superviseur avisé : défaut noté. Le compresseur n\'est pas cadenassé : il peut encore repartir.' }; }
+    if (id === 'signaler') {
+      s.signale = true; if (!(s.defaut || s.panne)) return { msg: 'Superviseur avisé.' };
+      return { msg: (s.cadenas && !s.sect ? 'Superviseur avisé : défaut noté, machine cadenassée en attendant le mécanicien.' : 'Superviseur avisé : défaut noté. Le compresseur n\'est pas cadenassé : il peut encore repartir.')
+        + (env.avalLibre ? ' Il reste le surcompresseur : il n\'a plus d\'air et il n\'est pas cadenassé.' : '') };
+    }
     return null;
   },
   // un pas de simulation (temps accéléré : un compresseur réel met quelques minutes à monter en pression)
@@ -184,8 +193,8 @@ export const R55 = {
         { titre: 'Ouvrir lentement la vanne de sortie', cmd: 'sortie', fait: s => s.sortie > 0.98, pourquoi: 'Prévenir l\'équipe, puis ouvrir lentement : la ligne se remplit sans à-coup.' },
       ] },
     { id: 'r55-arreter', titre: 'Arrêter et cadenasser', but: 'Isoler la ligne, arrêter, couper l\'énergie, poser son cadenas, vider l\'air et vérifier l\'énergie zéro.',
-      depart: s => s.moteur !== 'arret' || s.p > 5 || !s.cadenas,
-      departTxt: 'Le compresseur est déjà arrêté, cadenassé et vide.',
+      depart: (s, env) => !env?.aval && (s.moteur !== 'arret' || s.p > 5 || !s.cadenas),
+      departTxt: env => env.aval ? 'Le surcompresseur tourne encore sur l\'air du R-55 : jouez d\'abord son scénario « Arrêter et cadenasser ».' : 'Le compresseur est déjà arrêté, cadenassé et vide.',
       etapes: [
         { titre: 'Fermer la vanne de sortie', cmd: 'sortie', fait: s => s.sortie < 0.02 && s.sortieCible === undefined, pourquoi: 'On isole d\'abord la ligne : les équipements en aval sont avisés.' },
         { titre: 'Arrêter avec le bouton Arrêt', cmd: 'arret', garde: true, fait: s => s.moteur === 'arret' },
@@ -357,6 +366,7 @@ export function majEnv(env, etats, { r55 = true, booster = true, demandeHP = 0 }
   env.ligneR55Ouverte = booster;
   // le surcompresseur tire de la ligne du R-55 quand il est en charge, entrée ouverte
   env.demandeR55 = booster && b.entree > 0.5 && b.moteur === 'marche' && b.charge ? 4 : booster && b.entree > 0.5 ? 0.3 : 0;
+  env.aval = booster && b.entree > 0.5 && b.moteur !== 'arret'; env.avalLibre = booster && b.p > 5 && !b.cadenas;
   env.boyauFixe = !!b.verifs.boyaux;
   env.demandeHP = booster ? demandeHP : 0;
   return env;

@@ -8,7 +8,8 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
 - Piloter : « Que faire ? » fait fermer l'air, l'eau et la pompe à eau avant d'envoyer l'aide-foreur, et ne demande plus un
   geste impossible ; un train lâché se reprend juste avant l'erreur ; but affiché et bilan (gestes, fautes, bon geste, règle).
 - Équipements : cadenas, essai de démarrage et purge avant les vérifications ; le bouton à toucher n'est montré qu'après une
-  erreur ou à la demande : 100 / 100 veut dire qu'on sait.
+  erreur ou à la demande : 100 / 100 veut dire qu'on sait. Le R-55 ne s'arrête plus sous un surcompresseur en marche sans
+  que ce soit signalé (sauf surchauffe ou arrêt d'urgence).
 - Repérer : les erreurs jamais trouvées, ou manquées, sortent en premier (8 parties pour voir les vingt au lieu de 21) ; le
   menu les compte (`chantierCubex.reperer.v1`) ; un objet signalé sans raison enlève un point.
 - Ordonner : une carte déplacée, une seule signalée, avec où elle va et pourquoi ; ordre offert après trois essais.

@@ -14,7 +14,7 @@ function joue(E, M, S, env = {}, opts = {}) {
   const s = E[M.id], fautes = []; let i = 0, t = 0;
   if (S.id.endsWith('-demarrer')) s.verifs = {};
   s.tour = false; s.signale = false; s.essai = false; S.prepare?.(s);
-  assert.ok(S.depart(s) !== false, `${S.id} : départ refusé`);
+  assert.ok(S.depart(s, env) !== false, `${S.id} : départ refusé`);
   while (i < S.etapes.length) {
     assert.ok((t += 0.1) < 900, `${S.id} : bloqué à l'étape ${i + 1} « ${S.etapes[i].titre} »`);
     majEnv(env, E, opts);
@@ -159,6 +159,21 @@ test('vérifications : refusées en marche, sans cadenas ou sous pression, sur l
     M.agir(s, 'cadenas', env); M.agir(s, 'sect', env);
     assert.deepEqual(joue(E, M, S, env), []); assert.equal(s.moteur, 'marche');
   }
+});
+
+test('R-55 : lui couper l\'air pendant que le surcompresseur tourne est signalé ; « Arrêter » fait d\'abord arrêter le surcompresseur', () => {
+  const E = neuf(), env = {}, s = E.r55, b = E.surcompresseur, ARRET = R55.scenarios[1]; joue(E, BOOSTER, BOOSTER.scenarios[0], env); majEnv(env, E);
+  assert.equal(ARRET.depart(s, env), false); assert.match(ARRET.departTxt(env), /surcompresseur tourne encore/);
+  for (const id of ['arret', 'sortie']) { const c = { ...s }; assert.match(R55.agir(c, id, env).faute?.texte || '', /^Air du R-55 coupé pendant que le surcompresseur tourne/, id); }
+  assert.equal(R55.agir({ ...s, moteur: 'arret' }, 'arret', env).faute, undefined, 'déjà arrêté');
+  assert.equal(R55.agir({ ...s, panne: 'chaud' }, 'arret', env).faute, undefined, 'surchauffe : on arrête tout de suite');
+  assert.equal(R55.agir({ ...s }, 'urgence', env).faute, undefined, 'arrêt d\'urgence : jamais compté');
+  // panne : le surcompresseur s'arrête seul, et la fin dit qu'il reste à cadenasser
+  const P = structuredClone(E), eP = {}; assert.deepEqual(joue(P, R55, R55.scenarios[2], eP), []);
+  assert.equal(P.surcompresseur.moteur, 'arret'); P.r55.panne = 'chaud'; majEnv(eP, P); assert.match(R55.agir(P.r55, 'signaler', eP).msg, /cadenassée en attendant le mécanicien\. Il reste le surcompresseur/);
+  // dans l'ordre : surcompresseur, puis R-55, sans faute ; surcompresseur rangé : rien à signaler
+  assert.deepEqual(joue(E, BOOSTER, BOOSTER.scenarios[1], env), []); assert.deepEqual(joue(E, R55, ARRET, env), []); assert.ok(b.cadenas && s.cadenas);
+  b.moteur = 'marche'; b.entree = 1; majEnv(env, E, { booster: false }); assert.ok(!env.aval);
 });
 
 test('sectionneur : on dit « à ON » ou « à OFF », jamais « ouvrir » ou « fermer » (la fiche CUBEX dit « fermer » pour couper)', () => {

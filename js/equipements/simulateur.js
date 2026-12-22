@@ -170,7 +170,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   function lance(M, S, enDemo) {
     const s = etats[M.id], N = manque(S);
     if (N) { toast(ilManque(N), 4600); return; }
-    if (!S.depart(s)) { toast(S.departTxt, 3600); return; }
+    if (!S.depart(s, env)) { toast(val(S.departTxt, env), 4200); return; }
     if (S.id.endsWith('-demarrer')) s.verifs = {};   // une vérification se refait à chaque démarrage
     s.tour = false; s.signale = false; s.essai = false;
     S.prepare?.(s);
