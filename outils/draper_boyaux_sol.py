@@ -79,3 +79,11 @@ def draper(guide, r, A, tA, B, tB, mou=1.03, h=0.04, rigides=(), autres=(), pas=
   k = np.argmax(ll); print(nom, 'pire segment', k, x[k].round(2), x[k+1].round(2), file=sys.stderr)
   print(f'{nom}: L={L:.2f} m n={n} étirement max={ll.max()/h:.3f} min={ll.min()/h:.3f} y max={x[:,1].max():.2f}', file=sys.stderr)
   return x, L
+
+def deplisse(x, s0, s1, demi=0.6):
+  """Retire le petit zigzag (une vague tous les 55 cm) que le solveur laisse sur un long boyau presque droit : moyenne en plan
+  sur +/- demi mètre, entre les abscisses s0 et s1 ; hors de là, rien ne bouge."""
+  s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(x, axis=0), axis=1))]; y = x.copy()
+  for i in np.nonzero((s > s0) & (s < s1))[0]:
+    w = np.clip(1 - np.abs(s - s[i]) / min(demi, s[i] - s0 + 0.04, s1 - s[i] + 0.04), 0, None); y[i][[0, 2]] = w @ x[:, [0, 2]] / w.sum()
+  return y

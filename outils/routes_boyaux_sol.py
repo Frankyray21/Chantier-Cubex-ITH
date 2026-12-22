@@ -1,7 +1,7 @@
 # Trajets des boyaux au sol (usage : python3 outils/routes_boyaux_sol.py donnees/boyaux_sol.json [hp bp eau])
 # Lignes nommées : seulement celles-là sont drapées, les autres sont gardées telles quelles.
 import json, numpy as np, sys
-import os; sys.path.insert(0, os.path.dirname(__file__)); from draper_boyaux_sol import draper
+import os; sys.path.insert(0, os.path.dirname(__file__)); from draper_boyaux_sol import draper, deplisse
 R2 = 0.04; RE = 0.025
 TIGE2, COMPLET2 = 0.09, 0.145      # longueurs des raccords 2 po (tige seule, tige + écrou + embout)
 COMPLET1 = 0.10                    # 1 po (corrigé dans le jeu)
@@ -26,6 +26,7 @@ guide = [A, (14.98, 1.1, -1.104), (14.85, 0.6, -1.1), (14.8, 0.04, -1.05), (14.3
 guide = [guide[0]] + cote_comp(guide[1:-1]) + [guide[-1]]
 if 'hp' in quoi:
   hp, Lhp = draper(guide, R2, A, (-1, 0, 0), B, (1, 0, 0), mou=1.02, rigides=[(sj - W2 / 2, sj + W2 / 2)], nom='HP', kb=0.3)
+  hp = deplisse(hp, sj + W2 / 2 + 0.1, Lhp - 3.6)   # du joint HP jusqu'à l'endroit où le boyau d'eau passe par-dessus
   out.append(ligne('hp', hp, Lhp, R2, [sj], dict(P=P_out.tolist(), t=[-1, 0, 0], raccord='griffe'), dict(P=P_cx.tolist(), t=[-1, 0, 0], raccord='complet'),
                    dict(troncons=['tresse', 'hp'], gaine=[sj + J2 / 2, sj + J2 / 2 + 1.0])))
 else: out.append(garde['hp']); hp = np.array(garde['hp']['pts'])

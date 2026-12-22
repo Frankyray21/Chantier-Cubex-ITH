@@ -147,3 +147,10 @@ test('boyaux au sol : aucun ne passe à travers lui-même, ni à travers le join
     for (const l of lignes) if (l.id !== id) { const d = Math.min(...joint.map(p => Math.min(...l.pts.map(q => ecart(p, q))))); assert.ok(d > 0.12, `${l.id} : à ${cm(d)} du joint ${id}`); }
   }
 });
+
+test('boyaux au sol : le long boyau haute pression est couché droit, sans zigzag', () => {
+  const { pts } = JSON.parse(readFileSync(new URL('../donnees/boyaux_sol.json', import.meta.url), 'utf8')).lignes.find(l => l.id === 'hp');
+  const sol = pts.filter(p => p[0] > 2.95 && p[0] < 11.7 && p[1] < 0.05).filter((p, i) => i % 3 === 0); let vire = 0;   // un point tous les 12 cm
+  for (let i = 2; i < sol.length; i++) { const d = k => Math.atan2(sol[k][2] - sol[k - 1][2], sol[k][0] - sol[k - 1][0]), a = d(i) - d(i - 1); vire += Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
+  assert.ok(sol.length > 60 && vire * 180 / Math.PI < 120, `${(vire * 180 / Math.PI).toFixed(0)}° de virages sur ${sol.length} points`);
+});
