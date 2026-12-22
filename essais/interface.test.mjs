@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { CIBLE, TOUCHES12, formeConsole, inscription, nommeTouches, sansClavier, visees } from '../js/console-echelle.js';
+import * as THREE from '../vendor/three.module.min.js';
+import { CIBLE, TOUCHES12, formeConsole, inscription, nommeTouches, sansClavier, visee, visees } from '../js/console-echelle.js';
 import { nomActivite, texteAttente, installeDemarrage } from '../js/demarrage.js';
 
 // [largeur, hauteur, tactile, disposition attendue]
@@ -29,6 +30,16 @@ test('console : une disposition par écran, jamais une réduction (touches et in
     assert.ok(f.texte >= (t && (forme === 'large' || forme === 'haute') ? 14 : 12), `${ou} : texte de ${f.texte}`);
     assert.equal(!!f.basse, forme === 'large' && h < 700, `${ou} : fenêtre basse`);
     if (grand) assert.ok(f.texte > formeConsole({ l, h, tactile: !!t }).texte, `${ou} : « Texte : grand » ne change rien`);
+  }
+});
+
+test('vue du pilotage : la coche à la table tombe à la hauteur demandée, à tous les écrans, même vue de côté', () => {
+  const coche = new THREE.Vector3(2.1, 0.9, 0.2);
+  for (const [l, h] of ECRANS) for (const part of [0.36, 0.5, 0.75]) for (const oeil of [new THREE.Vector3(4.3, 1.95, 0.4), new THREE.Vector3(3.6, 2.05, -2.1)]) {
+    const cam = new THREE.PerspectiveCamera(68, l / h, 0.05, 60), v = visee(oeil, new THREE.Vector3(2.0, 1.2, -0.15), coche, part, cam.fov);
+    cam.rotation.order = 'YXZ'; cam.rotation.set(v.tangage, v.lacet, 0); cam.position.copy(oeil); cam.updateMatrixWorld();
+    const y = (1 - coche.clone().project(cam).y) / 2;
+    assert.ok(Math.abs(y - part) * h < 0.5, `${l}×${h} : la coche est à ${Math.round(y * h)} points, ${Math.round(part * h)} demandés`);
   }
 });
 

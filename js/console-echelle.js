@@ -35,6 +35,15 @@ export function formeConsole({ l, h, tactile = false, grand = false, marges = {}
   const cote = forme === 'haute' ? 140 : large < 1000 ? 132 : 168;
   return { forme, texte: (tactile ? 14 : dense ? 12 : 13) + (grand ? 2 : 0), cote, touche: (large - 30 - 2 * cote - 16 - 52 - 10) / 6, joy: tactile || !dense ? 104 : 88, dense, basse: forme === 'large' && H < 700 };
 }
+/**
+ * Visée de la caméra : { lacet, tangage } pour que « point » tombe à « part » de la hauteur de l'écran (0 : en haut), l'œil
+ * tourné vers « vers ». Points { x, y, z } en mètres ; fov : angle de vue vertical, en degrés. Le point peut être de côté :
+ * sa hauteur à l'écran ne dépend que de sa distance vers l'avant.
+ */
+export function visee(oeil, vers, point, part, fov) {
+  const dx = vers.x - oeil.x, dz = vers.z - oeil.z, l = Math.hypot(dx, dz), avant = ((point.x - oeil.x) * dx + (point.z - oeil.z) * dz) / l;
+  return { lacet: Math.atan2(-dx, -dz), tangage: Math.atan2(point.y - oeil.y, avant) - Math.atan((1 - 2 * part) * Math.tan(fov * Math.PI / 360)) };
+}
 /** Largeur de la console sur un grand écran : au-delà, la scène reste visible de chaque côté. */
 export const LARGE_MAX = 1120;
 

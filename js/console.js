@@ -498,12 +498,13 @@ export class ConsoleIP67 {
     corps.classList.toggle('pilote-serre', !this.tel && innerHeight - this.bas - 100 < this.placeTable() * innerHeight);   // moins de 100 points sous la table : le message la couvrirait
   }
   /**
-   * Hauteur à laquelle montrer la table de la foreuse, en part de l'écran (0 : en haut) : aux trois quarts de ce que la
-   * console et la consigne laissent libre, pour voir aussi la tête au-dessus d'elle.
+   * Hauteur à laquelle montrer la coche à la table, en part de l'écran (0 : en haut) : aux trois quarts de ce que la console
+   * et la consigne laissent libre (un peu plus bas sur un écran large, où il reste peu de hauteur), pour voir les slips
+   * au-dessous d'elle et la tête au-dessus.
    */
   placeTable() {
-    const plie = this.racine.classList.contains('replie'), haut = plie ? 0 : { paysage: 48, portrait: 200 }[this.forme.forme] ?? 0;
-    return (haut + 0.75 * (innerHeight - (plie ? 0 : this.bas) - haut)) / innerHeight;
+    const plie = this.racine.classList.contains('replie'), haut = plie ? 0 : { paysage: 48, portrait: 200 }[this.forme.forme] ?? 0, bas = innerHeight - (plie ? 0 : this.bas);
+    return Math.min(haut + (this.forme.forme === 'large' ? 0.85 : 0.75) * (bas - haut), bas - 40) / innerHeight;   // petit téléphone : 40 points au moins sous la coche
   }
   masque(oui) {
     this.racine.hidden = oui; this.hudEl.hidden = oui; this.conseilEl.hidden = oui;

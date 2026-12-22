@@ -3,7 +3,7 @@
 // François le 2026-11-29 : la machine casse le joint, l'aide finit de dévisser à la main et range la tige au rack).
 import * as THREE from '../vendor/three.module.min.js';
 import { ConsoleIP67 } from './console.js';
-import { sansClavier } from './console-echelle.js';
+import { sansClavier, visee } from './console-echelle.js';
 import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
 import { boite, CATALOGUE } from './amenagement.js';
 import { Voie, empriseSol, coinsSol } from './solides.js';
@@ -91,12 +91,13 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
 
   // ---------- vues ----------
   window.__pointTable = () => pointTable();
-  const pointTable = () => { p.mat14.updateWorldMatrix(true, false); return new THREE.Vector3(X_TABLE + 0.3, 0.59, 0).applyMatrix4(p.mat14.matrixWorld); };
-  // la table se montre dans ce que la console laisse libre (con.placeTable) : la visée monte ou descend d'autant
+  const surAxe = x => { p.mat14.updateWorldMatrix(true, false); return new THREE.Vector3(x, 0.59, 0).applyMatrix4(p.mat14.matrixWorld); };   // point de l'axe du trou (x le long du mât)
+  const pointTable = () => surAxe(X_TABLE + 0.3);
+  // la coche à la table, que l'opérateur regarde arriver aux slips, se montre dans ce que la console laisse libre (con.placeTable)
   const regarde = (pos, cible) => {
     ctl.place(pos.x, pos.z, 0); ctl.maj(0);   // l'œil est au-dessus du sol tel qu'il est là (js/controles.js) : on vise de sa vraie hauteur
-    const d = cible.clone().sub(camera.position), ecart = Math.atan((1 - 2 * con.placeTable()) * Math.tan(camera.fov * Math.PI / 360));
-    ctl.lacet = Math.atan2(-d.x, -d.z); ctl.tangage = Math.atan2(d.y, Math.hypot(d.x, d.z)) - ecart;
+    const v = visee(camera.position, cible, surAxe(X_TABLE), con.placeTable(), camera.fov);
+    ctl.lacet = v.lacet; ctl.tangage = v.tangage;
   };
   con.surForme = () => { if (vue !== 'libre') place(vue); };
   function place(v) {
