@@ -3,6 +3,19 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Logique et textes du jeu (ronde suivante)
+
+- Piloter : « Que faire ? » fait fermer l'air, l'eau et la pompe à eau avant d'envoyer l'aide-foreur, et ne demande plus un
+  geste impossible ; un train lâché se reprend juste avant l'erreur ; but affiché et bilan (gestes, fautes, bon geste, règle).
+- Équipements : cadenas, essai de démarrage et purge avant les vérifications ; le bouton à toucher n'est montré qu'après une
+  erreur ou à la demande : 100 / 100 veut dire qu'on sait.
+- Repérer : les erreurs jamais trouvées, ou manquées, sortent en premier (8 parties pour voir les vingt au lieu de 21) ; le
+  menu les compte (`chantierCubex.reperer.v1`) ; un objet signalé sans raison enlève un point.
+- Ordonner : une carte déplacée, une seule signalée, avec où elle va et pourquoi ; ordre offert après trois essais.
+- Entretien : fiche gardée, remise en service, explication de chaque pièce ; pression des Jaw de 1 000 à 2 000 PSI
+  (PRO-OP-ITH-001) ; zéro n'est jamais une bonne lecture.
+- Mât : relevé seulement si personne n'est à moins de 1,5 m de l'endroit où il se pose debout.
+
 ## Notation et rondes d'améliorations (v79)
 
 - Repérer : le taillant et le marteau des dangers D11 et D12 sont dans l'axe du trou ; l'adaptateur de tête reste en D13.
@@ -127,9 +140,10 @@ et qu'on en corrige l'orthographe. Nouveau choix du menu : « Entretien mensuel 
   n° 7, filtres haute pression F13 n° 17, valve Load / Unload F09 n° 18, soupape de sûreté F08 n° 11…). Leurs repères
   sont pris pendant la construction de la scène, avant la fusion du décor (`resoutReperes`, `js/entretien.js`), et
   suivent le mât quand il bouge. À l'écran, un repère numéroté par pièce, vu au travers de la machine.
-- **Déroulement** : essais foreuse en marche (réglages et essais de fonctions), puis cadenassage des cinq énergies dans
-  l'ordre (600 V, air et purge du Receiver, hydraulique et gravité, eau, essai de démarrage en dernier), puis inspection
-  foreuse cadenassée. Le poste de vue de chaque étape est choisi le long des parois ou aux bouts de la foreuse, là où le
+- **Déroulement** : essais foreuse en marche (réglages et essais de fonctions), puis cadenassage des cinq énergies (600 V
+  d'abord, essai de démarrage en dernier ; air, hydraulique et eau au choix : la personne trouve l'ordre, un mauvais ordre
+  est refusé avec sa raison), puis inspection foreuse cadenassée, puis remise en service (personne sur la foreuse, son
+  cadenas retiré, énergies remises). Le poste de vue de chaque étape est choisi le long des parois ou aux bouts de la foreuse, là où le
   plus de repères sont dans le champ sans obstacle.
 - **Trois sortes de lignes** (`js/entretien-logique.js`) :
   - *inspecter* : un constat écrit (normal, ou un défaut tiré au hasard, environ un tiers des lignes, au moins 2) ;
@@ -138,13 +152,17 @@ et qu'on en corrige l'orthographe. Nouveau choix du menu : « Entretien mensuel 
   - *régler* : un cadran avec la zone verte de la spec (500 et 2 800 PSI des pompes, 2 200 PSI de la Slip Plate,
     80 PSI d'air, 2 à 5 GPM…) et une vis − / + ; valider hors spec est une faute.
   - *changer* : choisir la pièce ou le réglage parmi trois (401037, 417051, 3180142, 80W90, TPS 500 / ON 12…) ; la spec
-    n'est pas montrée avant la réponse.
+    n'est pas montrée avant la réponse, qui dit à quoi sert la pièce et où lire son numéro (page et repère du manuel
+    P15125-MRI ; 3148005, 80W90, le cran 2 et TPS / ON n'y sont pas : fiche mensuelle).
 - **Lexique** : 34 mots du terrain (lousse, Holdback, Slideover, châteaux et plongeurs…) touchables sur chaque ligne.
+- **Fiche gardée** : « Menu » au milieu ne perd plus rien. Une fiche en cours par zone est gardée dans l'appareil
+  (`localStorage`, `chantierCubex.entretien.v1`) et se reprend où on l'a laissée ; « Terminer » demande avant de corriger
+  une fiche incomplète.
 - **Fin** : la fiche remplie, en-tête Machines Roger, corrigée ligne par ligne (défauts manqués, fausses alertes,
   lectures hors spec), avec la note attendue.
 - Menu : une 8e activité. Il tient toujours sans défiler sur les 29 tailles d'écran où il tenait (descriptions retirées
   sur téléphone tenu à la verticale sous 680 points de haut, cinq colonnes à l'horizontale).
-- `essais/entretien.test.mjs` (9 essais) : fiche complète et cohérente, plus aucune faute de l'original, lectures de
+- `essais/entretien.test.mjs` : fiche complète et cohérente, plus aucune faute de l'original, lectures de
   défaut toujours hors spec, tirage rejouable, verdicts, vis de réglage, ordre du cadenassage, bilan.
 
 **Limites.** Les constats sont écrits. Trois fuites se voient aussi sur la machine (pompe Rockdrill, vérin de Dump, gearbox) ;
@@ -888,7 +906,8 @@ tire sur la pression HP). Simulation continue : les machines gardent leur état 
 Scénarios notés (fautes graves −25, fautes −10, gestes hors de l'ordre −3) : R-55 « Démarrer et mettre en pression »,
 « Arrêter et cadenasser », « Panne : haute température » ; surcompresseur « Démarrer et alimenter la foreuse » (démarre le
 R-55 d'abord), « Arrêter et cadenasser ». « ▶ Démonstration » : le jeu prend les commandes et montre chaque geste du
-doigt avec une bulle d'explication ; toucher une commande rend la main. Code : `js/equipements/machines.js` (logique),
+doigt avec une bulle d'explication ; toucher une commande rend la main. À la main, le bouton à toucher n'est entouré
+qu'après une erreur ou avec « Montrer le bouton ». Code : `js/equipements/machines.js` (logique),
 `js/equipements/simulateur.js` (panneau, scénarios, démonstration, vues). Essais : `node --test essais/equipements.test.mjs`.
 
 Choix à confirmer (pas dans les documents : manuel du booster F03–F05, plans du R-55) : régulation du R-55 100–125 psi,
@@ -1087,14 +1106,17 @@ Fonctions tirées du schéma hydraulique F19 : mise en place = stinger haut, sti
 mât (mast dump), pivot (mast swing), extension d'avance ; chenilles gauche et droite ; forage = air, eau, pompe à eau,
 avance rapide, centreur, slips, avance lente (joystick gauche) et rotation (joystick droit).
 
-La machine (js/pilotage.js) est une simulation continue : chaque joint du train garde son engagement (15 tours, filet de
-5 au pouce), les slips ne prennent la tige que par sa coche à la table, la tête suit le filet quand elle dévisse, un train
+La machine (js/pilotage.js) est une simulation continue : chaque joint du train garde son engagement (7 tours, filet
+conique, `TOURS` dans js/cycle.js), les slips ne prennent la tige que par sa coche à la table, la tête suit le filet quand elle dévisse, un train
 lâché tombe au fond du trou (alarme), le marteau fore seulement avec l'air, la rotation et la poussée (0,7 m/min au plus).
-Cycle de remontée : monter le joint à la table, fermer les slips, rotation inverse (la tête dévisse le joint tige sur tige),
-reposer la tige dans la table, un coup de rotation inverse casse le joint du saver sub, relever, neutre, faire signe à
-l'aide-foreur : il finit de dévisser à la main et range la tige au rack (manoeuvre.js) ; puis descendre la tête, visser le
-saver sub, ouvrir les slips, tige suivante. Verrouillages : pas de bascule avec des tiges dans le mât ni le pied au sol,
-pas de chenilles mât levé, aucune commande pendant que l'aide est au mât. Le panneau « Que faire ? » guide chaque étape.
+Cycle de remontée (ordre validé par François, v44) : slips fermés sur la coche de la tige du haut, la rotation inverse casse
+le joint du saver sub ; slips ouverts, monter le train d'une longueur de tige ; slips fermés sur la tige du dessous, la tête
+dévisse le joint tige sur tige ; relever, neutre, faire signe à l'aide-foreur : il finit de dévisser à la main et range la
+tige au rack (manoeuvre.js) ; puis descendre la tête, visser le saver sub, tige suivante. Verrouillages : pas de bascule
+avec des tiges dans le mât ni le pied au sol, pas de chenilles mât levé, air, eau et pompe à eau fermés avant d'envoyer
+l'aide, aucune commande pendant qu'il est au mât. Le panneau « Que faire ? » guide chaque étape ; un train lâché dans le
+trou se reprend juste avant l'erreur. Le but de la partie (sortir trois tiges sans faute, ou relever le mât et poser son
+pied) est écrit dessous, et un bilan dit à la fin les gestes réussis, les fautes, le bon geste et la règle.
 Vues : opérateur (derrière le foreur), table (à 2,2 m de l'axe), libre. Clavier : W / S, flèches ↑ / ↓, 1 à 6 (Maj = rangée
 du bas), 7 à 0, M, Espace, G. Une fois la console prise, les boutons de manœuvre jouée disparaissent (la foreuse garde son
 état). Restent à confirmer : les trois premières colonnes du clavier 8, le sens des joysticks, les courses (pivot ± 30°,
