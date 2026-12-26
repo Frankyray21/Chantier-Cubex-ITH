@@ -108,12 +108,13 @@ test('chaque cadre et chaque bouton que Retour connaît existe dans le jeu', asy
 });
 
 // page réduite : chaque cadre a son bouton, qui le ferme ; ceux que la page n'ouvre pas restent cachés
-function page() {
+function page(chargement = false) {
   const nav = navigateur(), E = new Map(), toasts = [], retires = []; let t = 0;
   class Noeud {
     constructor(nom) { this.nom = nom; this._h = true; this.boutons = []; this.obs = []; }
     get hidden() { return this._h; } set hidden(v) { if (v === this._h) return; this._h = v; for (const f of this.obs) f(); }
     getClientRects() { return this._h ? [] : [1]; }
+    classe = 'fond'; classList = { contains: c => this.classe === c };
     querySelector() { return this.boutons[0] || null; } querySelectorAll() { return this.boutons.filter(b => !b.cadre?._h); }
     bouton(textContent, clic) { const b = new Noeud(textContent); Object.assign(b, { _h: false, textContent, cadre: this, click: clic }); this.boutons.push(b); return b; }
   }
@@ -124,7 +125,7 @@ function page() {
   globalThis.document = { querySelector: s => (E.has(s) ? E.get(s) : null), querySelectorAll: () => [...E.values()].flatMap(x => x.boutons).filter(b => !b.cadre._h) };
   globalThis.MutationObserver = class { constructor(f) { this.f = f; } observe(x) { x.obs.push(() => this.f()); } };
   n('#accueil').hidden = false;
-  for (const s of ['#aide-touches', '#plan', '#hors-ligne', '#fiche', '#bilan', '#ordonner', '#hud', '#pil-bilan', '#pas-a-pas', '#amenager', '#am-sel']) n(s);
+  for (const s of ['#aide-touches', '#plan', '#hors-ligne', '#fiche', '#bilan', '#ordonner', '#hud', '#pil-bilan', '#pas-a-pas', '#amenager', '#am-sel', ...(chargement ? ['#chargement'] : [])]) n(s);
   for (const [s, b] of [['#aide-touches', '#aide-fermer'], ['#plan', '#plan-fermer'], ['#hors-ligne', '#hl-fermer'], ['#fiche', '#btn-fiche-ok'], ['#amenager', '#am-fermer'], ['#am-sel', '#am-desel']]) { const x = n(b); x._h = false; x.fixe = true; x.click = () => { n(s).hidden = true; if (s === '#amenager') n('#hud').hidden = false; }; }
   for (const s of ['#hud', '#bilan', '#ordonner', '#pil-bilan', '#pas-a-pas']) n(s).bouton('Menu', versMenu);
   const r = installeRetour({ jeu: () => jeu, ...nav, horloge: () => t });
@@ -161,6 +162,14 @@ test('partie qui serait perdue : le premier Retour le dit, le second (après une
     p.jeu.mode = 'ordonner'; p.jeu.ordre = l; p.ouvre('#ordonner'); p.nav.retour(); assert.equal(p.n('#accueil').hidden, false);
     p.ouvre('#ordonner'); p.jeu.ordre = [l[1], l[0], l[2]]; p.nav.retour(); assert.equal(p.n('#ordonner').hidden, false); assert.match(p.toasts.at(-1), /ordre de vos étapes/);
     p.jeu.ordre = [l[1], l[2], l[0]]; p.nav.retour(); assert.equal(p.n('#accueil').hidden, false);
+  } finally { p.fin(); }
+});
+
+test('carte graphique perdue au milieu d\'une partie : le message reste, le premier Retour quitte la page', () => {
+  const p = page(true); try {
+    p.ouvre('#hud'); assert.equal(p.nav.rang, RESERVE);
+    p.n('#chargement').classe = ''; p.n('#chargement').hidden = false; p.nav.laisse();   // demarrage.js, perdu()
+    assert.equal(p.nav.rang, 0, 'plus rien à fermer'); p.nav.retour(); assert.equal(p.nav.parti, true); assert.equal(p.n('#accueil').hidden, true, 'le menu ne revient pas');
   } finally { p.fin(); }
 });
 

@@ -104,12 +104,14 @@ export function installeRetour({ jeu, histoire, fenetre, delai, horloge }) {
     if (c === 'oui') { if (p) jeu().retireToast(t); b?.click(); }
   };
 
+  // la carte graphique a lâché (demarrage.js, perdu) : il ne reste que le message ; Retour quitte la page, il ne rouvre pas le menu
+  const charge = $('#chargement'), perdu = () => visible(charge) && !charge.classList.contains('fond');
   const suivi = suitHistorique({
-    ouvert: () => accueil.hidden || !!dessus(),
+    ouvert: () => !perdu() && (accueil.hidden || !!dessus()),
     ferme: () => { const x = dessus(); if (x) sort(x.b, x.perd); else if (accueil.hidden) sort(menu(document) || $('.btn-accueil'), 'reperer'); },
     ...(histoire && { histoire }), ...(fenetre && { fenetre }), ...(delai && { delai }),
   });
   const o = new MutationObserver(suivi.regle);
-  for (const [s, a] of [['#accueil', 'hidden'], ['#aide-touches', 'hidden'], ['#plan', 'hidden'], ['#hors-ligne', 'hidden'], ['#ligne-qualite', 'class']]) if ($(s)) o.observe($(s), { attributes: true, attributeFilter: [a] });
+  for (const [s, a] of [['#accueil', 'hidden'], ['#chargement', 'hidden'], ['#aide-touches', 'hidden'], ['#plan', 'hidden'], ['#hors-ligne', 'hidden'], ['#ligne-qualite', 'class']]) if ($(s)) o.observe($(s), { attributes: true, attributeFilter: [a] });
   return suivi;
 }
