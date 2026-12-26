@@ -100,7 +100,7 @@
     #hud, #hud-visite { justify-content: flex-end; gap: 8px; }
   }
   /* la pastille du mode se raccourcit (…) au lieu de faire passer les boutons sur une deuxième rangée */
-  @media (min-width: 601px) { #hud-visite { flex-wrap: nowrap; } #hud-visite .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+  @media (min-width: 601px) { #hud-visite { flex-wrap: nowrap; } #hud-visite .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } body.grand-texte #hud-visite .pastille { white-space: normal; padding-block: 3px; line-height: 1.2; } }
   /* bandeau d'invite près de l'objet */
   #bandeau { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; }
   #bandeau .corps { position: absolute; left: 14px; top: -54px; white-space: nowrap; background: #111315; border: 2px solid var(--jaune); border-left-width: 6px; border-radius: 8px; padding: 6px 12px 7px; }
@@ -586,6 +586,7 @@
   @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .choix > button, .choix > .piloter { min-height: 44px; }
     .choix > .piloter { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 5px 10px; } .piloter .depart { margin-top: 0; } .piloter .depart button { padding: 7px 9px; font-size: 13px; } }
   @media (max-width: 600px) and (max-height: 500px) and (orientation: landscape) { .choix > button { padding-inline: 8px; font-size: 13px; } }
+  @media (max-width: 700px) and (max-height: 500px) and (orientation: landscape) { body.grand-texte .choix > button { padding-inline: 8px; font-size: 13px; } body.grand-texte #accueil .panneau { padding-inline: 8px; } body.grand-texte .hl-ligne { gap: 4px; } }   /* « Réglages » passait sous le bord */
 </style>
 </head>
 <body>
