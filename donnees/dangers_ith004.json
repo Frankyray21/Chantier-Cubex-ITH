@@ -12,8 +12,8 @@
     "axe_long": "X ; front de taille vers X ≈ -29, entrée de la galerie vers X = 3709",
     "positions_connues": {
       "Cubex_MRI_5200": "X 113 → 708",
-      "Compresseur_R55": "X 1455 → 1857 (premier matériel côté entrée)",
-      "Barricade_ruban / Barricade_piquet_1 / Barricade_piquet_2": "X = 2157 (300 cm du R-55)",
+      "Compresseur_R55": "X 1750 → 2153 (premier matériel côté entrée ; surcompresseur : X 1444 → 1838, à 709 cm de la foreuse)",
+      "Barricade_ruban / Barricade_piquet_1 / Barricade_piquet_2": "X = 2465 (309 cm du R-55, 806 cm du coffre à outils)",
       "Foreur": "derrière la console, ≈ 260 cm du mât",
       "Aide_foreur": "près du chariot à marteau"
     },
@@ -39,8 +39,8 @@
         "PRO-OP-ITH-005 point 2, PRO-OP-ITH-006 point 7, PRO-OP-ITH-007 point 9 : « au moins 3 mètres (10 pieds) entre la barricade à l'entrée du chantier et les premières pièces de matériel (toolbox, huile etc.) »"
       ],
       "objets_scene": [
-        { "objet": "Barricade_ruban, Barricade_piquet_1, Barricade_piquet_2", "modification": "déplacer de -200 cm en X (X 2157 → 1957) : il reste 100 cm entre le ruban et le bord du R-55 (X 1857)." },
-        { "objet": "Variante : SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L (ou coffre à outils)", "modification": "garder la barricade à X 2157 et poser un bidon à X ≈ 2050, entre le R-55 et le ruban." }
+        { "objet": "Barricade_ruban, Barricade_piquet_1, Barricade_piquet_2", "modification": "avancer le ruban jusqu'à 100 cm du bord du R-55 (X 2465 → 2256 ; bord du R-55 à X 2153)." },
+        { "objet": "Variante : SM_AEE_P04_02_BIDON_DE_PLASTIQUE_20_L (ou coffre à outils)", "modification": "garder la barricade à X 2465 et poser un bidon à X ≈ 2312, entre le R-55 et le ruban." }
       ],
       "gravite": 2,
       "question_causerie": "D'où vient la règle des 3 m entre le ruban et le premier matériel, et qu'est-ce qu'elle protège ?",
@@ -49,7 +49,7 @@
     {
       "id": "D02",
       "titre": "Câble 600 V au sol dans l'eau",
-      "description": "Une section du câble minier 600 V a été décrochée du mur : elle traîne au sol dans une flaque, près du surcompresseur, sans bidon ni trépied.",
+      "description": "Une section du câble minier 600 V a été décrochée du mur : elle traîne au sol dans une flaque, entre la foreuse et le surcompresseur, sans bidon ni trépied.",
       "regle": {
         "procedure": "PRO-OP-ITH-004",
         "point": "6, 11 et 12",

@@ -23,8 +23,8 @@ function chantier() {
   const ligne = new THREE.Group(); equip.ligne = ligne; for (const a of ['whip_bp', 'joint_bp']) if (acteurs[a]) ligne.add(acteurs[a].objet);
   acteurs.cubex = { objet: enveloppe('cubex') };
   const r55 = enveloppe('r55'); const piece = x => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 1)); m.position.x = x; return m; };
-  r55.add(piece(16.52)); ch.equipements.push({ id: 'r55', racine: r55 });
-  ch.barricade = acteurs.barricade.objet; ch.barricade.add(piece(21.59));   // bords mesurés dans la scène : 16,57 et 21,54 m
+  r55.add(piece(21.48)); ch.equipements.push({ id: 'r55', racine: r55 });
+  ch.barricade = acteurs.barricade.objet; ch.barricade.add(piece(24.67));   // bords mesurés dans la scène : 21,53 et 24,62 m
   return { ch, equip };
 }
 const tire = ch => Jeu.prototype.tire.call({ dangers, ch }, 5);
@@ -200,4 +200,23 @@ test('trous déjà forés : le sol reste plat autour des cônes retournés, mêm
   for (const [x, z] of places) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.01, 0.24), matiere); m.position.set(x, 0.003, z); m.userData = { poseAuSol: true }; ch.scene.add(m); }
   ch.fusionneDecor(); assert.equal(ch.scene.children.length, 1, 'un seul maillage'); ch.majReliefSol();
   for (const [x, z] of places) for (const [a, b] of [[0, 0], [0.12, 0.12], [-0.12, 0.12], [0.12, -0.12], [-0.12, -0.12]]) { const h = hauteurSol(x + a, z + b); assert.ok(Math.abs(h) < 0.008, `sol à ${(h * 100).toFixed(1)} cm sur le trou (${x} ; ${z})`); }
+});
+
+test('D01 : le ruban finit à 1 m du R-55, comme le dit la fiche, où que soient le R-55 et le ruban ; pas tirée si sa place est prise', () => {
+  const alea = Math.random, bords = ch => { ch.scene.updateMatrixWorld(true); const b = o => new THREE.Box3().setFromObject(o); return b(ch.barricade).min.x - b(ch.equipements[0].racine).max.x; };
+  const monte = (dx, tourne = 0) => {   // le ruban est dans une enveloppe d'aménagement, tournée comme par le joueur
+    const { ch } = chantier(), env = new THREE.Group(); ch.scene = new THREE.Scene(); ch.scene.add(env, ch.equipements[0].racine); env.rotation.y = tourne; env.updateMatrixWorld(true); ch.barricade.applyMatrix4(env.matrixWorld.clone().invert()); env.add(ch.barricade);
+    ch.equipements[0].racine.position.x = dx; ch.bidonEntree = new THREE.Group(); ch.bidonEntree.visible = false; ch.scene.add(ch.bidonEntree); ch.obstacles = () => ch.la || []; ch.scene.updateMatrixWorld(true); return ch;
+  };
+  const la = (x0, x1, z0, z1) => ({ actif: true, coins: () => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => ({ x, z })) });
+  assert.match(dangers.find(d => d.id === 'D01').description, /à 1 m du compresseur R-55 au lieu de 3 m/);
+  try {
+    for (const [dx, tourne] of [[0, 0], [-3, 0], [0.5, 0], [0, Math.PI], [-1, 0.4]]) {
+      Math.random = () => 0; const ch = monte(dx, tourne); assert.ok(SCENARIOS.D01.possible(ch)); const avant = bords(ch); SCENARIOS.D01.applique(ch); assert.ok(avant > 2.2 && Math.abs(bords(ch) - 1) < 1e-6, `ruban à ${bords(ch).toFixed(2)} m`); assert.equal(ch.bidonEntree.visible, false);
+      Math.random = () => 0.99; const v = monte(dx, tourne), r = SCENARIOS.D01.applique(v); assert.deepEqual(r, ['barricade', 'bidon_entree']); assert.ok(v.bidonEntree.visible); assert.ok(Math.abs(bords(v) - avant) < 1e-9, 'le ruban ne bouge pas');
+      const R = new THREE.Box3().setFromObject(v.equipements[0].racine).max.x; assert.ok(v.bidonEntree.position.x > R + 0.4 && v.bidonEntree.position.x < R + avant - 1, 'bidon entre le R-55 et le ruban');
+    }
+    const pris = monte(0); pris.la = [la(22.3, 23, -2, 2)]; assert.equal(SCENARIOS.D01.possible(pris), false, 'une machine est là où le ruban irait'); assert.ok(!SCENARIOS.D01.possible(monte(1.2)), 'ruban déjà trop près : la fiche ne serait plus vraie');
+    const bidon = monte(0); bidon.la = [la(22.9, 23.3, -0.8, -0.3)]; Math.random = () => 0.99; assert.equal(SCENARIOS.D01.applique(bidon), undefined, 'place du bidon prise : c\'est le ruban qui avance'); assert.ok(Math.abs(bords(bidon) - 1) < 1e-6);
+  } finally { Math.random = alea; }
 });

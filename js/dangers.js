@@ -26,8 +26,10 @@ const dep = (o, dx, dy, dz) => o.position.add(U(dx, dy, dz));
 // Les scénarios raisonnent en coordonnées monde.
 const monde = o => o.getWorldPosition(new THREE.Vector3());
 const pose = (o, p) => { o.parent.updateWorldMatrix(true, false); o.position.copy(o.parent.worldToLocal(p.clone())); };
-// espace libre (m) entre le R-55 et le ruban (chantier d'origine : 16,57 à 21,54 m)
+// espace libre (m) entre le R-55 et le ruban (chantier d'origine : 21,53 à 24,62 m)
 const bande = ch => { const r = ch.equipements?.find(e => e.id === 'r55')?.racine; return r?.visible ? { r55: new THREE.Box3().setFromObject(r).max.x, ruban: new THREE.Box3().setFromObject(ch.barricade).min.x } : null; };
+// une machine, le coffre, les barils ou une personne en travers de la galerie entre x0 et x1 (m), d'une paroi à l'autre ou de z0 à z1
+const occupe = (ch, x0, x1, z0 = -3, z1 = 3) => (ch.obstacles?.() || ch.solides || []).some(s => { if (!s.actif) return false; const C = s.coins(), X = C.map(c => c.x), Z = C.map(c => c.z); return Math.min(...X) < x1 && Math.max(...X) > x0 && Math.min(...Z) < z1 && Math.max(...Z) > z0; });
 
 // Axe du trou au sol (monde). ch.mat est le corps du mât, 0,6 m derrière cet axe, du côté de la machine : la bit de D11 et le
 // marteau de D12 y étaient posés, dans le mât, à côté du trou.
@@ -93,19 +95,20 @@ export function malPlace(ch, id) {
   if (qui) { const d = ch.mat && E?.racine.visible !== false ? ecartMat(ch, monde(qui)) : 9; return d < 1.5 ? `${id === 'foreur' ? 'le foreur' : 'l\'aide-foreur'} est à ${metres(d)} m du mât, il faut 1,5 m quand une pièce bouge (PRO-OP-ITH-004, point 15).` : null; }
   if (id !== 'barricade') return null;
   const b = bande(ch), d = b ? b.ruban - b.r55 : 9;
-  return d < 3 ? `la barricade est ${d > 0.05 ? `à ${metres(d)} m du` : 'contre le'} compresseur R-55, il faut 3 m (PRO-OP-ITH-004, point 2).` : null;
+  return d < 3 ? `la barricade est ${d > 0.05 ? `à ${metres(d, 3)} m du` : 'contre le'} compresseur R-55, il faut 3 m (PRO-OP-ITH-004, point 2).` : null;
 }
 
 export const SCENARIOS = {
   D01: {
     modifie: ['barricade', 'bidon'], cibles: ['barricade'],
-    // le ruban avance de 2 m : il doit rester devant le R-55, et à moins de 3 m de lui (l'un ou l'autre a pu être déplacé)
-    possible(ch) { const b = bande(ch); return !!b && b.ruban - b.r55 > 2.2 && b.ruban - b.r55 < 5; },
+    // le ruban avance jusqu'à 1 m du R-55, comme le dit la fiche (il avançait de 2 m et s'arrêtait à 3 m). Il doit avoir ce chemin
+    // à faire, sans rien en travers de sa nouvelle place : le R-55, le ruban et le reste ont pu être déplacés.
+    possible(ch) { const b = bande(ch); return !!b && b.ruban - b.r55 > 2.2 && !occupe(ch, b.r55 + 0.9, b.r55 + 1.2); },
     applique(ch) {
-      const b = bande(ch), place = b && b.r55 < 20.3 && b.ruban > 20.7;   // le bidon (x = 20,5 m) tient entre les deux
-      if (Math.random() < 0.6 || !place) dep(ch.barricade, -200, 0, 0);
-      else {   // variante : bidon d'huile posé entre le R-55 et le ruban
-        ch.bidonEntree.visible = true; return ['barricade', 'bidon_entree'];
+      const b = bande(ch), x = b.ruban - 1.5;   // variante : bidon d'huile posé entre le R-55 et le ruban, à 1,5 m du ruban
+      if (Math.random() < 0.6 || occupe(ch, x - 0.3, x + 0.3, -0.8, -0.4)) pose(ch.barricade, monde(ch.barricade).add(new THREE.Vector3(b.r55 + 1 - b.ruban, 0, 0)));
+      else {
+        ch.bidonEntree.position.x = x; ch.bidonEntree.visible = true; return ['barricade', 'bidon_entree'];
       }
     },
   },
