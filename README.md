@@ -961,6 +961,11 @@ doigt avec une bulle d'explication ; toucher une commande rend la main. À la ma
 qu'après une erreur ou avec « Montrer le bouton ». Un geste hors de l'ordre est dit sur le moment, avec l'étape à faire et sa
 raison ; le bilan nomme les deux gestes. Code : `js/equipements/machines.js` (logique),
 `js/equipements/simulateur.js` (panneau, scénarios, démonstration, vues). Essais : `node --test essais/equipements.test.mjs`.
+Au téléphone, seuls l'étape et son titre restent collés en haut du panneau (et « Reprendre les commandes » pendant la
+démonstration) ; la raison et les autres boutons défilent avec les commandes, sinon ils les cachent.
+
+Espaces et traits insécables (« 100 psi », « 3 / 17 », « R-55 », « PRO-OP-ITH-004 ») : `fr()` de `js/typo.js`, à l'affichage
+seulement ; le code compare les textes d'origine. Le texte fixe de `index.html` les porte déjà : `essais/typo.test.mjs` le vérifie.
 
 Choix à confirmer (pas dans les documents : manuel du booster F03–F05, plans du R-55) : régulation du R-55 100–125 psi,
 soupape 150 psi ; booster 300–350 psi, soupape 380 psi, au moins 80 psi d'entrée pour démarrer,
