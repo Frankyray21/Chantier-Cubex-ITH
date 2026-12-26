@@ -141,6 +141,7 @@ test('déroulement : essais en marche, puis l\'électricité d\'abord et l\'essa
   assert.ok(remet(fiche, p, 'cadenas').ok); assert.ok(remet(fiche, p, 'energies').fini); assert.ok(enService(fiche, p)); assert.equal(p.refus, 6);
   // au bilan : chaque geste fait trop tôt, une fois, avec celui qui passe avant et sa raison ; une fiche gardée d'avant n'en a pas
   assert.deepEqual(bonOrdre(fiche, p).map(t => t.split('. ')[0]), ['« Électricité 600 V » vient avant « Eau sous pression »', '« Essai de démarrage » vient en dernier', '« Tour de la foreuse » vient avant « Mon cadenas »', '« Mon cadenas » vient avant « Retour des énergies »']);
+  assert.deepEqual(bonOrdre(fiche, { desordre: { air: 'electricite', hydraulique: 'electricite', eau: 'electricite' } }).map(t => t.split('. ')[0]), ['« Électricité 600 V » vient avant « Air comprimé », « Hydraulique et gravité » et « Eau sous pression »'], 'une même raison ne se lit qu\'une fois');
   assert.ok(bonOrdre(fiche, p).every(t => t.split('. ')[1].length > 20)); assert.deepEqual(bonOrdre(fiche, { refus: 2 }), []); assert.deepEqual(bonOrdre(fiche, q).length, 4);
   // une zone sans essai en marche commence par le cadenassage
   const sans = { ...fiche, taches: fiche.taches.filter(t => !t.marche) };

@@ -35,7 +35,8 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
   erreur ou à la demande : 100 / 100 veut dire qu'on sait. Le R-55 ne s'arrête plus sous un surcompresseur en marche sans
   que ce soit signalé (sauf surchauffe ou arrêt d'urgence).
 - Repérer : les erreurs jamais trouvées, ou manquées, sortent en premier (8 parties pour voir les vingt au lieu de 21) ; le
-  menu les compte (`chantierCubex.reperer.v1`) ; un objet signalé sans raison enlève un point.
+  menu les compte (`chantierCubex.reperer.v1`) ; un objet signalé sans raison enlève un point. Le bilan nomme la procédure et
+  le point de chaque règle manquée (les fiches n'ont pas de numéro de page : aucun n'est inventé).
 - Ordonner : une carte déplacée, une seule signalée, avec où elle va et pourquoi ; ordre offert après trois essais.
 - Entretien : fiche gardée, remise en service, explication de chaque pièce ; pression des Jaw de 1 000 à 2 000 PSI
   (PRO-OP-ITH-001) ; zéro n'est jamais une bonne lecture.
@@ -184,7 +185,8 @@ et qu'on en corrige l'orthographe. Nouveau choix du menu : « Entretien mensuel 
   (`localStorage`, `chantierCubex.entretien.v1`) et se reprend où on l'a laissée ; « Terminer » demande avant de corriger
   une fiche incomplète.
 - **Fin** : la fiche remplie, en-tête Machines Roger, corrigée ligne par ligne (défauts manqués, fausses alertes,
-  lectures hors spec), avec la note attendue.
+  lectures hors spec), avec la note attendue. Le bilan dit aussi chaque geste de cadenassage fait trop tôt, celui qui passe
+  avant et pourquoi, puis les pièces et réglages à revoir, avec l'endroit où les lire.
 - Menu : une 8e activité. Il tient toujours sans défiler sur les 29 tailles d'écran où il tenait (descriptions retirées
   sur téléphone tenu à la verticale sous 680 points de haut, cinq colonnes à l'horizontale).
 - `essais/entretien.test.mjs` : fiche complète et cohérente, plus aucune faute de l'original, lectures de
@@ -939,7 +941,8 @@ Scénarios notés (fautes graves −25, fautes −10, gestes hors de l'ordre −
 « Arrêter et cadenasser », « Panne : haute température » ; surcompresseur « Démarrer et alimenter la foreuse » (démarre le
 R-55 d'abord), « Arrêter et cadenasser ». « ▶ Démonstration » : le jeu prend les commandes et montre chaque geste du
 doigt avec une bulle d'explication ; toucher une commande rend la main. À la main, le bouton à toucher n'est entouré
-qu'après une erreur ou avec « Montrer le bouton ». Code : `js/equipements/machines.js` (logique),
+qu'après une erreur ou avec « Montrer le bouton ». Un geste hors de l'ordre est dit sur le moment, avec l'étape à faire et sa
+raison ; le bilan nomme les deux gestes. Code : `js/equipements/machines.js` (logique),
 `js/equipements/simulateur.js` (panneau, scénarios, démonstration, vues). Essais : `node --test essais/equipements.test.mjs`.
 
 Choix à confirmer (pas dans les documents : manuel du booster F03–F05, plans du R-55) : régulation du R-55 100–125 psi,
@@ -1132,7 +1135,9 @@ met en main, « Ouvrir l'eau » (ou Espace) ouvre la vanne de la lance, « Poser
 - Les mains de l'aide tiennent la tige (bras calculés, js/scene.js `mainsSur`) ; le foreur est à la console, mains sur
   les commandes ; les travailleurs sont posés sur le relief du sol.
 - Manœuvres en visite libre seulement ; refusées si le foreur, l'aide ou le rack manquent, ou si quelqu'un est à moins
-  de 1,5 m du mât. Aménagement bloqué pendant une manœuvre.
+  de 1,5 m du mât. Quelqu'un entre dans cette zone pendant que la machine dévisse ou que le mât bouge : tout s'arrête, avec la
+  distance, et reprend quand il recule. « Sortir la tige » est refusée aussi quand la place devant le rack est prise (foreur,
+  machine, paroi), ici comme à la console : l'aide-foreur s'y tient pour ranger la tige. Aménagement bloqué pendant une manœuvre.
 
 ## Piloter la Cubex par ses commandes (v43)
 

@@ -145,8 +145,9 @@ export function remet(fiche, p, id) {
 export const enService = (fiche, p) => fiche.remise.every(x => p.remise?.[x.id]);
 // au bilan : chaque geste fait trop tôt, celui qui passe avant et pourquoi (« 2 gestes dans le mauvais ordre » ne disait pas lesquels)
 export function bonOrdre(fiche, p) {
-  const G = [...fiche.energies, ...fiche.remise];
-  return G.filter(g => p.desordre?.[g.id]).map(g => { const a = G.find(x => x.id === p.desordre[g.id]); return g.id === 'essai' ? `« ${g.nom} » vient en dernier. ${g.pourquoi}` : `« ${a.nom} » vient avant « ${g.nom} ». ${a.pourquoi}`; });
+  const G = [...fiche.energies, ...fiche.remise], L = new Map();   // geste qui passe avant → ceux faits trop tôt : sa raison ne se lit qu'une fois
+  for (const g of G) { const a = p.desordre?.[g.id], k = g.id === 'essai' ? 'essai' : a; if (a) L.set(k, [...(L.get(k) || []), `« ${g.nom} »`]); }
+  return [...L].map(([k, noms]) => { const a = G.find(x => x.id === k); return `« ${a.nom} » vient ${k === 'essai' ? 'en dernier' : `avant ${noms.join(', ').replace(/, ([^,]*)$/, ' et $1')}`}. ${a.pourquoi}`; });
 }
 export function finitInspection(p) { if (p.phase === 'arret') p.phase = 'remise'; return p.phase; }
 
