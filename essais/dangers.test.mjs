@@ -71,9 +71,9 @@ test('tout objet qui se touche et que la description d\'une fiche met en cause e
 
 // ---------- mise en scène des erreurs au mât ----------
 // chantier réduit : mât debout (son axe X vers le haut), foreuse déplacée et tournée comme après un aménagement
-function auMat() {
+function auMat(ou = [3, 0, 0.4], tourne = 0.35) {
   const G = () => new THREE.Group(), scene = G(), env = G(), cubex = G(), mat14 = G(), extra = G(), fut = G();
-  scene.add(env); env.position.set(3, 0, 0.4); env.rotation.y = 0.35; env.add(cubex); cubex.position.set(4.2, 0, -0.4); cubex.add(mat14);
+  scene.add(env); env.position.set(...ou); env.rotation.y = tourne; env.add(cubex); cubex.position.set(4.2, 0, -0.4); cubex.add(mat14);
   mat14.rotation.z = Math.PI / 2; mat14.position.set(2.64, 0.4, 0); mat14.add(extra); extra.add(fut);
   const tiges = [G(), G()]; extra.add(...tiges);
   const piece = (h, r, base = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2 * r, h, 2 * r)); m.position.y = base + h / 2; const g = G(); g.add(m); return g; };
@@ -162,6 +162,48 @@ test('D03 : les deux mains de l\'aide sont sur le câble 600 V, la gauche du bon
   const ch = auMat(); ch.axeCable = x => new THREE.Vector3(x, 1.35, -2.56); SCENARIOS.D03.applique(ch);
   const { o, g, d } = ch.tenu; assert.equal(o, ch.aide); for (const p of [g, d]) assert.ok(p.distanceTo(ch.axeCable(p.x)) < 1e-9);
   assert.ok(g.x < d.x, 'face au mur, sa gauche est vers la foreuse'); assert.ok(ch.aide.position.z > -2.4);
+});
+
+// ---------- chantier aménagé : le RodBot entre le rack et le mât (JC-C21) ----------
+const { ecartSol } = await import('../js/solides.js');
+const sol = (x0, x1, z0, z1, repere = null) => ({ actif: true, repere, coins: () => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z)) });
+// emprises relevées dans la scène (m) : rack, chevalet, conteneur, barils, surcompresseur, R-55 ; rod : celle du RodBot, ou null
+function amenage(rod) {
+  const ch = auMat([0.605, 0, 0], 0), G = () => new THREE.Group(), bloc = (dx, dy, dz, x, y, z) => { const g = G(); g.add(new THREE.Mesh(new THREE.BoxGeometry(dx, dy, dz))); g.position.set(x, y, z); return g; };
+  ch.console.add(bloc(0.6, 1, 0.58, 0.3, 0.5, 0)); ch.console.position.set(3.745, 0, 1.55); const env = G(); ch.scene.add(env); ch.marteau.parent.position.set(0.5, 0, 0.05); ch.chariot = bloc(0.43, 1.17, 0.56, 11.615, 0.585, 1.05); ch.chaine = bloc(0.27, 0.1, 0.24, 11.4, 0.7, 1.05); env.add(ch.chariot, ch.chaine); ch.equipements = [{ id: 'chariot', racine: env }];
+  ch.acteurs.casing = { objet: bloc(0.22, 0.28, 0.22, 7, 0, 2.2) }; ch.acteurs.cable_600v = { objet: G() }; ch.scene.add(ch.acteurs.casing.objet); ch.cableSol = G(); ch.flaque = G(); ch.pickables = [];
+  ch.axeCable = x => (x > 15.2 && x < 15.8 ? null : new THREE.Vector3(x, 1.35, -2.63)); ch.aide.position.set(12.15, 0, 0); ch.foreur.position.set(3.91, 0, 1.55); ch.placeForeur = () => ch.foreur.position.set(3.91, 0, 1.55);
+  const fixes = [sol(8.69, 10.35, 2.23, 2.59), sol(7.56, 8.58, 1.64, 2), sol(11.94, 13.66, 1.53, 2.67), sol(13.76, 15.04, 1.33, 2.61), sol(14.39, 18.43, -2.58, -0.34), sol(17.45, 20.64, -0.4, 1.6), ...(rod ? [rod] : [])], homme = o => ({ actif: true, repere: o, coins: () => sol(o.position.x - 0.2, o.position.x + 0.2, o.position.z - 0.2, o.position.z + 0.2).coins() });
+  ch.fixes = fixes; ch.homme = homme; ch.obstacles = () => [sol(1.23, 7.13, -1.34, 0.54, ch.cubex), sol(4.34, 4.94, 1.27, 1.85, ch.console), sol(11.37, 11.84, 0.84, 1.26, env), homme(ch.foreur), homme(ch.aide), ...fixes];
+  ch.scene.updateMatrixWorld(true); return ch;
+}
+const POSEES = { D02: [], D03: ['aide'], D08: ['foreur'], D09: ['aide'], D10: ['aide'], D11: ['aide'], D12: ['aide'], D13: ['aide', 'marteau', 'driverSub'], D14: ['chariot', 'marteau', 'driverSub', 'chaine'], D17: ['casing'], D20: ['foreur', 'aide'] };
+const possible = (id, ch) => SCENARIOS[id].possible?.(ch) ?? true, joueE = (ch, id) => { SCENARIOS[id].applique(ch); ch.scene.updateMatrixWorld(true); const coins = n => { if (n === 'aide' || n === 'foreur') return ch.homme(ch[n]).coins(); const b = ch.boite(n === 'casing' ? ch.acteurs.casing.objet : ch[n]); return sol(b.min.x, b.max.x, b.min.z, b.max.z).coins(); }; return POSEES[id].map(n => [n, coins(n)]); };
+
+test('chantier d\'origine : les erreurs au sol gardent leur place ; RodBot entre le rack et le mât : elles vont à côté de lui, et celles du mât ne sont pas tirées', () => {
+  const pres = (p, x, z, quoi) => assert.ok(Math.hypot(p.x - x, p.z - z) < 0.02, `${quoi} en (${p.x.toFixed(2)} ; ${p.z.toFixed(2)})`);
+  for (const id of Object.keys(POSEES)) assert.ok(possible(id, amenage(null)), `${id} : possible sans rien changer`);
+  const un = (id, rod = null) => { const ch = amenage(rod); joueE(ch, id); return ch; };
+  pres(un('D13').aide.position, 8.2, 0.6, 'D13'); pres(un('D17').acteurs.casing.objet.position, 9.85, 1.4, 'D17'); pres(un('D14').chariot.position, 10.615, 1.05, 'D14'); assert.ok(Math.abs(un('D03').aide.position.x - 12) < 0.02);
+  const haut = amenage(null); haut.animCubex.anim.corps.fut.position.x = 2.2; haut.scene.updateMatrixWorld(true); assert.equal(possible('D20', haut), false, 'tête en haut du mât : le gear box est hors de portée');
+  // RodBot centré en (9,2 ; 0,6), comme dans le constat
+  const rod = sol(7.27, 11.13, -0.71, 1.91); for (const [id, oui] of Object.entries({ D02: true, D03: true, D13: true, D14: true, D17: true, D09: true, D10: false, D11: false, D12: false, D20: false })) assert.equal(possible(id, amenage(rod)), oui, id);
+  assert.equal(possible('D02', amenage(sol(9.57, 13.43, -2.51, 0.11))), false, 'une machine sur la flaque et le câble tombé');
+  const t = un('D17', rod).acteurs.casing.objet.position; assert.ok(t.z < -1.1 && t.z > -2.1, `casing dans le passage qui reste, pas entre la machine et la paroi : (${t.x.toFixed(2)} ; ${t.z.toFixed(2)})`);
+});
+
+test('RodBot à toutes les places libres de la galerie, en long et en travers : aucune personne ni pièce posée dans une machine', () => {
+  let places = 0; const joues = {}, refus = {}, autres = amenage(null).obstacles().map(s => s.coins());
+  for (const [a, b] of [[1.93, 1.31], [1.31, 1.93]]) for (let x = 8.3; x < 23; x += 0.2) for (let z = -1.3; z <= 1.3; z += 0.13) {
+    const rod = sol(x - a, x + a, z - b, z + b), c = rod.coins(); if (c.some(p => Math.abs(p.z) > 2.62) || autres.some(A => ecartSol(c, A) <= 0.02)) continue; places++;
+    for (const id of Object.keys(POSEES)) {
+      const ch = amenage(rod); if (!possible(id, ch)) { refus[id] = (refus[id] || 0) + 1; continue; } joues[id] = (joues[id] || 0) + 1; const ou = `${id}, RodBot en (${x.toFixed(2)} ; ${z.toFixed(2)})${a < b ? ' en travers' : ''}`;
+      for (const [n, P] of joueE(ch, id)) { for (const s of ch.fixes) assert.ok(ecartSol(P, s.coins()) > -0.02, `${ou} : ${n} dans une machine de ${(-ecartSol(P, s.coins()) * 100).toFixed(0)} cm`); assert.ok(P.every(p => Math.abs(p.z) < 2.62), `${ou} : ${n} dans la paroi`); }
+      if (id === 'D13') assert.ok(ecartMat(ch, ch.aide.position) > 1.5, `${ou} : trop près du mât`); if (id === 'D03') assert.ok(ch.aide.position.x - 8.72 > 3, `${ou} : crochets jaunes à moins de 3 m`);
+    }
+  }
+  assert.ok(places > 60, `${places} places`); for (const id of ['D03', 'D13', 'D17']) assert.ok(joues[id] === places, `${id} : ${refus[id]} refus sur ${places}`);
+  for (const id of Object.keys(POSEES)) assert.ok(joues[id] > 0, `${id} : jamais tirée`);
 });
 
 test('câble 600 V : à hauteur de poitrine entre ses crochets, aucun bout libre ; D02 ne décroche que son tronçon, et l\'arrosage évite toute la longueur', async () => {

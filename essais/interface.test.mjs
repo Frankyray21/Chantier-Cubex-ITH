@@ -110,7 +110,7 @@ test('consigne du pilotage sur écran tactile : sans les rappels de clavier', ()
     ['Rotation inverse : joystick droit vers le bas (↓). La tête dévisse le joint tige sur tige, l\'avance suit le filet.', 'Rotation inverse : joystick droit vers le bas. La tête dévisse le joint tige sur tige, l\'avance suit le filet.'],
     ['Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Faites signe à l\'aide-foreur (bouton jaune de cette consigne).'],
     ['joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore 0,31 m.', 'joystick gauche vers le bas, ou avance rapide (colonne 4 en haut). Encore 0,31 m.'],
-    ['Rotation avant lente (joystick droit vers le haut, ↑) : il se visse (7 tours).', 'Rotation avant lente (joystick droit vers le haut) : il se visse (7 tours).'],
+    ['Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse.', 'Rotation avant lente (joystick droit vers le haut) : elle se visse.'],
     // rien à retirer : inchangé (parenthèses utiles, flèches hors parenthèses)
     ['Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou.', 'Pivot (colonne 5) et glissière (colonne 3) règlent l\'angle et la place du trou.'],
     ['Ensuite, montez le train d\'une longueur de tige (5 pi).', 'Ensuite, montez le train d\'une longueur de tige (5 pi).'],
@@ -140,6 +140,19 @@ test('consignes de js/piloter.js : plus aucun rappel de clavier après passage, 
     if (r !== t) retouches++;
   }
   assert.ok(retouches >= 10, `${retouches} consignes retouchées`);
+});
+
+// JC-A29 : le nombre de tours d'un filet vient d'un calcul, aucun manuel fourni ne le donne : l'écran montre où en est le filet, en pourcentage
+test('aucun texte du jeu ne dit en combien de tours un filet se dévisse ; un filet engagé se lit en pourcentage', async () => {
+  const { readdir, readFile } = await import('node:fs/promises'), racine = new URL('../js/', import.meta.url);
+  const fichiers = (await readdir(racine, { recursive: true })).filter(f => f.endsWith('.js')); assert.ok(fichiers.length > 60, `${fichiers.length} fichiers lus`);
+  for (const f of fichiers) (await readFile(new URL(f, racine), 'utf8')).split('\n').forEach((l, i) => {
+    const code = l.replace(/^\s*(?:\/\/|\/?\*).*$/, '').replace(/\s\/\/ .*$/, '');   // sans les commentaires
+    assert.doesNotMatch(code, /(?:\d|\$\{TOURS\}|TOURS \+ ')\s*tours\b|tours (?:vissés )?sur \$|\/ \$\{TOURS\}/, `js/${f}, ligne ${i + 1}`);
+  });
+  const { visseA, TOURS } = await import('../js/cycle.js');
+  assert.deepEqual([0, TOURS / 2, TOURS * 0.999, TOURS, -1, TOURS + 1].map(visseA), ['vissé à 0 %', 'vissé à 50 %', 'vissé à 99 %', 'vissé à 100 %', 'vissé à 0 %', 'vissé à 100 %']);
+  for (const e of [1, 2, 3, 4, 5, 6].map(k => k * TOURS / 10)) assert.equal(visseA(e), `vissé à ${Math.round(100 * e / TOURS)} %`);
 });
 
 // la commande que chaque consigne demande est cerclée sur la console, et son inscription dit bien la même chose

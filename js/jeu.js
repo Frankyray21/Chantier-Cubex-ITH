@@ -156,7 +156,7 @@ export class Jeu {
       <h2>${esc(d.titre)}</h2>
       <p class="desc">${esc(d.description)}</p>
       <section class="regle"><h3>La règle</h3><p class="ref">${refDe(r).map(esc).join(' · ')}</p><blockquote>${esc(r.texte)}</blockquote>
-        ${(d.regles_complementaires || []).map(x => `<p class="compl">${esc(x)}</p>`).join('')}</section>
+        ${[...(d.regles_complementaires || []), ...(d.origine_regle ? [d.origine_regle] : [])].map(x => `<p class="compl">${esc(x)}</p>`).join('')}</section>
       <section class="causerie"><h3>Question de causerie</h3><p class="q">${esc(d.question_causerie)}</p>
         <button class="sec" id="voir-rep">Voir la réponse attendue</button><p class="rep" hidden>${esc(d.reponse_attendue)}</p></section>`;
     $('#fiche').hidden = false; this.ctl.actif = false;

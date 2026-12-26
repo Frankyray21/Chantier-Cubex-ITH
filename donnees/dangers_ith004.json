@@ -234,7 +234,8 @@
         "texte": "IL EST INTERDIT À QUI QUE CE SOIT DE POSITIONNER TOUTE PARTIE DE SON CORPS SOUS LES TABLES SI LE MARTEAU N'EST PAS MONTÉ AU-DELÀ DES TABLES ET QUE LA SLIP PLATE N'EST PAS FERMÉE."
       },
       "regles_complementaires": [
-        "PRO-OP-ITH-014 points 3 g à k : monter le marteau au-delà des tables, fermer la slip plate ou les jaws, appuyer la bit, fermer l'interrupteur de la foreuse, puis nettoyer"
+        "PRO-OP-ITH-014 points 3 g à k : monter le marteau au-delà des tables, fermer la slip plate ou les jaws, appuyer la bit, fermer l'interrupteur de la foreuse, puis nettoyer",
+        "« Fermer » l'interrupteur, dans cette procédure, veut dire le mettre à OFF."
       ],
       "objets_scene": [
         { "objet": "Aide_foreur", "modification": "pose accroupie, main au collet sous les tables." },
@@ -347,6 +348,7 @@
         "point": "schéma, mention « 1 extincteur à l'entrée du site »",
         "texte": "1 extincteur à l'entrée du site ; Trousse 1er soins."
       },
+      "origine_regle": "Cette règle vient d'un standard écrit pour les sites de forage au diamant ; aucune procédure ITH fournie ne parle d'extincteur.",
       "note_source": "Ce standard vise les sites de forage diamant (STM, DR) ; aucune procédure ITH fournie ne parle d'extincteur. À valider par François avant de l'utiliser comme règle Cubex.",
       "objets_scene": [
         { "objet": "SM_Extincteur_5lb", "modification": "cacher." }
@@ -367,6 +369,7 @@
       "regles_complementaires": [
         "PRO-OP-ITH-008 (IMPORTANT) : harnais obligatoire et travailleur attaché à un ancrage ou une ligne de vie pendant la manipulation du couvercle et quand il est retiré"
       ],
+      "origine_regle": "Cette règle vient des procédures PRO-OP-ITH-005 et 008, écrites pour l'alésage avec la V-30 ; elle sert ici parce que le chantier a un couvercle de monterie.",
       "note_source": "Règle tirée de 005 et 008 (alésage V-30), pas de 004 ; le chantier a un couvercle de monterie, donc la règle s'applique quand on y travaille.",
       "objets_scene": [
         { "objet": "SM_Couvercle_Monterie", "modification": "déplacer de 150 cm sur le côté (trou découvert)." },

@@ -1143,7 +1143,8 @@ met en main, « Ouvrir l'eau » (ou Espace) ouvre la vanne de la lance, « Poser
 ## Remontée des tiges, révision complète (v44)
 
 - Mécanique unique pour les manœuvres jouées (bouton) et le pilotage : les mâchoires des tables prennent la coche juste
-  sous le joint, qui reste à 10 cm au-dessus des tables (`X_JOINT`, js/cycle.js) ; filet conique, 7 tours par joint.
+  sous le joint, qui reste à 10 cm au-dessus des tables (`X_JOINT`, js/cycle.js) ; filet conique, 7 tours par joint
+  (calcul tiré du filet : aucun manuel fourni ne le dit, donc jamais écrit à l'écran, qui montre un pourcentage).
 - Ordre : fermer les tables sur la tige du haut, casser le saver sub, remonter le train d'une tige, dévisser le joint
   tige sur tige ; l'aide-foreur dévisse ensuite la tige à la main et la range au rack (js/manoeuvre.js). Les tiges
   suivantes : « Tige suivante » (saver sub vissé sans serrer), « Dévisser la tige », « Sortir la tige », jusqu'au rack plein.
@@ -1266,6 +1267,9 @@ l'erreur D01 le met à 1 m du R-55, comme le dit sa fiche, à 6 m du coffre. « 
 celle d'une personne au mât (1,5 m). Un chantier gardé avant la v82 : les compresseurs, le ruban, l'extincteur, la trousse et le bidon prennent
 leur nouvelle place d'origine, et « Aménager » le dit une fois s'ils avaient été déplacés ; le reste garde la sienne, glissé le long de la
 galerie s'il se trouvait dans une machine. Essais : `node --test essais/places.test.mjs`.
+Erreurs à repérer dans un chantier aménagé (js/dangers.js) : ce qu'une erreur pose (l'aide-foreur, le chariot, le casing) va à la place libre la plus
+proche de la sienne (`placeLibre`) ; sans place, l'erreur n'est pas tirée (`possible`). RodBot garé entre le rack et le mât : D13, D14 et D17 vont
+à côté de lui, et D08, D10, D11, D12 et D20 ne sortent pas. Chantier d'origine : les vingt erreurs gardent leur place. Essai : `essais/dangers.test.mjs`.
 Boyaux au sol (v30) : ils suivent en temps réel une machine déplacée (bouts rigides sur 0,9 m, le reste glisse au sol) et sont débranchés (cachés) avec une machine retirée. Trajets : `donnees/boyaux_sol.json`, faits par `python3 outils/routes_boyaux_sol.py donnees/boyaux_sol.json bouts` (`hp`, `bp` : lignes à redraper, plusieurs minutes chacune ; `bouts` : rien n'est redrapé). Après la v81, les bouts des boyaux d'air et tout le boyau d'eau sont des courbes souples, redessinées à chaque passage : aucun coude de moins de 16,5 cm de rayon (choisi à l'oeil, le minimum du fabricant n'est pas dans nos sources), aucun bout droit qui pend. Après la v79, le boyau basse pression ne passe plus à travers lui-même ni à travers le joint haute pression, et le long boyau haute pression n'a plus de petit zigzag (`deplisse`). RodBot (v33) : zones au sol sans texte — rouge = atteint par le bras télescope rentré (1,9 m), orange = télescope sorti (3,02 m), limite rayée rouge et blanc, rien dans les 30° hors butées (± 165°) ; axe du bras en tirets blancs, axe de pivot jaune et noir.
 
 Chariot à marteau (v35, js/chariot.js) : en visite libre, une icône jaune flotte au-dessus du chariot (ou toucher le chariot

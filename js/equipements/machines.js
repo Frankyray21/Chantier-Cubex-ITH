@@ -58,14 +58,19 @@ function agirElectrique(s, id, M) {
 }
 
 // Une vérification se fait énergie coupée : moteur arrêté, sectionneur à OFF, cadenas posé ; les boyaux, vidés aussi.
-// Renvoie le refus et ce qu'il demande, ou null.
+// Renvoie le refus et ce qu'il demande, ou null. Purge déjà ouverte, il n'y a qu'à attendre : demander « Purge » la faisait
+// refermer, l'air restait dans la machine et la partie ne finissait plus.
 function pasEncore(s, quoi, pression = 0) {
   if (s.moteur !== 'arret') return { refus: `Moteur en marche : on ne vérifie pas ${quoi}. Arrêtez et cadenassez d'abord.`, demande: ['arret', 'sect', 'cadenas'] };
   if (s.sect || !s.cadenas) return { refus: `Pas cadenassé : ${s.sect ? 'mettez le sectionneur à OFF et ' : ''}posez votre cadenas avant de vérifier ${quoi}.`, demande: s.sect ? ['sect', 'cadenas'] : ['cadenas'] };
-  if (pression >= 5) return { refus: `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`, demande: ['purge'] };
+  if (pression >= 5) return s.purge > 0.5 ? { refus: `Encore ${Math.round(pression)} psi : la purge est ouverte, l'air sort. Attendez 0 psi avant de toucher aux boyaux.` }
+    : { refus: `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`, demande: ['purge'] };
   return null;
 }
 
+// Démarrage en faute : l'arrêter (bouton ou arrêt d'urgence) et refermer la vanne de sortie, c'est le corriger. Ces gestes ne sont
+// jamais « hors de l'ordre » : arrêter pour fermer la vanne, comme le message le dit, coûtait plus cher que ne rien faire.
+const enFaute = (r, g, texte, s) => { if (!r.faute) { r.faute = { g, texte }; r.demande = ['arret', 'urgence', ...(s.sortie > 0.05 ? ['sortie'] : [])]; } };
 function demarrer(s, M) {
   if (s.urgence) return { refus: 'Arrêt d\'urgence enfoncé : tirez-le d\'abord.', demande: ['urgence'] };
   if (!s.sect) { if (s.cadenas) { s.essai = true; return { msg: 'Essai de démarrage : rien ne bouge. L\'énergie électrique est coupée et cadenassée.' }; } return { refus: 'Pas de tension : le sectionneur est à OFF.' }; }
@@ -73,10 +78,15 @@ function demarrer(s, M) {
   if (s.moteur !== 'arret') return { msg: 'Déjà en marche.', rien: true };
   s.moteur = 'demarrage'; s.tDem = 0;
   const r = { msg: 'Démarrage étoile-triangle…' };
-  if (s.sortie > 0.05) r.demande = ['sortie'], r.faute = { g: 2, texte: 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.' };
-  if (!s.tour && M.id === 'r55') r.faute = r.faute || { g: 1, texte: 'Démarrage sans la vérification avant démarrage (huile, courroie et garde, boyaux et câbles anti-fouet, purge).' };
+  if (s.sortie > 0.05) enFaute(r, 2, 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.', s);
+  if (!s.tour && M.id === 'r55') enFaute(r, 1, 'Démarrage sans la vérification avant démarrage (huile, courroie et garde, boyaux et câbles anti-fouet, purge).', s);
   return r;
 }
+
+// Première étape des deux scénarios « Démarrer » : machine partie avant les vérifications (« Démarrer » touché trop tôt, sectionneur
+// resté à ON), on l'arrête au bouton. Le sectionneur s'entourait, et lui obéir en marche coûtait une deuxième faute. Moteur
+// arrêté, ou vérifications finies : déjà faite, donc passée.
+const FAUX_DEPART = { titre: 'Arrêter avec le bouton Arrêt', cmd: 'arret', garde: true, fait: s => s.moteur === 'arret' || !!s.tour, pourquoi: 'Le moteur tourne : on vérifie machine arrêtée et cadenassée.' };
 
 // Étapes communes aux deux scénarios « Démarrer » : une machine laissée en défaut ou arrêt d'urgence enfoncé ne démarre
 // pas. Elles sont déjà faites (donc passées) quand la machine est en ordre.
@@ -129,10 +139,11 @@ export const R55 = {
     ] },
   ],
   agir(s, id, env) {
-    // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute
-    const coupe = env.aval && !s.panne && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && !ouvrira(s));
+    // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute. Un démarrage en faute aussi, quand le surcompresseur
+    // tournait déjà sans son air : l'arrêter remet les choses comme avant
+    const coupe = env.aval && !s.panne && !s.fauxDepart && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && !ouvrira(s));
     const e = agirElectrique(s, id, R55); if (e) return coupe ? { ...e, faute: COUPE_AVAL } : e;
-    if (id === 'demarrer') return demarrer(s, R55);
+    if (id === 'demarrer') { const r = demarrer(s, R55); if (!r.rien) s.fauxDepart = !!r.faute && !!env.aval; return r; }
     if (id.startsWith('v_')) {
       const k = id.slice(2);
       const txt = { huile: 'Huile au milieu du voyant : niveau correct.', courroie: 'Courroie tendue, sans fissure ; garde jaune en place et boulonné.', boyaux: 'Boyaux sans coupure, raccords serrés, câbles anti-fouet (whip-check) attachés à chaque raccord.' }[k];
@@ -190,13 +201,14 @@ export const R55 = {
       depart: s => s.moteur === 'arret',
       departTxt: 'Le compresseur doit être arrêté pour commencer.',
       etapes: [
+        FAUX_DEPART,
         // compresseur arrêté mais pas cadenassé (arrêt d'urgence, défaut, partie précédente) : on le cadenasse avant de s'en approcher
         { titre: 'Mettre le sectionneur à OFF', cmd: 'sect', fait: s => !s.sect || !!s.verifs.courroie, pourquoi: 'Les vérifications se font énergie coupée : la courroie est une pièce en mouvement.' },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.courroie, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer le compresseur pendant la vérification.' },
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile, pourquoi: 'Un compresseur qui manque d\'huile chauffe et grippe.' },
         { titre: 'Vérifier la courroie et son garde', cmd: 'v_courroie', fait: s => s.verifs.courroie, pourquoi: 'Le garde jaune protège des pièces en mouvement : jamais de démarrage sans lui.' },
-        // réservoir encore sous pression (arrêté sans purge) : on le vide avant de toucher aux boyaux
-        { titre: 'Ouvrir la purge : vider l\'air du réservoir', cmd: 'purge', fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
+        // réservoir encore sous pression (arrêté sans purge) : on le vide avant de toucher aux boyaux ; gardée : refermée avant 0 psi, on y revient
+        { titre: 'Ouvrir la purge : vider l\'air du réservoir', cmd: 'purge', garde: true, fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
         { titre: 'Attendre 0 psi au réservoir', attente: true, fait: s => s.p < 5 || !!s.verifs.boyaux },
         { titre: 'Vérifier les boyaux et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'Un boyau qui se détache sous pression fouette : câble anti-fouet à chaque raccord.' },
         { titre: 'Purger l\'eau du réservoir', cmd: 'purge', fait: s => s.verifs.purge, pourquoi: 'L\'eau de condensation rouille le réservoir et passe dans la ligne.' },
@@ -285,9 +297,9 @@ export const BOOSTER = {
     if (id === 'demarrer') {
       const r = demarrer(s, BOOSTER);
       if (!r.refus && s.moteur === 'demarrage') {
-        if (!s.tour) r.faute = r.faute || { g: 1, texte: 'Démarrage sans vérifier l\'huile, les boyaux HP et les câbles anti-fouet.' };
+        if (!s.tour) enFaute(r, 1, 'Démarrage sans vérifier l\'huile, les boyaux HP et les câbles anti-fouet.', s);
         // l'air qui arrive, pas celui qui reste dans le boyau : vanne d'entrée ou vanne du R-55 fermée, il s'arrête aussitôt
-        if (!assez(s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0)) r.faute = r.faute || { g: 1, texte: `Démarrage sans assez d'air à l'entrée : le surcompresseur doit être alimenté par le R-55 (au moins ${SEUIL_BP} psi) avant de démarrer.` };
+        if (!assez(s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0)) enFaute(r, 1, `Démarrage sans assez d'air à l'entrée : le surcompresseur doit être alimenté par le R-55 (au moins ${SEUIL_BP} psi) avant de démarrer.`, s);
       }
       return r;
     }
@@ -337,11 +349,12 @@ export const BOOSTER = {
     { id: 'booster-demarrer', titre: 'Démarrer et alimenter la foreuse', but: 'Le R-55 envoie l\'air ; ouvrir l\'entrée, démarrer le surcompresseur à vide, monter à 350 psi, puis envoyer l\'air haute pression à la foreuse.',
       depart: s => s.moteur === 'arret', departTxt: 'Le surcompresseur doit être arrêté pour commencer.',
       etapes: [
+        FAUX_DEPART,
         // arrêté mais pas cadenassé ou encore sous pression : même départ que le R-55, énergie coupée et air vidé
         { titre: 'Mettre le sectionneur 1000 V à OFF', cmd: 'sect', fait: s => !s.sect || !!s.verifs.boyaux, pourquoi: 'Les vérifications se font énergie coupée.' },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.boyaux, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer pendant la vérification.' },
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile },
-        { titre: 'Ouvrir la purge HP : vider l\'air', cmd: 'purge', fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
+        { titre: 'Ouvrir la purge HP : vider l\'air', cmd: 'purge', garde: true, fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
         { titre: 'Attendre 0 psi en sortie', attente: true, fait: s => s.p < 5 || !!s.verifs.boyaux },
         { titre: 'Vérifier les boyaux HP et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'À 350 psi, un boyau qui se détache tue : câble anti-fouet à chaque raccord.' },
         { titre: 'Fermer la sortie HP', cmd: 'sortie', garde: true, fait: s => s.moteur !== 'arret' || s.sortie < 0.02 && s.sortieCible === undefined },

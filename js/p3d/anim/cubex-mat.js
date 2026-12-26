@@ -23,7 +23,8 @@ export const OPEN = 0.7; // ouverture des tables sur leurs charnières (rad), co
 export const L_TIGE = TIGE.longueurs[5] / 1000; // tiges de 5 pi (m)
 export const SAVER_BAS = 0.304; // bout du saver sub sous l'axe de la tête (F18, m)
 // Filet des tiges de 3 1/2 po : 2 3/8 API REG, 5 filets au pouce, conique. Le filet se dégage quand le jeu
-// radial dépasse sa hauteur (3,1 mm) : 2 × 3,1 / conicité 1/6 ≈ 37 mm de recul, soit environ 7 tours.
+// radial dépasse sa hauteur (3,1 mm) : 2 × 3,1 / conicité 1/6 ≈ 37 mm de recul, soit environ 7 tours. C'est un calcul :
+// aucun manuel fourni ne donne ce nombre, il règle l'animation et n'est jamais écrit à l'écran (JC-A29).
 // La broche (76 mm) sort ensuite librement de la boîte.
 export const PAS = 25.4 / 5 / 1000;
 export const TOURS = 7;
@@ -37,7 +38,7 @@ const DEGAGE = 0.2; // levée de la tige du haut après le dévissage (m)
 export const ETAPES = [
   { t: 0, d: 4, titre: 'Remonter le train', texte: 'Rotation arrêtée, tables ouvertes : l\'avance remonte le train jusqu\'à ce que le joint arrive aux tables.' },
   { t: 4, d: 3.5, titre: 'Fermer les tables', texte: 'Les vérins de tables referment les deux moitiés : les slip plates prennent les méplats de la tige du bas, les centreurs guident la tige du haut.' },
-  { t: 7.5, d: 9, titre: 'Rotation inverse', texte: 'La tête tourne à gauche : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 7 tours).' },
+  { t: 7.5, d: 9, titre: 'Rotation inverse', texte: 'La tête tourne à gauche : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet, conique.' },
   { t: 16.5, d: 3, titre: 'Dégager le joint', texte: 'Le filet est libre : la tête soulève la tige du haut. La tige du bas reste prise dans les tables.' },
   { t: 19.5, d: 3, titre: 'Joint dévissé', texte: 'La tige du haut reste vissée au saver sub, la tige du bas reste prise dans les tables. Suite : sortir la tige.' },
 ];

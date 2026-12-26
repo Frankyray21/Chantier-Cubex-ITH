@@ -13,7 +13,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { hauteurSol } from './sol.js';
-import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
+import { outils, L_TIGE, PAS, TOURS, X_JOINT, visseA } from './cycle.js';
 import { trajet, gesteRack, milieuPieds, bottesFixes, penche, devantLeRack, PRES_RACK, QUART, SORT, V_VIDE, V_CHARGE, R_MAIN } from './manoeuvre.js';
 import { chemin, recul } from './chemin.js';
 import { creeConfirmation } from './demarrage.js';
@@ -263,13 +263,12 @@ export function conseilAjout(p) {
   const s = p.s, top = p.tiges.length - 1, ten = p.tenue, visse = p.saver.e > 0, gT = visse ? p.grappes().at(-1) : null, g = p.partie.gestes;
   const mode = p.cmd.mode !== 'forage' ? ' Passez d\'abord en mode Drilling (touche M).' : '';
   const FERME = 'fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, OUVRE = 'ouvrez les slips (clavier 12, colonne 6 en bas, Maj+6)' + mode;
-  const tours = e => `${e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`;
   const coupe = () => { const o = p.ouverts()[0], k = { air: ['Fermez l\'air du marteau', 1], eau: ['Fermez l\'eau', 2], pompeEau: ['Arrêtez la pompe à eau', 3] }[o];
     return k ? [`${k[0]} avant de travailler au joint : clavier 12, colonne ${k[1]} en bas (Maj+${k[1]}).` + mode, 'Un joint va s\'ouvrir, et l\'aide-foreur manipule la tige à la main.'] : null; };
 
   if (ten === top) {
     const c = coupe(); if (c) return c;
-    if (visse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) : la tête se dévisse de la tige.' + mode, `Gardez-la jusqu'à ce que la tête soit libre. Encore ${tours(p.saver.e).replace(` sur ${TOURS}`, '')}`];
+    if (visse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) : la tête se dévisse de la tige.' + mode, `Gardez-la jusqu'à ce que la tête soit libre. Saver sub encore ${visseA(p.saver.e)}.`];
     const h = place(p);
     if (h < 0) return ['Tête libre. Montez-la : joystick gauche vers le haut (W), ou avance rapide (colonne 4 en bas, Maj+4).' + mode, `Encore ${f2(h - 0.1)} m : il faut la place d'une tige de 5 pi.`];
     if (h > LEVEE) return ['Tête trop haute pour l\'aide-foreur. Descendez-la : joystick gauche vers le bas (S).' + mode, `De ${f2(h - LEVEE + 0.05)} m : il doit pouvoir y engager la tige à la main.`];
@@ -288,10 +287,10 @@ export function conseilAjout(p) {
     }
     const h = p.tiges[top].x - appui;
     if (h > 0.004) return ['La tige pend au saver sub. Descendez-la doucement : joystick gauche vers le bas (S), jusqu\'à la tige des slips.' + mode, `Encore ${f2(h)} m. Personne à moins de 1,5 m du mât.`];
-    return ['Tige posée sur celle des slips. Rotation avant (joystick droit vers le haut, ↑) : la machine serre le saver sub, puis le joint du bas.' + mode, `Saver sub : ${tours(p.saver.e)}`];
+    return ['Tige posée sur celle des slips. Rotation avant (joystick droit vers le haut, ↑) : la machine serre le saver sub, puis le joint du bas.' + mode, `Saver sub ${visseA(p.saver.e)}.`];
   }
   if (ten >= 0) {
-    if (visse && ten === top - 1 && (p.joints[ten].e < TOURS || p.saver.e < TOURS)) return ['Continuez la rotation avant : le joint du bas se visse.' + mode, `Joint du bas : ${tours(p.joints[ten].e)}`];
+    if (visse && ten === top - 1 && (p.joints[ten].e < TOURS || p.saver.e < TOURS)) return ['Continuez la rotation avant : le joint du bas se visse.' + mode, `Joint du bas ${visseA(p.joints[ten].e)}.`];
     if (ten === top - 1 && g.jointsSerres) return [`Joints serrés, lâchez la rotation. Puis ${OUVRE} : le train pend à la tête.`, 'Ensuite, on refore.'];
     return [`Les slips tiennent une tige plus basse. Lâchez les joysticks, puis ${OUVRE} : le train pend à la tête.`, 'On ajoute une tige quand la tige du haut est à la table, marteau au fond.'];
   }

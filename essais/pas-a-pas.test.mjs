@@ -74,6 +74,13 @@ test('tout mauvais choix est refusé, avec une raison et un point qui vient avan
   }
 });
 
+test('« fermer » l\'interrupteur ne se lit pas à l\'envers : la carte, la raison du geste suivant et la fiche D12 disent OFF ; le chariot approché trop tôt cite le point 34', () => {
+  const [, , , ferme, nettoie] = gestesDe(D, serie('collet')); assert.match(ferme.texte, /^Fermer l'interrupteur de la foreuse \(le mettre à OFF\)$/); assert.match(nettoie.raison, /à OFF\.$/);
+  const D12 = JSON.parse(lis('donnees/dangers_ith004.json')).dangers.find(d => d.id === 'D12'); assert.ok(D12.regles_complementaires.some(t => /« Fermer » l'interrupteur, .* veut dire le mettre à OFF\./.test(t)));
+  const p = new Partie(D, serie('complet'), graine(7)), i = p.G.findIndex(g => g.partie.id === 'pose-marteau'); while (p.k < i - 1) p.choisit(p.k);
+  assert.match(p.G[i].texte, /^Approcher le chariot/); assert.deepEqual(p.choisit(i), { juste: false, texte: 'Pas encore. L\'ancien marteau doit d\'abord être attaché et sorti avec le chariot.', ref: 'PRO-OP-ITH-016, point 34, page 7' });
+});
+
 test('bilan : sans faute, tout du premier coup ; en se trompant une fois par geste, zéro, avec raison et pages à relire', () => {
   const parfait = new Partie(D, serie('complet'), graine(3)); while (!parfait.finie) parfait.choisit(parfait.k);
   assert.deepEqual({ ...parfait.bilan() }, { sur: 34, bons: 34, revoir: [], pages: [], atteint: true });
