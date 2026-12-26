@@ -121,6 +121,26 @@ function t2Champ(x, y, z, nx, ny, nz, d) {
   const wm = ss(1.505, 1.525, y) * (1 - ss(1.555, 1.585, y)) * ss(0.03, 0.06, ax) * ss(-0.03, 0.0, z);
   return d.set(x * (0.16 * wn + 0.05 * wm) + nx * 0.0025 * wj, -0.0015 * wp + ny * 0.0025 * wj, 0.003 * wp + nz * 0.0025 * wj);
 }
+/**
+ * Ceinture de travail serrée sur la combinaison : le modèle la porte en anneau, 1 à 4 cm autour du corps. À chaque angle autour
+ * de la taille, la sangle, sa boucle et ses passants rentrent du même recul, jusqu'à 5 mm du tissu : rien ne plie, rien n'y entre.
+ */
+export function serreCeinture(sangle, pieces, corps, jeu = 0.005) {
+  const N = 72, B = new THREE.Box3().setFromBufferAttribute(sangle.geometry.attributes.position), cx = (B.min.x + B.max.x) / 2, cz = (B.min.z + B.max.z) / 2;
+  const polaire = (p, i) => { const x = p.getX(i) - cx, z = p.getZ(i) - cz; return [(Math.atan2(x, z) / (2 * Math.PI) + 1) % 1 * N, Math.hypot(x, z)]; };
+  const dedans = new Array(N).fill(Infinity), tissu = new Array(N).fill(0), v = (T, k) => T[(k + N) % N];
+  { const p = sangle.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const [a, r] = polaire(p, i), k = Math.floor(a) % N; dedans[k] = Math.min(dedans[k], r); } }
+  { const p = corps.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < B.min.y - 0.005 || y > B.max.y + 0.005) continue; const [a, r] = polaire(p, i), k = Math.floor(a) % N; if (r < 0.3) tissu[k] = Math.max(tissu[k], r); } }   // au-delà : les manches
+  // recul permis à cet angle, d'après le tissu le plus sorti et la sangle la plus rentrée des environs ; puis adouci, sans jamais le dépasser
+  const V3 = [-1, 0, 1], permis = dedans.map((_, k) => Math.max(0, Math.min(...V3.map(d => v(dedans, k + d))) - Math.max(...V3.map(d => v(tissu, k + d))) - jeu));
+  const mini = permis.map((_, k) => Math.min(...V3.map(d => v(permis, k + d)))), recul = mini.map((_, k) => V3.reduce((t, d) => t + v(mini, k + d), 0) / 3);
+  for (const m of [sangle, ...pieces]) {
+    const p = (m.geometry = m.geometry.clone()).attributes.position;
+    for (let i = 0; i < p.count; i++) { const [a, r] = polaire(p, i), t = a - 0.5, k = Math.floor(t), f = 1 - (v(recul, k) * (1 - t + k) + v(recul, k + 1) * (t - k)) / r; p.setX(i, cx + (p.getX(i) - cx) * f); p.setZ(i, cz + (p.getZ(i) - cz) * f); }
+    p.needsUpdate = true;
+  }
+  return recul;
+}
 function t2Deforme(o) {
   const g = o.geometry = o.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, d = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { t2Champ(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), d); p.setXYZ(i, p.getX(i) + d.x, p.getY(i) + d.y, p.getZ(i) + d.z); }
@@ -1616,6 +1636,8 @@ export class Chantier {
       m.material = faits[m.material.uuid];
       if (/Face_Skin|^M_(Cheveux|Sourcils|Barbe)/.test(nm)) t2Deforme(m);   // forme du visage de T2 (nez, joues, mâchoire)
     });
+    const piece = {}; modele.traverse(m => { if (m.isSkinnedMesh) piece[m.name] = m; });
+    if (piece.Ceinture_1 && piece.Couvre_tout) serreCeinture(piece.Ceinture_1, ['Ceinture_2', 'Ceinture_3'].map(n => piece[n]).filter(Boolean), piece.Couvre_tout);
     modele.scale.setScalar(TAILLE_T1);
     if (t2) modele.scale.set(TAILLE_T1 * V.carrure, TAILLE_T1, TAILLE_T1 * V.carrure);
     const os = {}; modele.traverse(b => { if (b.isBone) os[b.name] = b; });
