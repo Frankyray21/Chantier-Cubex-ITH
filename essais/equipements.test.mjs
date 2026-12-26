@@ -328,6 +328,14 @@ test('« Démarrer » touché avant les vérifications, sectionneur à ON : on a
   }
 });
 
+test('l\'étape change : le bouton de l\'étape finie n\'est plus entouré, pas même un instant (y toucher coûtait une faute)', () => {
+  const X = depuis(BOOSTER, BOOSTER.scenarios[0], 'neuve'), { E, avance, cercles } = X, S = E.scenario, titre = () => S.def.etapes[S.i].titre;
+  for (let k = 0; k < 900 && titre() !== 'Retirer votre cadenas'; k++) { const e = S.def.etapes[S.i]; if (e.cmd) { E.action(e.cmd); avance(0.2); } else avance(1); }
+  E.action('sortie'); avance(0.4); assert.equal(titre(), 'Fermer la sortie HP'); assert.deepEqual(cercles(), ['sortie']); E.action('sortie'); let vues = 0;
+  for (let k = 0; k < 40; k++) { E.maj(0.05, true); if (titre() === 'Fermer la sortie HP') continue; vues++; assert.equal(titre(), 'Retirer votre cadenas'); assert.ok(!cercles().includes('sortie'), `encore entouré ${vues * 50} ms après`); }
+  assert.ok(vues > 5); assert.equal(suitCercle(X, BOOSTER.id, -1, null), 'fini'); assert.equal(S.resultat.fautes.length, 1);
+});
+
 // JC-C22 : le message dit « Fermez la vanne de sortie avant de démarrer » ; arrêter pour le faire coûtait 3 points de plus que ne rien corriger
 test('démarrage vanne de sortie ouverte : arrêter, fermer et redémarrer donne la même note que ne rien corriger (arrêt d\'urgence aussi)', () => {
   for (const M of MACHINES) {

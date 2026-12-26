@@ -203,7 +203,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       toast(`Scénario terminé : ${score} / 100`, 3000);
       majScen(); return;
     }
-    if (bouge) { scen.suite = []; majScen(); }
+    if (bouge) { scen.suite = []; majScen(); majUI(true); }   // le bouton de l'étape finie ne reste pas entouré : y toucher coûtait une faute
   }
 
   // ---------------------------------------------------------------- actions
