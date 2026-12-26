@@ -42,6 +42,11 @@ test('petit téléphone couché : la commande de la foreuse tient en une barre, 
   assert.equal(dit('#commande-cubex', 740, 360).display, undefined, 'plus large : rien de changé');
 });
 
+test('panneau des équipements en texte grand, petit téléphone : « Fermer » reste dans le panneau à côté de « Surcompresseur »', () => {
+  for (const [l, h] of [[320, 568], [568, 320]]) assert.deepEqual([dit('body.grand-texte .se-tete b', l, h)['font-size'], dit('body.grand-texte .se-tete button', l, h)['padding-inline']], ['14px', '8px'], `${l}×${h}`);
+  assert.deepEqual(dit('body.grand-texte .se-tete b', 740, 360), {}, 'ailleurs, la place ne manque pas');
+});
+
 // JC-E20 : cinq colonnes à 320 et 360 points : le tableau glissait de côté et des mots étaient coupés
 test('bilan d\'entretien au téléphone : la note sous la tâche, une seule fois à l\'écran', async () => {
   for (const [l, h, sous] of [[320, 568, true], [360, 740, true], [390, 844, true], [740, 360, false], [800, 1280, false]]) {

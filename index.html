@@ -589,6 +589,8 @@
     .se-nomscen, .se-suite { flex: none; padding: 0 2px; } .se-suite .se-pied { margin-top: 6px; }
     .se-cap:has(.se-reprendre) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* démonstration : la bulle dit le titre au complet */
   }
+  /* petit téléphone, texte grand : « Surcompresseur » ne se coupe pas, et poussait « Fermer » hors du panneau, qui glissait de côté */
+  @media (max-width: 345px), (max-width: 600px) and (max-height: 480px) { body.grand-texte .se-tete { gap: 6px; } body.grand-texte .se-tete b { font-size: 14px; } body.grand-texte .se-tete button { padding-inline: 8px; } }
   /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
   @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }
   /* cibles de 44 points : le menu se resserre d'autant pour tenir toujours sans défiler */
