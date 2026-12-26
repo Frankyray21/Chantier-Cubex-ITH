@@ -3,7 +3,9 @@
 //     à la carte graphique quand le chantier est remis en ordre ;
 //  2) « Remettre le chantier d'origine » retire aussi l'emprise des machines ajoutées de la liste des obstacles ;
 //  3) un équipement ajouté dont le modèle n'arrive pas une fois (réseau coupé) reste dans la place de travail gardée ;
-//  4) un équipement qui finit de se charger pendant une partie attend le retour dans « Aménager » pour apparaître.
+//  4) un équipement qui finit de se charger pendant une partie attend le retour dans « Aménager » pour apparaître ;
+//     jeu fermé avant ce retour : il attend toujours au démarrage suivant ;
+//  5) « Remettre le chantier d'origine » demande un second toucher quand il y a quelque chose à perdre.
 //   node --test essais/memoire.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +15,7 @@ register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { SCENARIOS } = await import('../js/dangers.js');
 const { Amenagement } = await import('../js/amenagement.js');
+const { creeConfirmation } = await import('../js/demarrage.js');
 const { Solide } = await import('../js/solides.js');
 
 const boite = () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
@@ -40,6 +43,30 @@ test('chantier d\'origine : plus aucun obstacle des machines ajoutées, ceux d\'
   const am = Object.assign(Object.create(Amenagement.prototype), { ch, choisit() { }, fin() { }, majCatalogue() { }, toast() { } });
   for (let tour = 0; tour < 3; tour++) { ajoute('r110', { ajoute: true }); ajoute('rodbot', { ajoute: true }); am.origine(); }
   assert.equal(ch.solides, liste); assert.deepEqual(ch.solides, [r55.solide]); assert.deepEqual(ch.equipements, [r55]);
+});
+
+test('« Remettre le chantier d\'origine » : une place aménagée demande un second toucher, une place d\'origine non', () => {
+  const chantier = () => {
+    const scene = new THREE.Scene(), ch = { scene, solides: [], equipements: [] }, dits = []; let t = 0;
+    const met = (type, plus) => { const r = new THREE.Group(); scene.add(r); r.position.set(3, 0, 1); const e = { id: type, type, racine: r, ajoute: false, origine: { p: r.position.clone(), q: r.quaternion.clone() }, ...plus }; ch.equipements.push(e); return e; };
+    const am = Object.assign(Object.create(Amenagement.prototype), { ch, choisit() { }, fin() { }, majCatalogue() { }, toast: x => dits.push(x), confirme: creeConfirmation({ horloge: () => t }) });
+    return { am, ch, met, dits, r55: met('r55'), aide: met('aide', { travailleur: true }), avance: ms => { t += ms; } };
+  };
+  const change = {
+    'équipement ajouté': C => { C.met('rodbot', { ajoute: true }); }, 'équipement déplacé': C => { C.r55.racine.position.x += 0.5; }, 'équipement tourné': C => { C.r55.racine.rotation.y = 0.3; },
+    'équipement retiré': C => { C.r55.racine.visible = false; }, 'travailleur déplacé par le joueur': C => { C.aide.choisie = { p: new THREE.Vector3(5, 0, 1), q: new THREE.Quaternion() }; },
+    'équipement pas encore arrivé': C => { C.am.attendus = [{ type: 'rodbot' }]; }, 'équipement à poser': C => { C.met('rodbot', { ajoute: true, aPoser: true }).racine.visible = false; },
+  };
+  for (const [quoi, f] of Object.entries(change)) {
+    const C = chantier(); f(C); const avant = JSON.stringify(C.am.etat());
+    C.am.demandeOrigine(); assert.match(C.dits.pop(), /sera oublié\. Touchez encore « Remettre le chantier d'origine »/, quoi);
+    C.avance(300); C.am.demandeOrigine(); assert.equal(JSON.stringify(C.am.etat()), avant, quoi + ' : double toucher, rien n\'est perdu');
+    C.avance(900); C.am.demandeOrigine(); assert.equal(C.dits.pop(), 'Chantier d\'origine remis.', quoi); assert.equal(C.ch.equipements.length, 2); assert.ok(C.r55.racine.visible); assert.equal(C.r55.racine.position.x, 3);
+  }
+  // rien à perdre : pas de question ; ce qu'une manœuvre a fait de l'aide, ou un équipement ajouté puis retiré, ne compte pas
+  for (const f of [() => { }, C => { C.aide.racine.position.x += 4; }, C => { C.met('rodbot', { ajoute: true }).racine.visible = false; }, C => { C.r55.racine.position.y += 0.03; }]) {
+    const C = chantier(); f(C); C.am.demandeOrigine(); assert.deepEqual(C.dits, ['Chantier d\'origine remis.']);
+  }
 });
 
 // éditeur sans page : le modèle du RodBot arrive (ou non) quand l'essai le veut
@@ -77,4 +104,24 @@ test('équipement chargé pendant une partie : il n\'apparaît qu\'au retour dan
     enPartie = false; am.ouvre(); assert.equal(vus(), 1); assert.ok(e.solide.actif); assert.ok(dits.some(t => /ajouté devant vous/.test(t)));
     assert.ok(Math.hypot(e.racine.position.x - 10, e.racine.position.z) > 0.5, 'posé devant le visiteur, pas sur lui');
   }
+});
+
+test('équipement arrivé en pleine partie, puis jeu fermé : il n\'est pas oublié, il attend toujours le prochain « Aménager »', async () => {
+  const garde = new Map(); globalThis.localStorage = { getItem: k => garde.get(k) ?? null, setItem: (k, v) => garde.set(k, v) };
+  let arrive; const { am } = editeur(() => new Promise(r => { arrive = r; }), { enPartie: () => true });
+  am.ouvre(); const fini = am.ajoute('rodbot'); am.ferme(); arrive(modele()); await fini; assert.equal(am.presents('rodbot').length, 0);
+  // jeu fermé puis rouvert, deux fois de suite sans passer par « Aménager » ; la deuxième, son modèle n'arrive pas (réseau coupé)
+  for (const charge of [async () => modele(), async () => { throw new Error('réseau coupé'); }, async () => modele()]) {
+    const erreur = console.error; console.error = () => { }; const { am, ch } = editeur(charge); await am.restaure(); console.error = erreur;
+    assert.equal(am.presents('rodbot').length, 0, 'il n\'apparaît pas tout seul dans le chantier'); assert.ok(ch.equipements.every(e => !e.solide.actif), 'ni obstacle invisible');
+    assert.equal(JSON.parse(garde.get(CLE)).a.length, 1, 'gardé une fois'); assert.equal(am.dOrigine(), false);
+  }
+  const { am: b, ch, dits } = editeur(async () => modele()); await b.restaure(); b.ouvre();
+  assert.equal(b.presents('rodbot').length, 1); assert.ok(ch.equipements[0].solide.actif); assert.match(dits.at(-1), /ajouté devant vous/); assert.equal(JSON.parse(garde.get(CLE)).a[0].aPoser, undefined);
+  // rouvert ensuite : à la place où il a été posé
+  const { am: c, ch: d } = editeur(async () => modele()); await c.restaure(); assert.equal(c.presents('rodbot').length, 1);
+  assert.ok(d.equipements[0].racine.position.distanceTo(ch.equipements[0].racine.position) < 0.001);
+  // ajouté puis retiré par le joueur : il ne revient pas (rien à recharger)
+  c.retire(d.equipements[0]); const { am: f } = editeur(async () => { throw new Error('demandé pour rien'); }); await f.restaure(); assert.equal(f.liste.length, 0);
+  delete globalThis.localStorage;
 });

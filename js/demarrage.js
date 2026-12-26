@@ -23,10 +23,11 @@ export function texteAttente(progression, retenue) {
 /**
  * Affiche le menu pendant le chargement. Renvoie :
  *   progres(texte, part)  texte de progression (null : inchangé) et part faite, de 0 à 1 (indéfini : inchangée) ;
- *   erreur(texte)         le chargement a échoué : message dans le menu, activités grisées ;
+ *   erreur(texte)         le chargement a échoué : message dans le menu et bouton « Recharger le jeu », activités grisées ;
  *   demande(texte, bouton)  rien ne se télécharge avant un oui : la question et son bouton sont dans le menu. Renvoie une promesse
  *                         et accepte() (réponse donnée autrement : l'appareil a retrouvé le Wi-Fi) ;
- *   perdu(texte)          la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte ;
+ *   perdu(texte, bouton)  la carte graphique a lâché : retour à l'écran de chargement seul, avec ce texte (bouton : rien ne se
+ *                         relance tout seul, « Recharger le jeu » le propose) ;
  *   pret()                le chantier est prêt : le fond noir s'en va et l'activité retenue démarre.
  */
 export function installeDemarrage() {
@@ -35,6 +36,8 @@ export function installeDemarrage() {
   const etat = $('#accueil-charge'), etatTxt = $('#accueil-charge-txt'), barreMenu = etat?.querySelector('.barre i');
   const txt = $('#charge-txt'), barre = $('#barre i');
   const oui = $('#accueil-charge-oui');
+  // « Recharger le jeu » : l'appli Android et le jeu en plein écran n'ont aucun bouton du navigateur pour le faire
+  const proposeRecharge = (b, oui) => { if (!b) return; b.hidden = !oui; if (oui) { b.textContent = 'Recharger le jeu'; b.onclick = () => location.reload(); } };
   let retenue = null, fini = false, lache = false, question = '', progression = txt?.textContent || 'Chargement du chantier…';   // (le poids du premier chargement est déjà écrit)
   // réglages branchés seulement une fois le jeu chargé (texte, son, mesure) : inertes d'ici là
   const geles = ['#sel-texte', '#sel-son', '#chk-mesure'].map($).filter(e => e && !e.disabled);
@@ -73,6 +76,7 @@ export function installeDemarrage() {
       fini = true; retenue = null; if (choix) { marque(); choix.classList.add('inerte'); }
       if (txt) txt.textContent = texte;
       if (etat && etatTxt) { etat.hidden = false; etat.classList.add('mal'); etatTxt.textContent = texte; }
+      proposeRecharge(oui, true);
     },
     demande(texte, bouton) {
       let accepte = () => { };
@@ -82,11 +86,12 @@ export function installeDemarrage() {
       });
       return { reponse, accepte };
     },
-    perdu(texte) {
+    perdu(texte, bouton = false) {
       fini = true; lache = true; retenue = null; if (choix) marque();
       if (fond) { fond.classList.remove('fond'); fond.hidden = false; }
       if (accueil) accueil.hidden = true;   // le menu laisse la place au message (il le recouvrait)
       if (txt && texte) txt.textContent = texte;
+      proposeRecharge($('#charge-recharge'), bouton);
     },
     pret() {
       if (fini) return;
@@ -100,5 +105,48 @@ export function installeDemarrage() {
       if (b && accueil && !accueil.hidden) b.click();
     },
     get retenue() { return retenue; },
+  };
+}
+
+/**
+ * Choix de la qualité au menu (v82). La qualité se décide au chargement : la page doit être rechargée. Même règle que « repartir
+ * d'un chantier neuf » (recharge() et repart(), main.js) : une partie en cours n'est perdue qu'après un oui, et sans réseau un jeu
+ * gardé en partie reste ouvert (il ne rouvrirait pas sous terre). Le choix est retenu dans tous les cas : il sert à la prochaine
+ * ouverture. Rien en cours et jeu rechargeable : la page se recharge tout de suite.
+ *   sel : la liste ; bouton : « Recharger maintenant » (caché d'ici là) ; enCours() : une partie serait perdue ;
+ *   rechargeable() : promesse, la page rouvrirait-elle ? ; garde(valeur) : retient le choix ; dit(texte, ms) ; recharge()
+ */
+export function installeQualite({ sel, bouton, enCours, rechargeable, garde, dit, recharge }) {
+  const depart = sel.value; let tour = 0;
+  const nom = () => `Qualité « ${(sel.selectedOptions?.[0]?.textContent || sel.value).split(' (')[0]} » retenue pour la prochaine ouverture`;
+  const previent = () => { bouton.hidden = false; dit(`${nom()} du jeu. Votre partie continue. Pour l'avoir tout de suite, touchez « ${bouton.textContent} » : le chantier repart à neuf.`, 8000); };
+  const essaie = async confirme => {
+    const n = ++tour, attente = setTimeout(() => dit('Vérification du réseau…', 6000), 700);
+    const possible = await rechargeable().catch(() => false); clearTimeout(attente);
+    if (n !== tour) return;                              // un autre choix a été fait pendant l'attente
+    if (!possible) { bouton.hidden = false; dit(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas.${enCours() ? ' Votre partie est gardée.' : ''} ${nom()} : reconnectez-vous, puis touchez « ${bouton.textContent} ».`, 8000); return; }
+    if (!confirme && enCours()) previent(); else recharge();   // (une activité a pu commencer pendant l'attente)
+  };
+  bouton.hidden = true; bouton.onclick = () => essaie(true);
+  sel.addEventListener('change', () => {
+    tour++; garde(sel.value);
+    if (sel.value === depart) bouton.hidden = true;      // revenu à la qualité en cours : rien à recharger
+    else if (enCours()) previent(); else essaie(false);
+  });
+}
+
+/**
+ * « Touchez encore pour confirmer » (v82) : le premier toucher d'un bouton affiche l'avertissement, le second agit. Un double toucher
+ * (doigt qui rebondit, double clic) effaçait la partie avant qu'on ait pu lire : le second ne compte qu'après une seconde, et
+ * pendant dix. Une touche Entrée tenue enfoncée répète le clic : tant que les clics se suivent de près, ils ne confirment rien.
+ * Renvoie demande(id) : 'avertir' (afficher le message), 'attendre' (trop vite : le message reste à l'écran) ou 'oui'.
+ */
+export function creeConfirmation({ horloge = () => performance.now(), mini = 1000, maxi = 10000, suite = 300 } = {}) {
+  let qui = null, averti = 0, dernier = 0;
+  return id => {
+    const t = horloge(), depuis = t - dernier; dernier = t;
+    if (qui !== id || t - averti > maxi) { qui = id; averti = t; return 'avertir'; }
+    if (t - averti < mini || depuis < suite) return 'attendre';
+    qui = null; return 'oui';
   };
 }

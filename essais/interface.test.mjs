@@ -259,11 +259,12 @@ function page() {
   const horsLigne = new Faux('button', { id: 'btn-hors-ligne' }).ajoute(texte('Hors ligne'));
   const accueil = new Faux('div', { id: 'accueil', hidden: true }).ajoute(etat, choix, horsLigne);
   const txt = new Faux('div', { id: 'charge-txt' }), barre = new Faux('i');
-  const fond = new Faux('div', { id: 'chargement' }).ajoute(txt, new Faux('div', { id: 'barre' }).ajoute(barre));
+  const recharge = new Faux('button', { id: 'charge-recharge', hidden: true });
+  const fond = new Faux('div', { id: 'chargement' }).ajoute(txt, new Faux('div', { id: 'barre' }).ajoute(barre), recharge);
   const reglages = { '#sel-texte': new Faux('select'), '#sel-son': new Faux('select'), '#chk-mesure': new Faux('input') };
-  const table = { '#accueil': accueil, '#chargement': fond, '#accueil-charge': etat, '#accueil-charge-txt': etatTxt, '#accueil-charge-oui': oui, '#charge-txt': txt, '#barre i': barre, ...reglages };
+  const table = { '#accueil': accueil, '#chargement': fond, '#accueil-charge': etat, '#accueil-charge-txt': etatTxt, '#accueil-charge-oui': oui, '#charge-txt': txt, '#barre i': barre, '#charge-recharge': recharge, ...reglages };
   globalThis.document = { querySelector: s => table[s] || null };
-  return { accueil, fond, choix, etat, etatTxt, oui, barreMenu, txt, barre, visite, reperer, piloter, forage, transport, horsLigne, reglages };
+  return { accueil, fond, choix, etat, etatTxt, oui, recharge, barreMenu, txt, barre, visite, reperer, piloter, forage, transport, horsLigne, reglages };
 }
 
 test('nom d\'une activité du menu, sans sa description', () => {
@@ -390,6 +391,18 @@ test('carte graphique qui lâche pendant le chargement : la suite du chargement 
   assert.ok(!p.etat.classes.has('mal')); assert.equal(p.accueil.hidden, true); assert.equal(p.fond.hidden, false);
   d.perdu('Mémoire graphique pleine : rechargement en qualité allégée…');   // un nouveau message de perte, lui, s'affiche
   assert.equal(p.txt.textContent, 'Mémoire graphique pleine : rechargement en qualité allégée…');
+});
+
+test('« Recharger le jeu » : là où rien ne se relance tout seul, et un toucher recharge', () => {
+  let n = 0; const avant = globalThis.location; globalThis.location = { reload: () => n++ };
+  try {
+    // chargement raté : dans le menu, à côté du message ; la question des données cellulaires a rendu le bouton
+    const p = page(), d = installeDemarrage(); d.demande('63 Mo', 'Charger maintenant').accepte(); assert.equal(p.oui.hidden, true);
+    d.erreur('Il manque des fichiers du jeu.'); assert.equal(p.oui.hidden, false); assert.equal(p.oui.textContent, 'Recharger le jeu'); p.oui.onclick(); assert.equal(n, 1); assert.equal(p.recharge.hidden, true);
+    // carte graphique perdue au dernier cran : sur l'écran du message ; une suite est lancée : pas de bouton
+    const q = page(), e = installeDemarrage(); e.pret(); e.perdu('Mémoire graphique pleine : rechargement…'); assert.equal(q.recharge.hidden, true);
+    e.perdu('Pas assez de mémoire graphique.', true); assert.equal(q.recharge.hidden, false); assert.equal(q.fond.hidden, false); q.recharge.onclick(); assert.equal(n, 2);
+  } finally { globalThis.location = avant; }
 });
 
 test('page sans menu (éléments absents) : sans erreur', () => {

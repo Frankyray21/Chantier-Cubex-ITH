@@ -26,7 +26,7 @@ function fauxServiceWorker({ liste = ['index.html', 'js/main.js', 'modeles/cubex
     if (etat.horsReseau) throw new TypeError('Failed to fetch');
     return reponse(etat.contenu(url.slice(BASE.length).split('?')[0]));
   };
-  new Function('self', 'caches', 'fetch', 'Response', SOURCE)(self, { open: async () => magasin }, fetch, class { constructor(t) { this.texte = t; } });
+  new Function('self', 'caches', 'fetch', 'Response', SOURCE)(self, { open: async () => magasin, has: async nom => nom === 'cubex-site' }, fetch, class { constructor(t) { this.texte = t; } });
   // demande d'une page : rend la réponse du service worker, ou null s'il laisse passer la demande
   const demande = async (chemin, mode = 'cors', method = 'GET') => {
     let rendu = null;
@@ -111,7 +111,7 @@ function fausseMiseAJour({ ancien, nouveau, enCache = Object.keys(ancien), etat 
   const S = { demandes: [], coupeApres: Infinity, abime: null, actif: false, version: 78, nouveau, plein: false };
   const magasin = nom => { if (!tous.has(nom)) tous.set(nom, new Map()); const m = tous.get(nom), u = r => (typeof r === 'string' ? r : r.url);
     return { match: async r => m.get(u(r))?.clone(), put: async (r, rep) => { if (S.plein) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' }); m.set(u(r), rep); }, delete: async r => m.delete(u(r)), keys: async () => [...m.keys()].map(url => ({ url })) }; };
-  const caches = { open: async nom => magasin(nom), delete: async nom => tous.delete(nom) };
+  const caches = { open: async nom => magasin(nom), has: async nom => tous.has(nom), delete: async nom => tous.delete(nom) };
   const site = magasin('cubex-site'), json = o => new Response(JSON.stringify(o));
   for (const f of enCache) site.put(BASE + f, new Response(ancien[f]));
   site.put(BASE + 'hors-ligne.json', json(listeDe(77, ancien)));
@@ -125,7 +125,9 @@ function fausseMiseAJour({ ancien, nouveau, enCache = Object.keys(ancien), etat 
   };
   const self = { location: BASE + 'sw.js', addEventListener: (n, f) => { ecoutes[n] = f; }, skipWaiting: async () => { S.actif = true; }, clients: { claim: async () => { } } };
   new Function('self', 'caches', 'fetch', SOURCE)(self, caches, fetch);
-  S.installe = async () => { let p; ecoutes.install({ waitUntil(x) { p = x; } }); return p; };
+  // le navigateur active le nouveau service worker dès qu'il l'a demandé (skipWaiting) : c'est là que la version entre en service
+  const joue = nom => { let p; ecoutes[nom]({ waitUntil(x) { p = x; } }); return p; };
+  S.installe = async () => { await joue('install'); if (S.actif) await joue('activate'); };
   S.contenu = async () => { const o = {}; for (const [u, r] of tous.get('cubex-site')) o[u.slice(BASE.length)] = await r.clone().text(); return o; };
   S.caches = () => [...tous.keys()];
   return S;
@@ -187,6 +189,11 @@ test('mise à jour, jeu pas téléchargé au complet : ce que l\'appareil avait 
 });
 
 // La page et le code (moins de 4 Mo) : sans eux, une deuxième visite sans réseau tombait sur la page d'erreur du navigateur.
+test('les deux copies du code qui met une version en service sont identiques (sw.js et js/hors-ligne.js)', () => {
+  const bloc = f => /\/\/ -+ mettre une version en service[\s\S]*\(fin du texte commun\) -+\n/.exec(readFileSync(new URL('../' + f, import.meta.url), 'utf8'))?.[0];
+  assert.ok(bloc('sw.js').length > 2000); assert.equal(bloc('sw.js'), bloc('js/hors-ligne.js'));
+});
+
 test('première installation : la page et le code sont gardés, aucun modèle n\'est téléchargé d\'office', async () => {
   const S = fausseMiseAJour({ ancien: V77, nouveau: V78, enCache: [] });
   await S.installe(); assert.deepEqual(S.demandes.sort(), ['index.html', 'js/main.js', 'js/neuf.js']);

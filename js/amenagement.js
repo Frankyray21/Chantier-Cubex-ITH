@@ -17,6 +17,7 @@ import { poseLigne } from './boyaux_sol.js';
 import { Solide, SolidePieton } from './solides.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
+import { creeConfirmation } from './demarrage.js';
 
 // lignes de boyaux au sol (boyaux_sol.js) et bout du câble 600 V (electricite.js) : machine du départ, machine de
 // l'arrivée (null = mur, fixe)
@@ -267,7 +268,7 @@ export class Amenagement {
     $('#am-retirer').onclick = () => this.retire(this.sel);
     this.flottant = $('#am-flottant'); this.flottant.onclick = () => this.retire(this.sel);
     $('#am-desel').onclick = () => this.choisit(null);
-    $('#am-origine').onclick = () => this.origine();
+    $('#am-origine').onclick = () => this.demandeOrigine();
     addEventListener('keydown', e => {
       if (!this.actif || !this.sel || e.target.closest?.('input,textarea')) return;
       if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); this.retire(this.sel); }
@@ -591,7 +592,7 @@ export class Amenagement {
     const o = { e: {}, a: [] };
     for (const e of this.liste) {
       const c = e.travailleur && e.choisie ? e.choisie : { p: e.racine.position, q: e.racine.quaternion };
-      const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible };
+      const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible, ...(e.aPoser && { aPoser: true }) };
       if (e.ajoute) o.a.push({ type: e.type, ...s }); else o.e[e.id] = s;
     }
     if (this.attendus) o.a.push(...this.attendus);   // pas encore chargés, ou modèle qui n'est pas arrivé
@@ -607,11 +608,33 @@ export class Amenagement {
     for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
     // équipement ajouté puis retiré (v === false) : rien à recharger. (v81) Modèle qui n'arrive pas (réseau coupé) : l'équipement
     // reste dans la place gardée, et il revient à un prochain démarrage ; il en sortait pour de bon.
-    this.attendus = (o.a || []).filter(s => TYPE[s.type] && s.v !== false);
+    // (v82) Arrivé en pleine partie, puis jeu fermé (aPoser) : il attend toujours, caché, le prochain « Aménager » ; il était oublié.
+    this.attendus = (o.a || []).filter(s => TYPE[s.type] && (s.v !== false || s.aPoser));
     for (const s of [...this.attendus]) {
-      const e = await this.cree(s.type); if (e) { applique(e, s); this.attendus.splice(this.attendus.indexOf(s), 1); }
+      const e = await this.cree(s.type); if (e) { applique(e, s); e.aPoser = !!s.aPoser; this.attendus.splice(this.attendus.indexOf(s), 1); }
     }
     this.fin(); this.majCatalogue();
+  }
+
+  /** La place est celle du départ : rien d'ajouté, de retiré, de déplacé ni de tourné par le joueur. */
+  dOrigine() {
+    return !this.attendus?.length && this.liste.every(e => {
+      if (e.ajoute) return !e.racine.visible && !e.aPoser;                // ajouté puis retiré : rien à perdre
+      if (!e.racine.visible) return false;
+      // travailleur : la place choisie par le joueur, pas celle où une manœuvre l'a laissé
+      const c = e.travailleur ? e.choisie || e.origine : { p: e.racine.position, q: e.racine.quaternion };
+      return Math.hypot(c.p.x - e.origine.p.x, c.p.z - e.origine.p.z) < 0.02 && c.q.angleTo(e.origine.q) < 0.02;
+    });
+  }
+
+  // (v82) une place de travail aménagée partait d'un seul toucher, sans retour : on demande d'abord
+  demandeOrigine() {
+    if (!this.dOrigine()) {
+      const c = (this.confirme ??= creeConfirmation())('origine');
+      if (c === 'avertir') this.toast('Tout ce que vous avez ajouté, retiré ou déplacé sera oublié. Touchez encore « Remettre le chantier d\'origine » pour le faire.', 8000);
+      if (c !== 'oui') return;
+    }
+    this.origine();
   }
 
   // remet le chantier d'origine : chaque équipement à sa place de départ, les équipements ajoutés rangés

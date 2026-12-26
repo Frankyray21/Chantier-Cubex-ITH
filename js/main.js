@@ -21,7 +21,7 @@ import { installePlan } from './plan.js';
 import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
-import { installeDemarrage } from './demarrage.js';
+import { installeDemarrage, installeQualite, creeConfirmation } from './demarrage.js';
 import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
@@ -76,7 +76,8 @@ if (!apk) installeVeille({ verrou: navigator.wakeLock, doc: document, occupe: ()
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') }); }
 catch (e) {   // pas de carte graphique pour la page (WebGL coupé ou refusé) : on le dit, le menu restait en « Chargement… » pour toujours
-  dem.erreur('Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets et rechargez la page, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
+  dem.erreur(apk ? 'L’affichage 3D (WebGL) n’a pas pu démarrer. Fermez les autres applis, puis touchez « Recharger le jeu ».'
+    : 'Le navigateur n’a pas pu démarrer l’affichage 3D (WebGL). Fermez les autres onglets, puis touchez « Recharger le jeu ». Si le message revient, activez l’accélération matérielle dans les réglages du navigateur, ou essayez un autre navigateur.');
   throw e;
 }
 const ratioMax = Math.min(devicePixelRatio, legere ? 1 : max ? 2 : cell ? 1.35 : tablette ? 1.5 : 1.75);
@@ -88,7 +89,7 @@ renderer.setPixelRatio(ratioMax);
 // (v74) si la carte graphique a été reprise pendant que le jeu était à l'arrière-plan (autre appli, écran éteint,
 // ordinateur en veille), rien n'a manqué : le jeu reprend à la même qualité, au retour devant l'écran (contexte.js).
 const perteContexte = installePerteContexte({
-  canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere }), affiche: t => dem.perdu(t),
+  canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere, apk }), affiche: (t, bouton) => dem.perdu(t, bouton),
   recharge: () => location.reload(),
   descend: cran => { const u = new URL(location.href); u.searchParams.set('qualite', cran); location.replace(u.href); },
 });
@@ -135,6 +136,8 @@ ctl.actif = false;
 window.__cubex = { ch, camera, ctl, THREE, U, qualite: legere ? 'legere' : mobile ? 'mobile' : max ? 'max' : 'haute', apk, cell, ipsMax, allege, perteContexte };
 window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais et ligne « Mesure » : ce que la réserve a relu ou gardé
 
+// Ce qu'un rechargement ferait perdre (console prise, cycle de tiges, compresseur en marche…) : connu une fois le chantier construit.
+let partieEnCours = () => false;
 // (v61) choix de la qualité (accueil) : gardé dans ce navigateur, appliqué au rechargement (textures et ombres se
 // décident au chargement). L'appli Android garde son propre réglage (qualité maximale, repli automatique).
 // (v71) branché avant le chargement : on change de qualité sans attendre la fin d'un chargement trop lourd.
@@ -148,10 +151,14 @@ window.__cubex.calculs = { fin: null, etat: null, ligne: '' };   // (v77) essais
     // choix gardé, « Auto » le plus souvent : choisir « Auto » ne changeait rien et l'appareil restait en économie.
     sel.value = nomQ[qualite] ? qualite : 'auto';
     $('#qualite-actuelle').textContent = `en cours : ${nomQ[window.__cubex.qualite]}${cell ? ', 30 images/s' : ''}`;
-    sel.addEventListener('change', () => {
-      try { localStorage.setItem('cubex-qualite', sel.value); } catch (_) { }
-      const u = new URL(location.href); u.searchParams.delete('qualite'); location.replace(u.href);
-    });
+    // (v82) une partie en cours, ou un jeu qui ne rouvrirait pas sans réseau : la page ne se recharge pas sans un oui (demarrage.js)
+    const oui = Object.assign(document.createElement('button'), { type: 'button', className: 'sec', textContent: 'Recharger maintenant' }), avantJeu = {};
+    ($('#regl-qualite') || sel).after(oui);
+    const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
+    installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
+      garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
+      dit: (t, ms) => (window.__cubex.jeu ? window.__cubex.jeu.toast(t, ms) : Jeu.prototype.toast.call(avantJeu, t, ms)),
+      recharge: () => location.replace(sansForce()) });
   }
   // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
   { const bR = $('#btn-reglages'), L = $('#ligne-qualite');
@@ -442,11 +449,13 @@ function prepareRenduDirect() {
     else ecrit('Fin du forage', 'Rotation arrêtée, joint du saver sub juste au-dessus des tables. Le foreur peut dévisser la tige.');
   }
 
+  partieEnCours = () => !!(ch.pilote?.prend || ac?.enCours() || rc?.enCours() || ac?.temps() > 0 || ac?.derniere()
+    || eq.scenario && !eq.scenario.fini || Object.values(eq.etats).some(e => e.moteur !== 'arret'));
   // ---------- boutons ----------
   // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
-  // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (dans les 10 s) recharge la page et mène
+  // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (après 1 s, dans les 10 s) recharge la page et mène
   // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
-  const neuf = { id: null, fin: 0 };
+  const confirme = creeConfirmation();
   // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
   async function recharge(id, nom) {
     if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
@@ -454,13 +463,9 @@ function prepareRenduDirect() {
     location.reload();
   }
   const repart = async (id, nom, suite = '') => {
-    if (neuf.id !== id || performance.now() > neuf.fin) {
-      neuf.id = id; neuf.fin = performance.now() + 10000;
-      jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
-      return;
-    }
-    neuf.id = null;
-    await recharge(id, nom);
+    const c = confirme(id);
+    if (c === 'avertir') jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
+    if (c === 'oui') await recharge(id, nom);
   };
   // « chantier conforme » : seulement au départ d'origine. Un équipement déplacé, rangé ou ajouté est gardé dans l'appareil, et le
   // jeu ne vérifie pas tout le chantier : il dit « modifié »
@@ -627,8 +632,9 @@ function prepareRenduDirect() {
   try { dem.pret(); } catch (e) { console.error(e); }
 })().catch(e => {
   console.error(e);
-  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien, on dit quoi faire
-  const reseau = navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message));
-  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider » avant de descendre sous terre.'
-    : `Erreur de chargement (${e.message}). Rechargez la page.`);
+  // sans réseau et jeu incomplet dans l'appareil : recharger n'y change rien tant qu'il n'est pas revenu, on dit quoi faire.
+  // (appli Android : les fichiers sont dans l'appli, le réseau n'y est jamais pour rien)
+  const reseau = !apk && (navigator.onLine === false || (e instanceof TypeError && /fetch|load failed|network/i.test(e.message)));
+  dem.erreur(reseau ? 'Il manque des fichiers du jeu dans cet appareil, et le réseau ne répond pas. Reconnectez-vous, touchez « Recharger le jeu », puis « Hors ligne : télécharger et valider » avant de descendre sous terre.'
+    : `Erreur de chargement (${e.message}). Touchez « Recharger le jeu ».`);
 });

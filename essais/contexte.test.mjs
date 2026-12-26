@@ -5,13 +5,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decidePerte, installePerteContexte, DELAI_RETOUR_MS, installeVeille, OUBLI_MS } from '../js/contexte.js';
 
-function page({ mobile = false, legere = false } = {}) {
+function page({ mobile = false, legere = false, apk = false } = {}) {
   const ecoute = { doc: {}, canevas: {} };
   const cible = nom => ({ addEventListener: (type, f) => { (ecoute[nom][type] ||= []).push(f); } });
   const doc = { hidden: false, ...cible('doc') }, canevas = cible('canevas');
   const journal = [], minuteries = []; let t = 0, empeches = 0;
   const inst = installePerteContexte({
-    canevas, doc, etat: () => ({ mobile, legere }), affiche: m => journal.push(['affiche', m]),
+    canevas, doc, etat: () => ({ mobile, legere, apk }), affiche: (m, bouton) => journal.push(['affiche', m, !!bouton]),
     recharge: () => journal.push(['recharge']), descend: c => journal.push(['descend', c]),
     horloge: () => t, plusTard: (f, ms) => minuteries.push({ f, a: t + ms }),
   });
@@ -133,4 +133,16 @@ test('écran gardé allumé : une tablette oubliée s\'éteint, un toucher la ga
   E.touche(); await E.suite(); assert.equal(E.tenus, 1);
   const R = ecran({ refuse: true }); R.actif = true; await R.suite(); assert.equal(R.V.garde(), false); R.refuse = false; await R.suite(); assert.equal(R.V.garde(), true);
   assert.equal(installeVeille({ verrou: undefined, doc: {}, occupe: () => true }), null);
+});
+
+test('dernier cran : le message offre « Recharger le jeu », et dans l\'appli Android il ne parle ni de page ni d\'onglets', () => {
+  for (const apk of [false, true]) {
+    const p = page({ mobile: true, legere: true, apk }); p.perd(); p.avance(5000);
+    const [, texte, bouton] = p.journal[0]; assert.equal(p.journal.length, 1, 'rien ne se relance tout seul'); assert.equal(bouton, true);
+    assert.match(texte, /puis touchez « Recharger le jeu »\.$/); assert.doesNotMatch(texte, /rechargez la page/);
+    assert.equal(/onglets/.test(texte), !apk); assert.equal(/applis/.test(texte), apk);
+  }
+  // une suite est lancée (cran plus bas, reprise) : pas de bouton à côté
+  for (const p of [page({ mobile: true }), page()]) { p.perd(); assert.equal(p.journal[0][2], false); }
+  const v = page({ legere: true }); v.cache(); v.perd(); assert.equal(v.journal[0][2], false);
 });
