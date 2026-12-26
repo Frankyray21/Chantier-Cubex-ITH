@@ -73,8 +73,8 @@
         {"point": 1, "page": null, "texte": "Monter le marteau au-delà des tables", "raison": "Personne ne met une partie de son corps sous les tables tant que le marteau n'est pas monté au-delà."},
         {"point": 2, "page": null, "texte": "Fermer la slip plate ou les jaws", "raison": "Le marteau doit d'abord être monté au-delà des tables.", "voir": 1},
         {"point": 3, "page": null, "texte": "Appuyer la bit sur la slip plate", "raison": "La slip plate ou les jaws doivent d'abord être fermées.", "voir": 2},
-        {"point": 4, "page": null, "texte": "Fermer l'interrupteur de la foreuse", "raison": "La bit doit d'abord être appuyée sur la slip plate.", "voir": 3},
-        {"point": 5, "page": null, "texte": "Nettoyer le collet, sous les tables", "raison": "Personne ne passe les mains sous les tables avant que la foreuse soit fermée.", "voir": 4}
+        {"point": 4, "page": null, "texte": "Fermer l'interrupteur de la foreuse (le mettre à OFF)", "raison": "La bit doit d'abord être appuyée sur la slip plate.", "voir": 3},
+        {"point": 5, "page": null, "texte": "Nettoyer le collet, sous les tables", "raison": "Personne ne passe les mains sous les tables avant que l'interrupteur de la foreuse soit à OFF.", "voir": 4}
       ] }
   ],
   "series": [

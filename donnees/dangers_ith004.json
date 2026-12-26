@@ -234,7 +234,8 @@
         "texte": "IL EST INTERDIT À QUI QUE CE SOIT DE POSITIONNER TOUTE PARTIE DE SON CORPS SOUS LES TABLES SI LE MARTEAU N'EST PAS MONTÉ AU-DELÀ DES TABLES ET QUE LA SLIP PLATE N'EST PAS FERMÉE."
       },
       "regles_complementaires": [
-        "PRO-OP-ITH-014 points 3 g à k : monter le marteau au-delà des tables, fermer la slip plate ou les jaws, appuyer la bit, fermer l'interrupteur de la foreuse, puis nettoyer"
+        "PRO-OP-ITH-014 points 3 g à k : monter le marteau au-delà des tables, fermer la slip plate ou les jaws, appuyer la bit, fermer l'interrupteur de la foreuse, puis nettoyer",
+        "« Fermer » l'interrupteur, dans cette procédure, veut dire le mettre à OFF."
       ],
       "objets_scene": [
         { "objet": "Aide_foreur", "modification": "pose accroupie, main au collet sous les tables." },
