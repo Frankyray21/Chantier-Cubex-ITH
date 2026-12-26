@@ -91,6 +91,7 @@ const M = 'modeles/';
 // travailleurs : taille ramenée à 1,72 m comme dans la visite DD ; variante T2 du projet DD (couleurs linéaires, carrure)
 const TAILLE_T1 = 0.966;
 const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
+const LEVE_PIED = 0.05;   // m : hauteur du pied qui passe, dans un petit pas
 // postures : [os, axe du travailleur (X latéral, Z avant), angle]. Les bras sont d'abord ramenés le long du corps
 // (le personnage est exporté bras écartés). debout ; mains (penché, bras tendus) ; porte (avant-bras devant, charge) ;
 // accroupi ; collet (accroupi, mains basses devant soi : au collet, sous les tables, D12) ; pousse (penché, bras tendus vers
@@ -1693,7 +1694,8 @@ export class Chantier {
   // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le
   // sol, et le travailleur est posé sur le relief du sol (hauteurSol : il ne creuse plus le sol sous lui).
   // nom : une posture, ou un mélange { posture: poids } (poids de somme 1).
-  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js) ; amp : ampleur du pas.
+  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js) ; amp : ampleur du pas ;
+  // ou la place des deux pieds pendant un trajet court (petitPas, manoeuvre.js).
   // vers, w (facultatifs) : mélange progressif vers une autre posture (w de 0 à 1) pour des gestes sans saut.
   posture(o, nom, pas = null, vers = null, w = 0, amp = 1) {
     const { modele, os, repos } = o.userData;
@@ -1713,7 +1715,17 @@ export class Chantier {
     const angles = new Map();
     for (const [n, p] of Object.entries(poids)) if (p) for (const [b, x, a] of POSTURES[n] || []) angles.set(b + '|' + x, (angles.get(b + '|' + x) || 0) + a * p);
     for (const [k, v] of angles) { const [n, x] = k.split('|'); r(n, x, v); }
-    if (pas !== null && amp > 0) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
+    if (pas?.av !== undefined) {   // trajet court (petitPas, manoeuvre.js) : le pied d'appui reste posé où il est, l'autre passe au-dessus du sol
+      const v = new THREE.Vector3(), w = new THREE.Vector3(), borne = c => Math.acos(Math.min(1, Math.max(-1, c)));
+      for (const [s, av, haut] of [['l', pas.av, pas.g], ['r', -pas.av, pas.d]]) {
+        const H = os['thigh_' + s].getWorldPosition(new THREE.Vector3()), k = os['calf_' + s].getWorldPosition(v).distanceTo(H), c = v.distanceTo(os['foot_' + s].getWorldPosition(w)), D = H.y - w.y;
+        // hanche, genou, cheville : la jambe d'appui, tendue, abaisse un peu le bassin ; genou = pli, hanche = cuisse vers l'avant
+        const bas = Math.sqrt(D * D - av * av) - LEVE_PIED * haut, plie = d => borne((d * d - k * k - c * c) / (2 * k * c)), p0 = plie(D), p = plie(Math.hypot(av, bas));
+        const hanche = Math.atan2(av, bas) + Math.atan2(c * Math.sin(p), k + c * Math.cos(p)) - Math.atan2(c * Math.sin(p0), k + c * Math.cos(p0));
+        r('thigh_' + s, 'X', -hanche); r('calf_' + s, 'X', p - p0); r('foot_' + s, 'X', hanche - (p - p0));   // la semelle reste à plat
+        r('upperarm_' + s, 'X', 0.85 * av * ((poids.debout || 0) * 0.75 + 0.25));
+      }
+    } else if (pas !== null && amp > 0) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
       const sn = Math.sin(pas) * amp, cs = Math.cos(pas) * amp, d = poids.debout || 0, bras = d + 0.25 * (1 - d);
       r('thigh_l', 'X', -0.34 * sn); r('thigh_r', 'X', 0.34 * sn);
       r('calf_l', 'X', 0.55 * Math.max(0, cs)); r('calf_r', 'X', 0.55 * Math.max(0, -cs));
