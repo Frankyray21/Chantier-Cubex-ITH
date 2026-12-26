@@ -750,11 +750,11 @@ export class Chantier {
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1760, -232, 0));
     // ---------- train de forage ----------
-    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29 ; cadre refait en v27) : 12 tiges 3 1/2 po jaunes usées,
+    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29 ; cadre refait en v27) : 12 tiges 3 1/2 po jaunes, un peu sales,
     // inclinées à 17°, appuyées sur le dossier du rack ; origine 8 cm devant le treillis (z 2,74) : rien ne touche la paroi,
     // et 4 places libres pour les tiges que l'aide-foreur sort du trou
     taches.push(this.charge('SM_Tige_5pi_Jaune.glb').then(g => {
-      g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.55, 0.44)); });   // jaune délavé, terni par la boue grise
+      g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.6, 0.52)); });   // jaune terni par la boue grise (v82 : sans tirer sur l'orange)
       const r = construitRack(g.scene, { nb: 12, libres: 4, inclinaison: 17 }); r.position.copy(U(952, 266, 0)); this.scene.add(r); this.rackTiges = r;
     }));
     // (v34) les 6 tiges 5 1/2 po appuyées à la paroi sont retirées : jamais de tige accotée au mur (archive/LISEZMOI.md)

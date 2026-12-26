@@ -14,9 +14,12 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
 - Lampes (`js/halos.js`) : plus de cône blanc dessiné dans l'air sous les projecteurs, ni de boule de lumière autour des
   ampoules et des casques. La lampe allumée et son éblouissement restent, pareils sur téléphone, tablette et ordinateur.
   Le verre des projecteurs dépasse du boîtier de 2 cm : vu de côté, il reste une ligne de lumière, et non trois points.
+- Messages brefs : ils restent à gauche d'un panneau ouvert et au-dessus de la commande de la foreuse ; toucher un message
+  l'enlève (une faute garde le temps d'être lue). Texte grand au petit téléphone couché : « Réglages » reste à l'écran.
 - Acier et peinture neufs, un peu sales, jamais orangés (`js/acier.js`) : le rack à tiges, la plaque jaune au front de la
   foreuse (couvercle de monterie), les casings, le couvercle de trou, la boîte de cadenassage, le trépied de balisage, les
-  casse-bits, les bits, le marteau et le train de tiges, le treillis et les plaques de boulon. Les tiges restent jaunes.
+  casse-bits, les bits, le marteau et le train de tiges, le treillis et les plaques de boulon. Les tiges restent jaunes ; au
+  rack, leur ocre et ses taches brunes tiraient sur l'orange sous les ampoules, plus maintenant.
   Les textures rouillées des modèles sont remplacées au chargement par une petite image par teinte, faite sur place ; les
   fichiers des modèles ne changent pas. Un nouveau modèle rouillé s'ajoute à la liste `TEINTES` ou `EN_GRIS`.
 

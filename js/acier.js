@@ -5,6 +5,8 @@
 //    de poussière de roc par plages) ; une seule petite image par teinte, au lieu de trois textures par matériau ;
 //  - acier nu dont la texture porte plusieurs zones (filet, fourreau, dedans) : elle reste, lue en gris. Une tache de
 //    rouille devient une salissure grise.
+//  - tiges jaunes du rack : la texture reste, mais l'ocre et ses taches brunes redeviennent jaunes (sous les ampoules, elles
+//    se lisaient orange).
 // Le rack à tiges (rack.js) prend le même acier. Aucun objet ni aucun appel de dessin de plus.
 import * as THREE from '../vendor/three.module.min.js';
 
@@ -20,6 +22,12 @@ export const TEINTES = {
   'M_AEE_orange-peint': { t: [208, 87, 31], sale: CLAIRE, ...TOLE }, 'M_AEE_gris-peint': { t: [128, 135, 144], ...TOLE },
 };
 export const EN_GRIS = new Set(['M_CasseBit_6po', 'M_Train_casse', 'M_Train_acier-chariot', 'M_AEE_acier-zingue', 'M_DriverSub_6po', 'M_Marteau_6po', 'M_Bit_6po', 'M_Bit_10po']);
+export const JAUNES = new Set(['M_Tige_5pi_Jaune']);
+/** Retouche d'une couleur de texture dans le shader (lumière réelle). gris : sa clarté seule ; jaune : assez de vert pour ne jamais tirer sur l'orange. */
+export const RETOUCHES = {
+  gris: 'diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.98, 1.0, 1.03);',
+  jaune: 'diffuseColor.g = max(diffuseColor.g, 0.66 * diffuseColor.r);',
+};
 
 // bruit de valeur qui se répète sans couture tous les « p » carreaux
 const h = (x, y, g) => { const s = Math.sin(x * 127.1 + y * 311.7 + g * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -69,10 +77,11 @@ export function remetANeuf(racine) {
       m.map = texture(r); m.normalMap = m.roughnessMap = m.metalnessMap = m.aoMap = null;
       m.color.set(0xffffff); m.roughness = r.rugosite; m.metalness = r.metal; m.needsUpdate = true;
       for (const x of anciennes) x.dispose();
-    } else if (EN_GRIS.has(m.name)) {
-      // rien d'autre ne change : la même texture, sans sa couleur
-      m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.98, 1.0, 1.03);'); };
-      m.customProgramCacheKey = () => 'acier-gris'; m.needsUpdate = true;
+    } else if (EN_GRIS.has(m.name) || JAUNES.has(m.name)) {
+      // rien d'autre ne change : la même texture, sans sa rouille
+      const quoi = JAUNES.has(m.name) ? 'jaune' : 'gris';
+      m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  ${RETOUCHES[quoi]}`); };
+      m.customProgramCacheKey = () => 'acier-' + quoi; m.needsUpdate = true;
     }
   }
 }

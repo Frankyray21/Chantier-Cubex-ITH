@@ -12,7 +12,7 @@ globalThis.document ??= { createElement: () => {
   const c = { width: 0, height: 0, getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: i => { c.points = i.data; } }) };
   toiles.push(c); return c;
 } };
-const { TEINTES, EN_GRIS, pixelsNeufs, remetANeuf, trainNeuf, acierNeuf } = await import('../js/acier.js');
+const { TEINTES, EN_GRIS, JAUNES, RETOUCHES, pixelsNeufs, remetANeuf, trainNeuf, acierNeuf } = await import('../js/acier.js');
 const { construitRack } = await import('../js/rack.js');
 const { withFinish } = await import('../js/p3d/viewer/materials.js');
 
@@ -56,7 +56,7 @@ test('chaque matériau nommé existe encore dans un modèle du jeu', () => {
     const b = fs.readFileSync(new URL('../modeles/' + f, import.meta.url));
     for (const m of JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8')).materials ?? []) noms.add(m.name);
   }
-  for (const n of [...Object.keys(TEINTES), ...EN_GRIS]) assert.ok(noms.has(n), n);
+  for (const n of [...Object.keys(TEINTES), ...EN_GRIS, ...JAUNES]) assert.ok(noms.has(n), n);
 });
 
 test('remetANeuf : les textures rouillées sont remplacées et libérées, les autres matériaux ne changent pas', () => {
@@ -73,6 +73,19 @@ test('remetANeuf : les textures rouillées sont remplacées et libérées, les a
   const s = { fragmentShader: THREE.ShaderLib.standard.fragmentShader }; casse.onBeforeCompile(s);
   assert.match(s.fragmentShader, /#include <map_fragment>\s+diffuseColor\.rgb = vec3\(dot/, 'acier nu lu en gris');
   assert.equal(facade.onBeforeCompile, THREE.Material.prototype.onBeforeCompile);
+});
+
+test('tiges du rack : jaunes, l’ocre et ses taches brunes ne tirent plus sur l’orange, le filet noir ne change pas', () => {
+  const k = +RETOUCHES.jaune.match(/^diffuseColor\.g = max\(diffuseColor\.g, ([\d.]+) \* diffuseColor\.r\);$/)[1];
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, srgb = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+  const T = lis('js/scene.js').match(/SM_Tige_5pi_Jaune[\s\S]*?new THREE\.Color\(([\d.]+), ([\d.]+), ([\d.]+)\)/).slice(1).map(Number);
+  const vu = c => { const l = c.map((x, i) => lin(x) * T[i]); l[1] = Math.max(l[1], k * l[0]); return l.map(srgb); };
+  const teinte = ([r, v, b]) => 60 * (v - b) / (r - b);
+  // points relevés dans la texture du modèle : peinture saine, puis taches
+  for (const c of [[171, 130, 47], [164, 123, 49], [178, 137, 54], [131, 98, 32], [112, 87, 29], [138, 105, 47]]) assert.ok(teinte(vu(c)) > 44 && teinte(vu(c)) < 56, `${c} → ${vu(c).map(Math.round)} : teinte ${teinte(vu(c)).toFixed(0)}`);
+  const n = vu([39, 31, 31]).map((x, i) => x - srgb(lin([39, 31, 31][i]) * T[i])); assert.ok(n.every(x => Math.abs(x) < 1.5), n.join());
+  const m = new THREE.MeshStandardMaterial({ name: 'M_Tige_5pi_Jaune', map: new THREE.Texture() }), avant = m.map; remetANeuf(new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m)));
+  const s = { fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(s); assert.ok(s.fragmentShader.includes(RETOUCHES.jaune)); assert.equal(m.map, avant); assert.notEqual(m.customProgramCacheKey(), 'acier-gris');
 });
 
 test('deux pièces de même teinte partagent la même texture', () => {
