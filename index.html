@@ -547,6 +547,10 @@
     body.amenager #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
     body:has(#info-chariot:not([hidden]), #premiers-pas:not([hidden])) #toast { top: auto; bottom: calc(170px + env(safe-area-inset-bottom)); }
   }
+  /* (v82) sur tablette et ordinateur aussi, il reste à gauche du panneau : il couvrait un cadran du compresseur ou le catalogue */
+  @media (min-width: 701px) and (orientation: portrait) { body:has(#commande-cubex:not([hidden])) #toast { bottom: calc(205px + env(safe-area-inset-bottom)); } }   /* tablette debout : au-dessus de « Dévisser la tige » */
+  @media (min-width: 701px) and (min-height: 481px) { body.amenager #toast { --a-droite: min(330px, 92vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
+  @media (min-width: 1101px) and (min-height: 481px), (min-width: 701px) and (min-height: 481px) and (orientation: landscape) { body.sim-equip #toast { --a-droite: min(390px, 42vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
   /* … le titre et l'étape en cours restent en vue */
   @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
     #sim-equip { scroll-padding: 210px 0 12px; }

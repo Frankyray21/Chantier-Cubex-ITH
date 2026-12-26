@@ -194,6 +194,12 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   passe(60000); assert.deepEqual(lus(), [faute]); jeu.toast('Slips ouverts.'); touche(); assert.deepEqual(lus(), ['Slips ouverts.']); assert.equal(ecoutes.size, 0);
   // redit : le même message repart du début, sans se doubler
   passe(2900); jeu.toast('Slips ouverts.'); assert.deepEqual(lus(), ['Slips ouverts.']); passe(2900); assert.equal(el.hidden, false); passe(200); assert.equal(el.hidden, true);
+  // toucher le message l'enlève après une seconde (il peut couvrir un bouton) ; pas une faute qu'on n'a pas eu le temps de lire
+  jeu.toast(faute); jeu.toast('Slips fermés.', 9000); passe(500); el.onclick(); assert.deepEqual(lus(), [faute, 'Slips fermés.']);
+  passe(700); el.onclick(); assert.deepEqual(lus(), [faute]); passe(9000); touche(); assert.equal(el.hidden, true);
+  // téléphone couché : deux messages au plus, et la faute reste
+  globalThis.innerHeight = 360; jeu.toast(faute); jeu.toast('Tige rangée au rack.'); jeu.toast('Coche à la table.'); assert.deepEqual(lus(), [faute, 'Coche à la table.']); delete globalThis.innerHeight;
+  passe(90000); touche(); assert.equal(el.hidden, true);
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
 });
 
