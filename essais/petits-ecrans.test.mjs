@@ -24,6 +24,9 @@ test('fiche du marteau : ses trois boutons restent collés à son pied, bord à 
     assert.equal(pied.position, 'sticky', ou); assert.equal(parseFloat(pied.bottom), -f.bas, ou);
     assert.deepEqual([m.cote, m.bas, p.cote, p.bas], [-f.cote, -f.bas, f.cote, f.bas], `${ou} : un bout de texte se verrait à côté ou sous le pied`); assert.match(pied.background, /panneau/);
   }
+  // téléphone tenu droit : la fiche s'arrête au-dessus de la manette (à 320 × 568 en texte grand, elle passait sur ⟲ et ⟳)
+  const manette = dit('#manette', 320, 568), libre = +dit('#info-chariot', 320, 568)['max-height'].match(/100dvh - (\d+)px/)[1];
+  assert.ok(libre >= parseFloat(manette.bottom.match(/\d+/)[0]) + parseFloat(manette.height), `${libre} points gardés`);
 });
 
 // JC-E23 : à 640 × 360 en texte grand, une carte de 152 points de large, plus haute que l'écran, et une commande de 173 points de haut
