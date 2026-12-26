@@ -318,6 +318,18 @@ test('air, eau ou pompe à eau ouverts : l\'aide-foreur n\'est pas envoyé, et l
   tient(N.p, 'forage', 'slips:haut', 2); assert.ok(N.p.tenue >= 0); assert.match(conseil(N.p, N.ch), /^Fermez l'air du marteau/);
 });
 
+test('rack rangé contre le foreur ou la paroi : l\'aide-foreur n\'y va pas ranger la tige, la consigne dit quoi déplacer', async () => {
+  const { SolidePieton } = await import('../js/solides.js'), { p, ch } = monte(), R = ch.rackTiges, f = new SolidePieton().personne(ch.foreur); pretePourAide(p);
+  R.userData.emplacement = i => ({ position: new THREE.Vector3(-0.7 + i * 0.093, 0.012, -0.6), rotation: new THREE.Euler() }); ch.obstacles = () => { f.suit(); return [f]; };
+  const pose = (x, z) => { R.position.set(x, 0, z); ch.scene.updateMatrixWorld(true); };
+  pose(9.5, 2.6); assert.equal(p.aidePeut(), null); assert.match(conseil(p, ch), /^Tige dégagée.*Faites signe/);
+  const { x, z } = ch.foreur.position;   // la place de l'aide : 33 cm devant la tige à ranger
+  for (const [ou, quoi] of [[() => pose(x + 0.7, z + 0.93), /^Pas de place devant le rack pour l'aide-foreur : le foreur y est\. Déplacez ou tournez le rack\./], [() => pose(9.5, -2), /: la paroi est trop près\./]]) {
+    ou(); assert.match(p.envoieAide() || 'accepté', quoi); assert.equal(p.aideM, null); assert.match(conseil(p, ch), quoi); assert.match(conseils(p, ch)[1], /« Aménager la place de travail »\. La foreuse garde son état\.$/);
+  }
+  pose(9.5, 2.6); assert.equal(p.aidePeut(), null);
+});
+
 test('aide-foreur au mât : Air ON, Eau ON et Pompe à eau ON sont refusés ; fermer et l\'arrêt d\'urgence restent permis', () => {
   const { p, dits } = monte(); pretePourAide(p); dits.length = 0;
   const M = { DUREE: 1000, ETAPES: [{ t: 0 }], poser() { }, fin: { dx: p.s.dx, ang: 0 } };

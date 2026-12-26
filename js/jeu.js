@@ -11,16 +11,16 @@ const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3:
 export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
 // Messages brefs à l'écran, du plus ancien au plus récent. Deux de suite se lisent l'un sous l'autre : aucun ne part avant sa
 // durée, qui compte après ce qu'il reste à lire de celui d'avant. Une faute (⚠) attend ensuite un toucher, et un message
-// ordinaire ne la chasse pas. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
+// ordinaire ne la chasse pas. Seule exception, `perime` : un message qui n'est plus vrai (ou, au menu, qui répond à un autre bouton) part quand le suivant arrive. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
 const messages = [], TOUCHERS = ['pointerdown', 'keydown'], touche = () => { for (const m of messages.filter(m => m.lu)) retire(m); };
 function retire(m) {
   clearTimeout(m.horloge); messages.splice(messages.indexOf(m), 1); m.ligne.remove(); $('#toast').hidden = !messages.length;
   if (!messages.some(m => m.lu)) for (const e of TOUCHERS) removeEventListener(e, touche, true);
 }
-function affiche(t, duree) {
+function affiche(t, duree, perime) {
   const el = $('#toast'), faute = t.startsWith('⚠'), pareils = () => messages.filter(m => m.faute === faute);
   if (el.hidden) while (messages.length) retire(messages[0]);
-  const redit = messages.find(m => m.t === t); if (redit) retire(redit);
+  for (const m of messages.filter(m => m.t === t || perime?.test(m.t))) retire(m);
   // deux de chaque genre et trois en tout, au plus : au-delà, le plus ancien laisse la place (un téléphone n'en porte pas davantage)
   while (pareils().length > 1) retire(pareils()[0]);
   if (messages.length > 2) retire(messages.find(m => !m.faute));
@@ -60,6 +60,8 @@ export function aDeplacer(ordre) {
   });
   return R;
 }
+// d'où vient une règle : la procédure, puis son point (« 6, 11 et 12 » en est plusieurs)
+const refDe = r => [r.procedure, (/^\d+(,| et )/.test(r.point) ? 'points ' : /^\d/.test(r.point) ? 'point ' : '') + r.point];
 const pointDe = e => /points? \d+( et \d+)?/.exec(e.point)?.[0] || e.point, lePoint = e => (/^points/.test(pointDe(e)) ? 'les ' : 'le ') + pointDe(e);
 
 export class Jeu {
@@ -103,7 +105,7 @@ export class Jeu {
   trouveesEnTout() { const V = lisReperer(); return this.dangers.filter(d => V.trouvees.has(d.id)).length; }
 
   demarreReperer(ids) {
-    this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
+    this.oublieMessages(); this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     const choisis = ids ? ids.map(id => this.dangers.find(d => d.id === id)) : this.tire(5);
     this.partie = { erreurs: choisis.map(d => ({ d, cibles: SCENARIOS[d.id].cibles.slice(), trouvee: false })), rates: 0, debut: performance.now() };
     for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) { e.cibles = r; e.d = { ...e.d, description: e.d.description_variante || e.d.description }; } }   // variante jouée : la fiche décrit celle-là
@@ -150,7 +152,7 @@ export class Jeu {
       <div class="fiche-tete g${d.gravite}"><span class="etiq">${trouvee ? 'Erreur trouvée' : 'Erreur manquée'}</span><span class="grav">Gravité ${d.gravite} · ${esc(GRAV[d.gravite])}</span></div>
       <h2>${esc(d.titre)}</h2>
       <p class="desc">${esc(d.description)}</p>
-      <section class="regle"><h3>La règle</h3><p class="ref">${esc(r.procedure)} · ${/^\d/.test(r.point) ? 'point ' : ''}${esc(r.point)}</p><blockquote>${esc(r.texte)}</blockquote>
+      <section class="regle"><h3>La règle</h3><p class="ref">${refDe(r).map(esc).join(' · ')}</p><blockquote>${esc(r.texte)}</blockquote>
         ${(d.regles_complementaires || []).map(x => `<p class="compl">${esc(x)}</p>`).join('')}</section>
       <section class="causerie"><h3>Question de causerie</h3><p class="q">${esc(d.question_causerie)}</p>
         <button class="sec" id="voir-rep">Voir la réponse attendue</button><p class="rep" hidden>${esc(d.reponse_attendue)}</p></section>`;
@@ -171,7 +173,7 @@ export class Jeu {
     const manquees = p.erreurs.filter(e => !e.trouvee), trouvees = p.erreurs.filter(e => e.trouvee);
     const V = lisReperer(); for (const e of manquees) V.revoir.add(e.d.id); ecritReperer(V); this.majMenu();
     const sans = `${p.rates} objet${p.rates > 1 ? 's' : ''} signalé${p.rates > 1 ? 's' : ''} sans raison`, enTout = this.trouveesEnTout(), N = this.dangers.length;
-    const procs = [...new Set(manquees.map(e => e.d.regle.procedure))];
+    const procs = [...new Set(manquees.map(e => refDe(e.d.regle).join(', ')))];   // avec le point : le nom seul renvoyait à la procédure au complet
     const min = Math.round((performance.now() - p.debut) / 60000);
     $('#bilan-contenu').innerHTML = `
       <h2>Bilan de la partie</h2>
@@ -179,7 +181,7 @@ export class Jeu {
       ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       <p class="aide">${[...new Set(p.erreurs.map(e => e.d.gravite))].sort().reverse().map(g => `Gravité ${g} : ${GRAV[g].toLowerCase()}.`).join(' ')}</p>
-      <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>
+      <h3>Procédures à revoir</h3>${procs.length ? `<ul>${procs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>`}
       <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie. ${enTout < N ? `Dans cet appareil : ${enTout} des ${N} erreurs du jeu déjà trouvées. Les autres sortiront en premier à la prochaine partie.` : `Dans cet appareil, les ${N} erreurs du jeu ont été trouvées.`}</p>`;
     $('#bilan').hidden = false; $('#hud').hidden = true;
     for (const b of document.querySelectorAll('#bilan .lien')) b.onclick = () => { const e = p.erreurs.find(e => e.d.id === b.dataset.id); $('#bilan').hidden = true; this.fiche(e.d, e.trouvee); this.retourBilan = true; };
@@ -187,7 +189,7 @@ export class Jeu {
 
   // ---------------- Ordonner ----------------
   demarreOrdonner() {
-    this.mode = 'ordonner'; this.ctl.actif = false;
+    this.oublieMessages(); this.mode = 'ordonner'; this.ctl.actif = false;
     $('#accueil').hidden = true; $('#ordonner').hidden = false; $('#ord-resultat').textContent = '';
     this.ordre = melange(this.etapes.slice()); this.essais = 0;
     this.dessineCartes(null);
@@ -275,7 +277,9 @@ export class Jeu {
   // ---------------- utilitaires ----------------
   // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
   // quand elle arrive, on regarde la machine, pas le texte
-  toast(t, ms = 2600) { t = fr(t); affiche(t, dureeMessage(t, ms)); }
+  toast(t, ms = 2600, perime = null) { t = fr(t); affiche(t, dureeMessage(t, ms), perime); }
+  /** On change d'endroit (menu, activité, nouvelle partie) : les messages de celui qu'on quitte partent avec lui. « Cinq erreurs se cachent… » se lisait encore à la console, à la place de sa consigne. */
+  oublieMessages() { while (messages.length) retire(messages[0]); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();

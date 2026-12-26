@@ -250,6 +250,7 @@ body:has(#pil-bilan:not([hidden])) #toast { z-index: 16; pointer-events: none; }
       }
       if (haut < 0.08) return [`Joint du saver cassé. Relevez la tête d'environ ${f2(0.1 - haut)} m (joystick gauche vers le haut) : la coche sort de la table.`, ''];
       if (Math.abs(s.w) > 0.02 || Math.abs(s.v) > 0.002) return ['Mettez rotation et avance au neutre (point 22) : lâchez les joysticks.', ''];
+      const non = p.placeAuRack(); if (non) return [non[0], `${non[1]} La foreuse garde son état.`];
       return ['Tige dégagée, foreuse au neutre. Faites signe à l\'aide-foreur (bouton jaune de cette consigne, ou touche G).', 'Il dévisse la tige à la main sous la tête et la porte au rack.'];
     }
     if (!gT && ten === top) {

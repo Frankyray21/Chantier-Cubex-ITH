@@ -111,7 +111,7 @@ for (const [quoi, prepare, entiere] of [['jeu au complet', complet, true], ['jeu
       if (genre !== 'plein') E.panne = null;
       const v = uneVersion(await E.relit(S), entiere, ou + ', sans redémarrer'); vues.add(v);
       assert.equal(uneVersion(await E.relit(E.serviceWorker()), entiere, ou + ', rouvert'), v);
-      if (/^✓/.test(dit)) assert.equal(v, 2, ou + ' : dit prêt'); else if (genre !== 'arret') assert.match(dit, /plus assez de place|Validation impossible/, ou);
+      if (/^✓/.test(dit)) assert.equal(v, 2, ou + ' : dit prêt'); else if (genre !== 'arret') assert.match(dit, /plus assez de place.*Libérez de l'espace/, ou);
       E.panne = null; const T = fenetre(E, S); await T.telecharger(); assert.match(T.texte(), /^✓ Validé/, ou); assert.match(T.badge(), /v2 validée/);
       assert.equal(uneVersion(await E.relit(S), true, ou + ', reprise'), 2); assert.deepEqual(E.caches(), ['cubex-site'], ou);
       for (const [f, t] of Object.entries(V2.contenu)) assert.equal(await E.garde(f), t); assert.equal(await E.garde('js/vieux.js'), null);

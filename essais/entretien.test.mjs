@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, remet, enService, finitInspection, bilan, constat, tachesDe, aGarder, reprend, vides } from '../js/entretien-logique.js';
+import { tirePartie, aleatoire, enSpec, ecartSpec, specDe, lecture, repond, tourneVis, cadenasse, finitEssais, restantes, remet, enService, bonOrdre, finitInspection, bilan, constat, tachesDe, aGarder, reprend, vides } from '../js/entretien-logique.js';
 
 const fiche = JSON.parse(fs.readFileSync(new URL('../donnees/entretien_mensuel.json', import.meta.url)));
 
@@ -100,6 +100,7 @@ test('changer : seul le bon choix fait la ligne ; juste seulement du premier cou
     assert.deepEqual([...e.choix].sort(), [...t.choix].sort());
     assert.ok(!repond(t, e, t.choix[1]).juste); assert.equal(e.reponse, null);
     assert.ok(repond(t, e, t.choix[0]).juste); assert.equal(e.reponse.juste, false); assert.equal(e.reponse.choix, 'verifie');
+    assert.match(e.reponse.note, /^(\S+ installé|Réglé à .+), pas du premier coup$/, `${t.id} : la fiche corrigée dit pourquoi la ligne est rouge`);
   }
 });
 
@@ -138,6 +139,10 @@ test('déroulement : essais en marche, puis l\'électricité d\'abord et l\'essa
   assert.ok(remet(fiche, p, 'degage').ok); assert.equal(remet(fiche, p, 'energies').avant.id, 'cadenas'); assert.ok(!enService(fiche, p));
   const q = reprend(fiche, JSON.parse(JSON.stringify(aGarder(p)))); assert.equal(q.phase, 'remise'); assert.deepEqual(q.remise, { degage: true });
   assert.ok(remet(fiche, p, 'cadenas').ok); assert.ok(remet(fiche, p, 'energies').fini); assert.ok(enService(fiche, p)); assert.equal(p.refus, 6);
+  // au bilan : chaque geste fait trop tôt, une fois, avec celui qui passe avant et sa raison ; une fiche gardée d'avant n'en a pas
+  assert.deepEqual(bonOrdre(fiche, p).map(t => t.split('. ')[0]), ['« Électricité 600 V » vient avant « Eau sous pression »', '« Essai de démarrage » vient en dernier', '« Tour de la foreuse » vient avant « Mon cadenas »', '« Mon cadenas » vient avant « Retour des énergies »']);
+  assert.deepEqual(bonOrdre(fiche, { desordre: { air: 'electricite', hydraulique: 'electricite', eau: 'electricite' } }).map(t => t.split('. ')[0]), ['« Électricité 600 V » vient avant « Air comprimé », « Hydraulique et gravité » et « Eau sous pression »'], 'une même raison ne se lit qu\'une fois');
+  assert.ok(bonOrdre(fiche, p).every(t => t.split('. ')[1].length > 20)); assert.deepEqual(bonOrdre(fiche, { refus: 2 }), []); assert.deepEqual(bonOrdre(fiche, q).length, 4);
   // une zone sans essai en marche commence par le cadenassage
   const sans = { ...fiche, taches: fiche.taches.filter(t => !t.marche) };
   assert.equal(tirePartie(sans, 'tram', aleatoire(1)).phase, 'cadenassage');
@@ -151,6 +156,10 @@ test('bilan : défauts manqués et fausses alertes comptés', () => {
   const b = bilan(p);
   assert.ok(b.manques.some(l => l.t.id === d.id)); assert.ok(b.faussesAlertes.some(l => l.t.id === n.id));
   assert.equal(b.faites, 2); assert.equal(b.justes, 0); assert.equal(b.total, tachesDe(fiche, 'mat').length);
+  // pièce trouvée au second essai, bon réglage sorti de la spec : nommés aussi (une ligne rouge parmi 76 ne se cherche pas)
+  const T = tirePartie(fiche, 'tout', aleatoire(4)), c = T.taches.find(t => t.type === 'changer'), r = T.taches.find(t => t.type === 'regler' && !T.etats[t.id].defaut);
+  repond(c, T.etats[c.id], c.choix[1]); repond(c, T.etats[c.id], c.choix[0]); T.etats[r.id].valeur = 0; repond(r, T.etats[r.id], null);
+  assert.deepEqual(bilan(T).ratees.map(l => l.t.id).sort(), [c.id, r.id].sort()); assert.ok(!bilan(T).manques.some(l => l.t.id === r.id));
 });
 
 test('cadenassage : mêmes gestes que la fiche CUBEX de l\'erreur D20', () => {
@@ -254,7 +263,12 @@ test('entretien : « Menu » au milieu garde les réponses ; revenir demande si 
     // la fiche demandée avec le cadenas encore posé : on le dit avant de corriger
     suite.onclick(); assert.equal($('#ent-bilan').hidden, true); assert.match($('#ent-carte-contenu').innerHTML, /Terminer en laissant votre cadenas sur la foreuse \?/); $('#ent-rester').onclick();
     fait('cadenas'); assert.match($('#ent-refus-txt').textContent, /^Faites d'abord le tour/); for (const id of ['degage', 'cadenas', 'energies']) fait(id);
-    suite.onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, /Cadenassage : Foreuse remise en service\. 2 gestes dans le mauvais ordre\./);
+    suite.onclick(); assert.equal($('#ent-bilan').hidden, false); assert.match($('#ent-bilan-contenu').innerHTML, /Cadenassage : Foreuse remise en service\. 2 gestes dans le mauvais ordre\.<ul[^>]*><li>«\sÉlectricité 600 V\s» vient avant «\sAir comprimé\s»\. Le moteur de 115 HP.*?<li>«\sTour de la foreuse\s» vient avant «\sMon cadenas\s»\. La foreuse peut repartir/);
+    // pièce trouvée au second essai, fausse alerte : la fiche corrigée les nomme, et dit où lire le numéro
+    e = neuf(); e.ouvre(); e.choisitZone('hydraulique'); const c = e.p.taches.find(t => t.id === 'H03'), n = e.p.taches.find(t => t.type === 'inspecter' && !e.p.etats[t.id].defaut);
+    repond(c, e.p.etats.H03, '417051'); repond(c, e.p.etats.H03, '401037'); repond(n, e.p.etats[n.id], 'afaire'); e.montreBilan(); const B = $('#ent-bilan-contenu').innerHTML;
+    assert.match(B, /Pièces et réglages à revoir\s:<ul[^>]*><li>Changer les filtres haute pression \(2\)<\/li><\/ul>/); assert.match(B, /401037 installé, pas du premier coup\. Où le lire\s: Manuel de pièces P15125-MRI, page F13, repère 18/);
+    assert.match(B, /Fausses alertes, il n'y avait rien d'anormal\s:<ul[^>]*><li>[^<]+<\/li><\/ul>/); assert.match(B, /Défauts manqués\s:<ul/); assert.doesNotMatch(B, /undefined|null/);
   } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
 });
 
@@ -323,6 +337,8 @@ test('entretien : le second toucher d\'un double toucher n\'efface pas une fiche
     assert.equal(touche('#ent-choix', '#ent-reprendre', 400), true); assert.equal(faites(), 1);
     // cadenas refusé : un double toucher compte un seul refus ; et la fiche corrigée ne repart pas à neuf
     finitEssais(e.p); T += 5000; e.carteEnergie('air'); assert.equal(touche('#ent-carte', '#ent-cadenasse', 450), true); assert.equal(touche('#ent-carte', '#ent-cadenasse', 200), false); assert.equal(e.p.refus, 1);
+    // « Arrêter et cadenasser », puis « Remettre en service » : le bouton change de nom sous le doigt ; « Terminer… ? » ne s'ouvre pas
+    e.p.phase = 'arret'; e.fermeCarte(); T += 5000; assert.equal(touche('#ent-hud', '#ent-btn-suite', 0), true); assert.equal(e.p.phase, 'remise'); assert.equal(touche('#ent-hud', '#ent-btn-suite', 180), false); assert.equal($('#ent-carte').hidden, true); assert.equal(touche('#ent-hud', '#ent-btn-suite', 300), true); assert.equal($('#ent-carte').hidden, false);
     T += 5000; e.montreBilan(); const p = e.p; assert.equal(touche('#ent-bilan', '#ent-bilan-rejouer', 200), false); assert.equal(e.p, p); assert.equal($('#ent-bilan').hidden, false);
   } finally { fin(); globalThis.Event = vrai; }
 });

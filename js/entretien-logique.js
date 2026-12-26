@@ -63,7 +63,7 @@ export function tirePartie(fiche, zone, rnd = Math.random) {
     if (t.type === 'changer') { e.choix = t.choix.map(c => [rnd(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]); e.essais = 0; }
     etats[t.id] = e;
   }
-  return { zone: zone || 'tout', taches, etats, energies: {}, remise: {}, refus: 0, phase: taches.some(t => t.marche) ? 'marche' : 'cadenassage' };
+  return { zone: zone || 'tout', taches, etats, energies: {}, remise: {}, refus: 0, desordre: {}, phase: taches.some(t => t.marche) ? 'marche' : 'cadenassage' };
 }
 
 // fiche en cours, à garder dans l'appareil (js/entretien.js) : tout, sauf les lignes, qui viennent de la fiche du jeu
@@ -98,7 +98,7 @@ export function repond(t, e, rep) {
   if (t.type === 'changer') {
     e.essais++;
     const juste = rep === t.spec || rep === t.choix[0];
-    if (juste) e.reponse = { choix: 'verifie', juste: e.essais === 1, note: `${t.choix[0]} installé` };
+    if (juste) e.reponse = { choix: 'verifie', juste: e.essais === 1, note: (/^Changer/.test(t.texte) ? `${t.choix[0]} installé` : `Réglé à ${t.choix[0]}`) + (e.essais === 1 ? '' : ', pas du premier coup') };
     return { juste, attendu: t.choix[0] };
   }
   if (t.type === 'regler') {
@@ -120,12 +120,13 @@ export const restantes = (p, phase) => dePhase(p, phase).filter(t => !p.etats[t.
 
 // cadenassage : l'électricité d'abord et l'essai de démarrage en dernier (fiche CUBEX, juillet 2023) ; entre les deux, la
 // personne choisit : aucune source n'ordonne l'air, l'hydraulique et l'eau. Un geste refusé est compté (bilan)
+const refuse = (p, id, avant) => { p.refus = (p.refus || 0) + 1; (p.desordre ||= {})[id] = avant.id; };
 export function cadenasse(fiche, p, id) {
   const liste = fiche.energies;
   if (!liste.some(x => x.id === id)) return { ok: false, raison: 'inconnue' };
   if (p.energies[id]) return { ok: false, raison: 'deja' };
   const avant = id === 'essai' ? liste.find(x => x.id !== 'essai' && !p.energies[x.id]) : id !== liste[0].id && !p.energies[liste[0].id] ? liste[0] : null;
-  if (avant) { p.refus = (p.refus || 0) + 1; return { ok: false, raison: id === 'essai' ? 'essai-trop-tot' : 'ordre', avant }; }
+  if (avant) { refuse(p, id, avant); return { ok: false, raison: id === 'essai' ? 'essai-trop-tot' : 'ordre', avant }; }
   p.energies[id] = true;
   const fini = liste.every(x => p.energies[x.id]);
   if (fini) p.phase = 'arret';
@@ -138,10 +139,16 @@ export function remet(fiche, p, id) {
   if (i < 0) return { ok: false, raison: 'inconnue' };
   if (faits[id]) return { ok: false, raison: 'deja' };
   const avant = liste.slice(0, i).find(x => !faits[x.id]);
-  if (avant) { p.refus = (p.refus || 0) + 1; return { ok: false, raison: 'ordre', avant }; }
+  if (avant) { refuse(p, id, avant); return { ok: false, raison: 'ordre', avant }; }
   faits[id] = true; return { ok: true, fini: enService(fiche, p) };
 }
 export const enService = (fiche, p) => fiche.remise.every(x => p.remise?.[x.id]);
+// au bilan : chaque geste fait trop tôt, celui qui passe avant et pourquoi (« 2 gestes dans le mauvais ordre » ne disait pas lesquels)
+export function bonOrdre(fiche, p) {
+  const G = [...fiche.energies, ...fiche.remise], L = new Map();   // geste qui passe avant → ceux faits trop tôt : sa raison ne se lit qu'une fois
+  for (const g of G) { const a = p.desordre?.[g.id], k = g.id === 'essai' ? 'essai' : a; if (a) L.set(k, [...(L.get(k) || []), `« ${g.nom} »`]); }
+  return [...L].map(([k, noms]) => { const a = G.find(x => x.id === k); return `« ${a.nom} » vient ${k === 'essai' ? 'en dernier' : `avant ${noms.join(', ').replace(/, ([^,]*)$/, ' et $1')}`}. ${a.pourquoi}`; });
+}
 export function finitInspection(p) { if (p.phase === 'arret') p.phase = 'remise'; return p.phase; }
 
 // passe à l'étape suivante quand celle en cours est finie (ou que la personne choisit d'arrêter les essais)
@@ -153,6 +160,7 @@ export function bilan(p) {
   const justes = faites.filter(l => l.e.reponse.juste);
   const manques = lignes.filter(l => l.e.defaut && (l.t.type === 'inspecter' ? l.e.reponse?.choix !== 'afaire' : !l.e.reponse?.juste));
   const faussesAlertes = lignes.filter(l => l.t.type === 'inspecter' && !l.e.defaut && l.e.reponse?.choix === 'afaire');
+  const ratees = faites.filter(l => !l.e.reponse.juste && l.t.type !== 'inspecter' && !manques.includes(l));   // pièce trouvée après un mauvais choix, bon réglage sorti de la spec
   const defauts = lignes.filter(l => l.e.defaut).length;
-  return { total: lignes.length, faites: faites.length, justes: justes.length, defauts, manques, faussesAlertes, lignes };
+  return { total: lignes.length, faites: faites.length, justes: justes.length, defauts, manques, faussesAlertes, ratees, lignes };
 }

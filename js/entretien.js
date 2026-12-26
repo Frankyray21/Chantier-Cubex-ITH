@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { enfonce } from './controles.js';
 import { attente } from './pas-a-pas.js';
-import { tirePartie, constat, repond, tourneVis, cadenasse, remet, enService, finitEssais, finitInspection, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
+import { tirePartie, constat, repond, tourneVis, cadenasse, remet, enService, bonOrdre, finitEssais, finitInspection, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
 
 // fiches en cours, une par zone : « Menu » au milieu de la fiche complète effaçait toutes les réponses (76 lignes)
 const CLE = 'chantierCubex.entretien.v1';
@@ -157,9 +157,10 @@ export class Entretien {
     this.p = null; this.ouvert = false; this.marques = []; this.zoneChoisie = 'hydraulique';
     this.racine = $('#ent-marqueurs');
     // double toucher : sur une zone en cours, le second tombait sur « Recommencer à neuf » (fiche effacée) ; sur « Ligne suivante
-    // ici », sur « Vérifié » de la ligne d'après. Un écran neuf attend 0,4 s (js/pas-a-pas.js, attente)
+    // ici », sur « Vérifié » de la ligne d'après ; dans la barre, « Remettre en service » devient « Voir la fiche remplie » sous le
+    // doigt, et la question « Terminer… ? » s'ouvrait. Un écran neuf attend 0,4 s (js/pas-a-pas.js, attente)
     const { neuf, tropTot } = attente(); this.neuf = neuf;
-    for (const s of ['#ent-choix', '#ent-carte', '#ent-fiche', '#ent-bilan']) $(s).addEventListener('click', e => { if (tropTot(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    for (const s of ['#ent-choix', '#ent-carte', '#ent-fiche', '#ent-bilan', '#ent-hud']) $(s).addEventListener('click', e => { if (tropTot(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
     this.gardees = lisGardees(); this.montreZones();
     $('#ent-choix-fermer').onclick = () => { this.ferme(); this.onMenu?.(); };
     $('#ent-btn-fiche').onclick = () => this.montreFiche();
@@ -402,7 +403,7 @@ export class Entretien {
   }
 
   suite() {
-    const p = this.p;
+    const p = this.p; this.neuf();
     if (p.phase === 'marche') {
       const r = restantes(p, 'marche').length;
       finitEssais(p); this.majPhase(true);
@@ -557,6 +558,7 @@ export class Entretien {
         const r = e.reponse, cl = !corrige || !r ? '' : r.juste ? 'juste' : 'faux';
         let note = r?.note || '';
         if (corrige && e.defaut && t.type === 'inspecter' && r?.choix !== 'afaire') note = `Défaut manqué : ${t.defauts[e.variante].note}`;
+        if (corrige && r && !r.juste && t.type === 'changer') note += `. Où le lire : ${t.lire}`;
         if (corrige && !r) note = e.defaut ? `Non faite. Défaut : ${t.type === 'inspecter' ? t.defauts[e.variante].note : 'lecture hors spec'}` : 'Non faite';
         return `<tr class="${cl}"><td>${esc(fr(t.texte))}</td><td>${esc(specDe(t))}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
       }).join('')}</tbody></table>`).join('');
@@ -571,15 +573,17 @@ export class Entretien {
   montreBilan() {
     const p = this.p; if (!p) return;
     this.neuf(); this.oublie(p.zone);   // corrigée : elle ne se reprend plus
-    const b = bilan(p), date = new Date().toLocaleDateString('fr-CA'), s = n => n > 1 ? 's' : '';
+    const b = bilan(p), date = new Date().toLocaleDateString('fr-CA'), s = n => n > 1 ? 's' : '', ordre = bonOrdre(this.fiche, p);
+    const puces = L => L.length ? `<ul style="margin:6px 0 0;padding-left:20px">${L.map(t => `<li>${esc(fr(t))}</li>`).join('')}</ul>` : '';
+    const revoir = (titre, L) => L.length ? `<div class="ent-alerte" style="margin:1em 0">${fr(titre + ' :')}${puces(L.map(l => l.t.texte))}</div>` : '';
     const cadenas = !p.energies.electricite ? 'Foreuse jamais cadenassée : l\'inspection se fait énergies coupées et cadenassées.'
       : `${enService(this.fiche, p) ? 'Foreuse remise en service.' : p.remise.cadenas ? 'Cadenas retiré, mais les énergies ne sont pas remises.' : 'Votre cadenas est encore sur la foreuse : personne ne peut la remettre en service.'} ${p.refus ? `${p.refus} geste${s(p.refus)} dans le mauvais ordre.` : 'Aucun geste dans le mauvais ordre.'}`;
     $('#ent-bilan-contenu').innerHTML = `
       <div class="ent-entete"><div><b>Programme d'entretien mensuel</b><span>Foreuse ITH · Machines Roger International</span></div>
         <dl><dt>Unité</dt><dd>Cubex MRI 5200</dd><dt>Date</dt><dd>${date}</dd></dl></div>
       <div class="score"><b>${b.justes} / ${b.total}</b> lignes justes<br><span>${b.faites} ligne${s(b.faites)} faite${s(b.faites)} sur ${b.total} · ${b.defauts} défaut${b.defauts > 1 ? 's' : ''} caché${b.defauts > 1 ? 's' : ''}, ${b.defauts - b.manques.length} trouvé${b.defauts - b.manques.length > 1 ? 's' : ''} · ${b.faussesAlertes.length} fausse${b.faussesAlertes.length > 1 ? 's' : ''} alerte${b.faussesAlertes.length > 1 ? 's' : ''}</span></div>
-      <p class="${enService(this.fiche, p) && !p.refus ? 'aide' : 'ent-alerte'}">Cadenassage : ${esc(fr(cadenas))}</p>
-      ${b.manques.length ? `<p class="ent-alerte">Défauts manqués : ${b.manques.map(l => esc(fr(l.t.texte))).join(' ; ')}.</p>` : ''}
+      <div class="${enService(this.fiche, p) && !p.refus ? 'aide' : 'ent-alerte'}" style="margin:1em 0">Cadenassage : ${esc(fr(cadenas))}${puces(ordre)}</div>
+      ${revoir('Défauts manqués', b.manques)}${revoir('Fausses alertes, il n\'y avait rien d\'anormal', b.faussesAlertes)}${revoir('Pièces et réglages à revoir', b.ratees)}
       ${this.tableau(b.lignes, true)}`;
     for (const s of ['#ent-carte', '#ent-fiche', '#ent-hud']) $(s).hidden = true;
     this.videMarques(); $('#ent-bilan').hidden = false; this.ctl.actif = false;

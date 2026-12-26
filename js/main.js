@@ -157,7 +157,7 @@ let partieEnCours = () => false;
     const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
     installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
       garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
-      dit: (t, ms) => (window.__cubex.jeu ? window.__cubex.jeu.toast(t, ms) : Jeu.prototype.toast.call(avantJeu, t, ms)),
+      dit: (t, ms) => Jeu.prototype.toast.call(window.__cubex.jeu || avantJeu, t, ms, /./),   // comme auMenu, plus bas
       recharge: () => location.replace(sansForce()) });
   }
   // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
@@ -272,7 +272,7 @@ function prepareRenduDirect() {
   const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
     onMenu: () => { if (jeu.mode === 'equipements') { jeu.mode = 'visite'; $('#hud-visite').hidden = false; } } });
   window.__cubex.eq = eq; window.__cubex.horsLigne = horsLigne;
-  const ent = new Entretien(ch, ctl, { camera, fiche: ficheEntretien, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => jeu.accueil() });
+  const ent = new Entretien(ch, ctl, { camera, fiche: ficheEntretien, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => { jeu.oublieMessages(); jeu.accueil(); } });
   window.__cubex.ent = ent;
   // arrosage (v46) : bourrelet de cuttings lavable au collet du trou en cours, eau qui coule sur le sol, boyau d'arrosage
   const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile: tablette }); window.__cubex.arro = arro;
@@ -345,12 +345,12 @@ function prepareRenduDirect() {
   const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = fr(titre); txt.replaceChildren(b, fr(texte)); txt.classList.remove('ouverte'); };
   // texte de l'étape : tronqué sur téléphone, déplié d'une touche
   txt.onclick = () => txt.classList.toggle('ouverte');
-  // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige,
-  // et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
+  // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige (et la place
+  // de s'y tenir), et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
   const empechement = p => {
     if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Aménager ».';
     if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Aménager ».';
-    return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
+    return p.aide ? ch.pilote?.placeAuRack?.()?.join(' ') || null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
   // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
   const zoneDuMat = (avant, axe = ac.axe()) => { const q = presDuMat(ch, axe, camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };
@@ -389,13 +389,14 @@ function prepareRenduDirect() {
     const mat = !!rc?.enCours(), axes = mat ? [ac.axe(), ch.pilote.cubex.localToWorld(ch.pilote.axe0.clone())] : ac.enCours() && !joue?.aide ? [ac.axe()] : null;
     const pres = axes && entreZone(ch, camera.position, axes), etait = ch.zoneOccupee;
     ch.zoneOccupee = !!pres;
+    const zone = /Vous êtes à .* m du mât|Zone du mât libre/;   // un seul message à la fois : « arrête tout » et « reprend » se lisaient ensemble
     if (pres) {
-      if (!etait) jeu.toast(`⚠ Vous êtes à ${pres} m du mât : le foreur arrête tout. Reculez à 1,5 m ou plus, il reprendra (PRO-OP-ITH-004, point 15).`, 4200);
+      if (!etait) jeu.toast(`⚠ Vous êtes à ${pres} m du mât : le foreur arrête tout. Reculez à 1,5 m ou plus, il reprendra (PRO-OP-ITH-004, point 15).`, 4200, zone);
       const k = `${mat ? 'repli' : 'run'} zone ${pres}`;
       if (k !== cle) { cle = k; btnDev.disabled = btnRepli.disabled = true; ecrit('Manœuvre arrêtée', `Vous êtes à ${pres} m du mât. Reculez à 1,5 m ou plus : elle reprend.`); }
       return;
     }
-    if (etait && axes) jeu.toast('Zone du mât libre : le foreur reprend la manœuvre.', 2600);
+    if (etait && axes) jeu.toast('Zone du mât libre : le foreur reprend la manœuvre.', 2600, zone);
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;
@@ -452,19 +453,21 @@ function prepareRenduDirect() {
   partieEnCours = () => !!(ch.pilote?.prend || ac?.enCours() || rc?.enCours() || ac?.temps() > 0 || ac?.derniere()
     || eq.scenario && !eq.scenario.fini || Object.values(eq.etats).some(e => e.moteur !== 'arret'));
   // ---------- boutons ----------
+  // au menu, la réponse au dernier bouton touché remplace les autres : deux « Touchez encore… » l'un sous l'autre en couvraient la moitié au téléphone
+  const auMenu = (t, ms) => jeu.toast(t, ms, /./);
   // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
   // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (après 1 s, dans les 10 s) recharge la page et mène
   // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
   const confirme = creeConfirmation();
   // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
   async function recharge(id, nom) {
-    if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
+    if (!await horsLigne.rechargeable()) { auMenu(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
     try { sessionStorage.setItem('cubex-depart', id); } catch (_) { }
     location.reload();
   }
   const repart = async (id, nom, suite = '') => {
     const c = confirme(id);
-    if (c === 'avertir') jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
+    if (c === 'avertir') auMenu(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
     if (c === 'oui') await recharge(id, nom);
   };
   // « chantier conforme » : seulement au départ d'origine. Un équipement déplacé, rangé ou ajouté est gardé dans l'appareil, et le
@@ -473,7 +476,7 @@ function prepareRenduDirect() {
   const etiquette = am.onFin = () => { $('#hud-visite .pastille').textContent = 'Visite libre : ' + (enTransport ? ch.repliCubex?.replie() === false ? 'Cubex, mât relevé' : 'Cubex en position de transport' : am.modifie() ? 'chantier modifié' : 'chantier conforme'); };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
-    enTransport = transport; etiquette();
+    jeu.oublieMessages(); enTransport = transport; etiquette();
     jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
   };
   $('#btn-visite').onclick = () => visite(false);
@@ -497,7 +500,7 @@ function prepareRenduDirect() {
   $('#btn-entretien').onclick = () => {
     if (ac?.enCours() || rc?.enCours()) { jeu.toast('Manœuvre en cours : attendez qu\'elle finisse.', 3200); return; }
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
-    jeu.mode = 'entretien'; $('#hud-visite').hidden = true; bandeau.hidden = true; ent.ouvre();
+    jeu.oublieMessages(); jeu.mode = 'entretien'; $('#hud-visite').hidden = true; bandeau.hidden = true; ent.ouvre();
   };
   $('#btn-simuler').onclick = () => simuler();
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
@@ -505,12 +508,12 @@ function prepareRenduDirect() {
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
   const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click(), toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.pas = pas;
-  const marteau = serie => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
+  const marteau = serie => { jeu.oublieMessages(); jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
   $('#btn-marteau').onclick = () => marteau();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { jeu.oublieMessages(); if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
   const piloter = (transport) => {
     if (!pil) return;
@@ -520,7 +523,7 @@ function prepareRenduDirect() {
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) { repart(depart, nom, `Pour continuer, touchez « ${autre} ». `); return; }
     // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole)
     if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) { repart(depart, nom); return; }
-    if (!pil.ouvre(transport)) return;
+    jeu.oublieMessages(); if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
   };
@@ -528,11 +531,11 @@ function prepareRenduDirect() {
   $('#btn-piloter-transport').onclick = e => { e.stopPropagation(); piloter(true); };
   if (!pil) $('#btn-piloter').hidden = true;
   // « Ajouter une tige » : un exercice à part, sur la même console (js/ajout-tige.js)
-  if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: (t, ms) => jeu.toast(t, ms),
+  if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: auMenu,
     empeche: () => am.presents('cubex').length ? null : 'La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».',
     commence: () => !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || !!ac?.derniere()),
     repart: id => recharge(id, { 'btn-piloter-ajout': 'Ajouter une tige', 'btn-piloter-transport': 'Mât couché' }[id] || 'Train dans le trou'),
-    entre: () => { if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
+    entre: () => { jeu.oublieMessages(); if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;

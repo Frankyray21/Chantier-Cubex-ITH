@@ -215,7 +215,9 @@ export function installeHorsLigne({ apk = false } = {}) {
         const quoi = [anciens.length && `${nb(anciens.length)} ${anciens.length > 1 ? 'ont' : 'a'} changé`, neufs.length && `${nb(neufs.length)} ${neufs.length > 1 ? 'sont nouveaux' : 'est nouveau'}`].filter(Boolean).join(', ');
         ecrit(`Nouvelle version ${m.version} publiée : ${quoi}. ${navigator.onLine ? 'Touchez « Télécharger » pour la prendre.' : 'Reconnectez-vous pour la prendre.'} D'ici là, la version déjà dans l'appareil marche sans réseau.`);
       } else ecrit(`✗ Validation : ${nb(ok)} bon${s(ok)} sur ${m.nombre}. ${navigator.onLine ? 'Touchez « Télécharger » pour compléter.' : 'Reconnectez-vous pour compléter.'}`, 'mal');
-    } catch (e) { ecrit('Validation impossible : ' + e.message, 'mal'); }
+    } catch (e) {   // « Validation impossible : Quota exceeded. » ne disait pas quoi faire
+      ecrit(e?.name === 'QuotaExceededError' ? 'L\'appareil n\'a plus assez de place pour finir. Libérez de l\'espace (photos, vidéos, applis), puis recommencez.' : 'Validation impossible : ' + e.message, 'mal');
+    }
     finally { if (!deja) occupe = false; bTele.disabled = bValide.disabled = false; }
   }
 

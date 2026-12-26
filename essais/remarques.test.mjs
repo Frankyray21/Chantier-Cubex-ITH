@@ -91,7 +91,7 @@ async function commande() {
     repliCubex: { ETAPES: Array(7).fill(E[0]), transport: false, replie: () => !!c.transport && !c.mat, enCours: () => c.mat, etape: () => E[0], progres: () => c.tMat / 10, lance: () => (c.mat = true) } };
   const code = main.slice(main.indexOf('  const ac = ch.animCubex, cmd ='), main.indexOf('  // ---------- boutons ----------'));
   const B = new Function('ch', 'am', 'jeu', 'ctl', 'camera', '$', 'fr', 'majOmbres', 'document', 'presDuMat', 'entreZone', code + 'return { lanceDevissage, lanceRepli, majCommande };')(
-    ch, { presents: () => [1], onFin: () => c.etiquette++ }, { mode: 'visite', toast: t => c.dits.push(t) }, { actif: true }, { position: c.moi }, $, t => t, () => { }, { createElement: () => ({ textContent: '' }) }, presDuMat, entreZone);
+    ch, { presents: () => [1], onFin: () => c.etiquette++ }, { mode: 'visite', toast: (t, ms, perime) => { c.dits.push(t); c.ecran = [...(c.ecran || []).filter(x => !perime?.test(x)), t]; } }, { actif: true }, { position: c.moi }, $, t => t, () => { }, { createElement: () => ({ textContent: '' }) }, presDuMat, entreZone);
   // une seconde de jeu : la machine avance (sauf zone occupée), puis le panneau se met à jour
   c.passe = (n = 1) => { for (let i = 0; i < n * 20; i++) { const dt = ch.zoneOccupee ? 0 : 0.05; if (c.joue && (c.t += dt) >= 10) c.joue = null; if (c.mat && (c.tMat += dt) >= 10) { c.mat = false; c.transport = false; } B.majCommande(0.05); } };
   c.a = x => c.moi.set(6.85 + x, 1.65, -0.4); c.texte = () => $('#commande-cubex .etape').textContent; c.ou = () => (c.mat ? c.tMat : c.t);
@@ -105,12 +105,15 @@ test('1,5 m pendant la manœuvre : lancée à 4 m, le joueur qui avance à 0,7 m
     assert.equal(c.ou(), t, nom + ' : rien ne bouge'); assert.equal(c.dits.length, 1, nom + ' : un message, pas un par image'); assert.match(c.dits[0], regle, nom);
     assert.match(c.texte(), /^Manœuvre arrêtée · Vous êtes à 0,7 m du mât\./, nom + ' : le panneau le dit tant qu\'on y est');
     c.a(1.48); c.passe(0.1); assert.match(c.texte(), /à moins de 1,5 m du mât/, 'jamais « à 1,5 m du mât, reculez à 1,5 m »'); assert.equal(c.ou(), t);
-    c.a(1.6); c.passe(1); assert.ok(c.ou() > t, nom + ' : elle reprend où elle en était'); assert.match(c.dits.at(-1), /^Zone du mât libre/); assert.match(c.texte(), /La machine bouge/);
+    c.a(1.6); c.passe(1); assert.ok(c.ou() > t, nom + ' : elle reprend où elle en était'); assert.match(c.dits.at(-1), /^Zone du mât libre/); assert.equal(c.ecran.filter(x => /à 0,7 m du mât|Zone du mât libre/.test(x)).length, 1, nom + ' : « arrête tout » ne reste pas au-dessus de « reprend »'); assert.match(c.texte(), /La machine bouge/);
     c.passe(12); assert.ok(!c.joue && !c.mat, nom + ' : elle va au bout');
   };
   essaie('Dévisser la tige', c.lanceDevissage);
   // « Sortir la tige » : foreuse au neutre, l'aide y travaille ; le joueur à côté n'arrête rien
-  c.dits.length = 0; c.a(0.7); c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
+  c.dits.length = 0; c.a(0.7);
+  // rack rangé dans le dos du foreur : l'aide se tenait dans lui ; le bouton dit quoi déplacer, comme à la console
+  c.ch.pilote.placeAuRack = () => ['Pas de place devant le rack', 'Déplacez-le.']; c.lanceDevissage(); assert.ok(!c.joue); assert.deepEqual(c.dits.splice(0), ['Pas de place devant le rack Déplacez-le.']); c.ch.pilote.placeAuRack = () => null;
+  c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
   essaie('Tige suivante', c.lanceDevissage);
   c.transport = c.ch.repliCubex.transport = true; assert.equal(c.etiquette, 0); essaie('Déplier le mât', c.lanceRepli);
   // l'étiquette de la visite disait encore « Cubex en position de transport » avec le mât debout
