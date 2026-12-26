@@ -389,13 +389,14 @@ function prepareRenduDirect() {
     const mat = !!rc?.enCours(), axes = mat ? [ac.axe(), ch.pilote.cubex.localToWorld(ch.pilote.axe0.clone())] : ac.enCours() && !joue?.aide ? [ac.axe()] : null;
     const pres = axes && entreZone(ch, camera.position, axes), etait = ch.zoneOccupee;
     ch.zoneOccupee = !!pres;
+    const zone = /Vous êtes à .* m du mât|Zone du mât libre/;   // un seul message à la fois : « arrête tout » et « reprend » se lisaient ensemble
     if (pres) {
-      if (!etait) jeu.toast(`⚠ Vous êtes à ${pres} m du mât : le foreur arrête tout. Reculez à 1,5 m ou plus, il reprendra (PRO-OP-ITH-004, point 15).`, 4200);
+      if (!etait) jeu.toast(`⚠ Vous êtes à ${pres} m du mât : le foreur arrête tout. Reculez à 1,5 m ou plus, il reprendra (PRO-OP-ITH-004, point 15).`, 4200, zone);
       const k = `${mat ? 'repli' : 'run'} zone ${pres}`;
       if (k !== cle) { cle = k; btnDev.disabled = btnRepli.disabled = true; ecrit('Manœuvre arrêtée', `Vous êtes à ${pres} m du mât. Reculez à 1,5 m ou plus : elle reprend.`); }
       return;
     }
-    if (etait && axes) jeu.toast('Zone du mât libre : le foreur reprend la manœuvre.', 2600);
+    if (etait && axes) jeu.toast('Zone du mât libre : le foreur reprend la manœuvre.', 2600, zone);
     if (rc?.enCours()) {
       cmd.querySelector('.progres i').style.width = (100 * rc.progres()).toFixed(1) + '%';
       const e = rc.etape(), i = rc.ETAPES.indexOf(e), k = 'repli' + i;

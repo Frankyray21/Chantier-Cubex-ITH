@@ -194,6 +194,9 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   passe(60000); assert.deepEqual(lus(), [faute]); jeu.toast('Slips ouverts.'); touche(); assert.deepEqual(lus(), ['Slips ouverts.']); assert.equal(ecoutes.size, 0);
   // redit : le même message repart du début, sans se doubler
   passe(2900); jeu.toast('Slips ouverts.'); assert.deepEqual(lus(), ['Slips ouverts.']); passe(2900); assert.equal(el.hidden, false); passe(200); assert.equal(el.hidden, true);
+  // une faute qui n'est plus vraie (« Vous êtes à 1,4 m du mât », puis on recule) part quand le message suivant le dit
+  jeu.toast(faute); jeu.toast('⚠ Vous êtes à 1,4 m du mât : le foreur arrête tout.', 4200); passe(1000); jeu.toast('Zone du mât libre : le foreur reprend.', 2600, /Vous êtes à .* m du mât/);
+  assert.deepEqual(lus(), [faute, 'Zone du mât libre : le foreur reprend.']); passe(60000); touche(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
 });
 

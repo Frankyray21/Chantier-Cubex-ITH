@@ -10,16 +10,16 @@ const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3:
 export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
 // Messages brefs à l'écran, du plus ancien au plus récent. Deux de suite se lisent l'un sous l'autre : aucun ne part avant sa
 // durée, qui compte après ce qu'il reste à lire de celui d'avant. Une faute (⚠) attend ensuite un toucher, et un message
-// ordinaire ne la chasse pas. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
+// ordinaire ne la chasse pas. Seule exception, `perime` : un message qui n'est plus vrai part quand le suivant le dit. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
 const messages = [], TOUCHERS = ['pointerdown', 'keydown'], touche = () => { for (const m of messages.filter(m => m.lu)) retire(m); };
 function retire(m) {
   clearTimeout(m.horloge); messages.splice(messages.indexOf(m), 1); m.ligne.remove(); $('#toast').hidden = !messages.length;
   if (!messages.some(m => m.lu)) for (const e of TOUCHERS) removeEventListener(e, touche, true);
 }
-function affiche(t, duree) {
+function affiche(t, duree, perime) {
   const el = $('#toast'), faute = t.startsWith('⚠'), pareils = () => messages.filter(m => m.faute === faute);
   if (el.hidden) while (messages.length) retire(messages[0]);
-  const redit = messages.find(m => m.t === t); if (redit) retire(redit);
+  for (const m of messages.filter(m => m.t === t || perime?.test(m.t))) retire(m);
   // deux de chaque genre et trois en tout, au plus : au-delà, le plus ancien laisse la place (un téléphone n'en porte pas davantage)
   while (pareils().length > 1) retire(pareils()[0]);
   if (messages.length > 2) retire(messages.find(m => !m.faute));
@@ -274,7 +274,7 @@ export class Jeu {
   // ---------------- utilitaires ----------------
   // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
   // quand elle arrive, on regarde la machine, pas le texte
-  toast(t, ms = 2600) { t = fr(t); affiche(t, dureeMessage(t, ms)); }
+  toast(t, ms = 2600, perime = null) { t = fr(t); affiche(t, dureeMessage(t, ms), perime); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
