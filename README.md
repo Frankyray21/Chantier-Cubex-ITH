@@ -3,7 +3,7 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
-## Rondes d'améliorations (v82)
+## Rondes d'améliorations (v83)
 
 - Place de travail : le R-55 et le surcompresseur sont à 7 m au moins de la foreuse (Standard de positionnement des
   équipements ; PRO-OP-ITH-007, point 6), le R-55 derrière le surcompresseur, le conteneur, les barils et le coffre contre la
