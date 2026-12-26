@@ -197,12 +197,15 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   // une faute qui n'est plus vraie (« Vous êtes à 1,4 m du mât », puis on recule) part quand le message suivant le dit
   jeu.toast(faute); jeu.toast('⚠ Vous êtes à 1,4 m du mât : le foreur arrête tout.', 4200); passe(1000); jeu.toast('Zone du mât libre : le foreur reprend.', 2600, /Vous êtes à .* m du mât/);
   assert.deepEqual(lus(), [faute, 'Zone du mât libre : le foreur reprend.']); passe(60000); touche(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
+  // au menu : la réponse au dernier bouton touché, seule (deux « Touchez encore… » couvraient la moitié du menu au téléphone)
+  jeu.toast('Touchez encore « Mât couché ».', 8000); jeu.toast('Touchez encore « Train dans le trou ».', 8000, /./); assert.deepEqual(lus(), ['Touchez encore « Train dans le trou ».']); passe(8100); assert.equal(el.hidden, true);
   // on change d'activité : les messages de celle qu'on quitte partent, lus ou non (« Cinq erreurs se cachent… » cachait la consigne de la console)
   jeu.toast('Cinq erreurs se cachent dans ce chantier.'); jeu.toast(faute); passe(9000); jeu.toast('Rien d\'anormal ici.'); jeu.oublieMessages();
   assert.equal(el.hidden, true); assert.deepEqual(lus(), []); assert.equal(ecoutes.size, 0); passe(60000); assert.equal(el.hidden, true);
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
   const { readFile } = await import('node:fs/promises'), main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8'), vide = 'jeu.oublieMessages(); ';
   for (const d of ["b.onclick = () => { " + vide, 'onMenu: () => { ' + vide + 'jeu.accueil()', vide + 'enTransport = transport', vide + "jeu.mode = 'entretien'", vide + "jeu.mode = 'ordonner'", vide + 'if (!pil.ouvre(transport))', vide + 'if (!pil.ouvre(false, true))']) assert.equal(main.split(d).length, 2, d);
+  for (const d of ['auMenu = (t, ms) => jeu.toast(t, ms, /./)', 'auMenu(`Pas de réseau', "'avertir') auMenu(`", 'toast: auMenu,', 'Jeu.prototype.toast.call(window.__cubex.jeu || avantJeu, t, ms, /./)']) assert.equal(main.split(d).length, 2, d);
 });
 
 test('bilans de « Repérer » et du pilotage : le pied reste au bas de la fenêtre, le texte défile derrière lui', async () => {

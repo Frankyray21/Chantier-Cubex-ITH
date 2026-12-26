@@ -10,7 +10,7 @@ const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3:
 export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
 // Messages brefs à l'écran, du plus ancien au plus récent. Deux de suite se lisent l'un sous l'autre : aucun ne part avant sa
 // durée, qui compte après ce qu'il reste à lire de celui d'avant. Une faute (⚠) attend ensuite un toucher, et un message
-// ordinaire ne la chasse pas. Seule exception, `perime` : un message qui n'est plus vrai part quand le suivant le dit. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
+// ordinaire ne la chasse pas. Seule exception, `perime` : un message qui n'est plus vrai (ou, au menu, qui répond à un autre bouton) part quand le suivant arrive. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
 const messages = [], TOUCHERS = ['pointerdown', 'keydown'], touche = () => { for (const m of messages.filter(m => m.lu)) retire(m); };
 function retire(m) {
   clearTimeout(m.horloge); messages.splice(messages.indexOf(m), 1); m.ligne.remove(); $('#toast').hidden = !messages.length;

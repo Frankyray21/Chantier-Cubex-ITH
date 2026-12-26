@@ -157,7 +157,7 @@ let partieEnCours = () => false;
     const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
     installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
       garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
-      dit: (t, ms) => (window.__cubex.jeu ? window.__cubex.jeu.toast(t, ms) : Jeu.prototype.toast.call(avantJeu, t, ms)),
+      dit: (t, ms) => Jeu.prototype.toast.call(window.__cubex.jeu || avantJeu, t, ms, /./),   // comme auMenu, plus bas
       recharge: () => location.replace(sansForce()) });
   }
   // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
@@ -453,19 +453,21 @@ function prepareRenduDirect() {
   partieEnCours = () => !!(ch.pilote?.prend || ac?.enCours() || rc?.enCours() || ac?.temps() > 0 || ac?.derniere()
     || eq.scenario && !eq.scenario.fini || Object.values(eq.etats).some(e => e.moteur !== 'arret'));
   // ---------- boutons ----------
+  // au menu, la réponse au dernier bouton touché remplace les autres : deux « Touchez encore… » l'un sous l'autre en couvraient la moitié au téléphone
+  const auMenu = (t, ms) => jeu.toast(t, ms, /./);
   // Repartir d'un chantier neuf. La foreuse garde son état (simulation continue) : une console prise ou un cycle de tiges
   // commencé ferme les autres départs. Le premier toucher dit pourquoi, le second (après 1 s, dans les 10 s) recharge la page et mène
   // à l'activité demandée : le message disait « Rechargez la page », et l'appli Android n'a aucun bouton pour le faire.
   const confirme = creeConfirmation();
   // sans réseau, un jeu gardé en partie ne rouvrirait pas : on garde la partie en cours, et on le dit
   async function recharge(id, nom) {
-    if (!await horsLigne.rechargeable()) { jeu.toast(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
+    if (!await horsLigne.rechargeable()) { auMenu(`Pas de réseau, et le jeu n'est pas au complet dans cet appareil : il ne rouvrirait pas. Votre partie est gardée. Reconnectez-vous, puis touchez « ${nom} ».`, 8000); return; }
     try { sessionStorage.setItem('cubex-depart', id); } catch (_) { }
     location.reload();
   }
   const repart = async (id, nom, suite = '') => {
     const c = confirme(id);
-    if (c === 'avertir') jeu.toast(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
+    if (c === 'avertir') auMenu(`${ch.pilote?.prend ? 'La console est déjà prise' : 'Le cycle de tiges est commencé'} : la foreuse garde son état (simulation continue). ${suite}Touchez encore « ${nom} » pour repartir d'un chantier neuf.`, 8000);
     if (c === 'oui') await recharge(id, nom);
   };
   // « chantier conforme » : seulement au départ d'origine. Un équipement déplacé, rangé ou ajouté est gardé dans l'appareil, et le
@@ -529,7 +531,7 @@ function prepareRenduDirect() {
   $('#btn-piloter-transport').onclick = e => { e.stopPropagation(); piloter(true); };
   if (!pil) $('#btn-piloter').hidden = true;
   // « Ajouter une tige » : un exercice à part, sur la même console (js/ajout-tige.js)
-  if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: (t, ms) => jeu.toast(t, ms),
+  if (pil) installeDepartAjout({ tuile: $('#btn-piloter'), pilote: () => ch.pilote, toast: auMenu,
     empeche: () => am.presents('cubex').length ? null : 'La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».',
     commence: () => !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || !!ac?.derniere()),
     repart: id => recharge(id, { 'btn-piloter-ajout': 'Ajouter une tige', 'btn-piloter-transport': 'Mât couché' }[id] || 'Train dans le trou'),
