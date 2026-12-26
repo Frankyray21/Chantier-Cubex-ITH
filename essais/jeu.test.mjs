@@ -95,6 +95,9 @@ test('repérer : toucher tout ce qui se touche ne donne plus la note parfaite', 
   for (const id of Object.keys(j.ch.acteurs)) j.choix(id);
   const n = j.partie.rates; assert.ok(n > tot); j.bilan(); let t = document.querySelector('#bilan-contenu').textContent;
   assert.match(t, new RegExp(`5 / 5 erreurs trouvées0 / ${tot} points`)); assert.match(t, new RegExp(`${n} objets signalés sans raison : revoyez les fiches`)); assert.doesNotMatch(t, /Aucune/);
+  // erreurs manquées : la procédure et le point à relire, une seule fois chacun (le nom seul renvoyait à tout le document)
+  j.demarreReperer(['D02', 'D05', 'D13', 'D15', 'D18']); j.choix(j.partie.erreurs.find(e => e.d.id === 'D05').cibles[0]); j.bilan();
+  assert.match(document.querySelector('#bilan-contenu').innerHTML, /<h3>Procédures à revoir<\/h3><ul><li>PRO-OP-ITH-004, points 6, 11 et 12<\/li><li>PRO-OP-ITH-016, Encadré avant le point 1<\/li><li>STANDARD D'INSTALLATION SITES DE FORAGE \(MRI\), schéma/);
   // sans rien signaler à tort : note parfaite
   j.demarreReperer(['D01', 'D04', 'D07', 'D10', 'D16']); for (const e of j.partie.erreurs) j.choix(e.cibles[0]); j.bilan(); t = document.querySelector('#bilan-contenu').textContent;
   assert.match(t, new RegExp(`${tot} / ${tot} points`)); assert.match(t, /rien signalé sans raison/); assert.match(t, /Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort/);

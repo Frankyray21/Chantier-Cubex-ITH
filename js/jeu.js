@@ -59,6 +59,8 @@ export function aDeplacer(ordre) {
   });
   return R;
 }
+// d'où vient une règle : la procédure, puis son point (« 6, 11 et 12 » en est plusieurs)
+const refDe = r => [r.procedure, (/^\d+(,| et )/.test(r.point) ? 'points ' : /^\d/.test(r.point) ? 'point ' : '') + r.point];
 const pointDe = e => /points? \d+( et \d+)?/.exec(e.point)?.[0] || e.point, lePoint = e => (/^points/.test(pointDe(e)) ? 'les ' : 'le ') + pointDe(e);
 
 export class Jeu {
@@ -149,7 +151,7 @@ export class Jeu {
       <div class="fiche-tete g${d.gravite}"><span class="etiq">${trouvee ? 'Erreur trouvée' : 'Erreur manquée'}</span><span class="grav">Gravité ${d.gravite} · ${esc(GRAV[d.gravite])}</span></div>
       <h2>${esc(d.titre)}</h2>
       <p class="desc">${esc(d.description)}</p>
-      <section class="regle"><h3>La règle</h3><p class="ref">${esc(r.procedure)} · ${/^\d/.test(r.point) ? 'point ' : ''}${esc(r.point)}</p><blockquote>${esc(r.texte)}</blockquote>
+      <section class="regle"><h3>La règle</h3><p class="ref">${refDe(r).map(esc).join(' · ')}</p><blockquote>${esc(r.texte)}</blockquote>
         ${(d.regles_complementaires || []).map(x => `<p class="compl">${esc(x)}</p>`).join('')}</section>
       <section class="causerie"><h3>Question de causerie</h3><p class="q">${esc(d.question_causerie)}</p>
         <button class="sec" id="voir-rep">Voir la réponse attendue</button><p class="rep" hidden>${esc(d.reponse_attendue)}</p></section>`;
@@ -170,7 +172,7 @@ export class Jeu {
     const manquees = p.erreurs.filter(e => !e.trouvee), trouvees = p.erreurs.filter(e => e.trouvee);
     const V = lisReperer(); for (const e of manquees) V.revoir.add(e.d.id); ecritReperer(V); this.majMenu();
     const sans = `${p.rates} objet${p.rates > 1 ? 's' : ''} signalé${p.rates > 1 ? 's' : ''} sans raison`, enTout = this.trouveesEnTout(), N = this.dangers.length;
-    const procs = [...new Set(manquees.map(e => e.d.regle.procedure))];
+    const procs = [...new Set(manquees.map(e => refDe(e.d.regle).join(', ')))];   // avec le point : le nom seul renvoyait à la procédure au complet
     const min = Math.round((performance.now() - p.debut) / 60000);
     $('#bilan-contenu').innerHTML = `
       <h2>Bilan de la partie</h2>
@@ -178,7 +180,7 @@ export class Jeu {
       ${trouvees.length ? `<h3>Trouvées</h3><ul>${trouvees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       ${manquees.length ? `<h3>Manquées</h3><ul>${manquees.map(e => `<li><button class="lien" data-id="${e.d.id}">${esc(e.d.titre)}</button> <span class="g g${e.d.gravite}">Gravité ${e.d.gravite}</span></li>`).join('')}</ul>` : ''}
       <p class="aide">${[...new Set(p.erreurs.map(e => e.d.gravite))].sort().reverse().map(g => `Gravité ${g} : ${GRAV[g].toLowerCase()}.`).join(' ')}</p>
-      <h3>Procédures à revoir</h3><p>${procs.length ? procs.map(esc).join(', ') : p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>
+      <h3>Procédures à revoir</h3>${procs.length ? `<ul>${procs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${p.rates ? `Toutes les erreurs sont trouvées, mais ${sans} : revoyez les fiches ci-dessus, chacune dit à quoi reconnaître l'erreur.` : 'Aucune : toutes les erreurs ont été trouvées, sans rien signaler à tort.'}</p>`}
       <p class="aide">Touchez une erreur pour revoir sa fiche et sa question de causerie. ${enTout < N ? `Dans cet appareil : ${enTout} des ${N} erreurs du jeu déjà trouvées. Les autres sortiront en premier à la prochaine partie.` : `Dans cet appareil, les ${N} erreurs du jeu ont été trouvées.`}</p>`;
     $('#bilan').hidden = false; $('#hud').hidden = true;
     for (const b of document.querySelectorAll('#bilan .lien')) b.onclick = () => { const e = p.erreurs.find(e => e.d.id === b.dataset.id); $('#bilan').hidden = true; this.fiche(e.d, e.trouvee); this.retourBilan = true; };
