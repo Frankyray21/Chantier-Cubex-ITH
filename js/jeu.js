@@ -1,5 +1,6 @@
 // jeu.js : modes « Repérer les erreurs » et « Ordonner les étapes ».
 import { SCENARIOS, jouable, malPlace } from './dangers.js';
+import { DEPART } from './scene.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -109,7 +110,7 @@ export class Jeu {
     this.ch.asseoirTravailleurs();   // les travailleurs déplacés par les scénarios reprennent la hauteur du sol
     this.mode = 'reperer'; this.majHud();
     $('#hud').hidden = false; $('#accueil').hidden = true;
-    this.ctl.place(24.4, 0.4, Math.PI / 2);
+    this.ctl.place(...DEPART);
     const n = choisis.length;
     this.toast(n === 1 ? 'Une erreur se cache dans ce chantier. Touchez l\'objet fautif.'
       : `${['Aucune', 'Une', 'Deux', 'Trois', 'Quatre', 'Cinq'][n] || n} erreurs se cachent dans ce chantier. Touchez les objets fautifs.`, 4200);

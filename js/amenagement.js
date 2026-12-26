@@ -14,7 +14,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { poseLigne } from './boyaux_sol.js';
-import { Solide, SolidePieton } from './solides.js';
+import { Solide, SolidePieton, empriseSol, coinsSol, ecartSol } from './solides.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 import { creeConfirmation } from './demarrage.js';
@@ -26,6 +26,9 @@ const LIGNES = { hp: ['surcompresseur', 'cubex'], bp: ['r55', 'surcompresseur'],
 const RAD = Math.PI / 180;
 const CLE = 'chantierCubex.amenagement.v1';
 const BORNES = { xmin: 0.1, xmax: 36.4, zmin: -2.62, zmax: 2.62 };   // entre les treillis (± 2,74 m), sol de la galerie
+// (v82) Places d'origine changées (scene.js) : les compresseurs à 7 m de la foreuse, le ruban et ce qui est à l'entrée ont suivi.
+// PLACES dit pour lesquelles un aménagement est gardé ; BIDON : de combien (m) celui d'origine a avancé, ses copies partent de lui.
+const PLACES = 82, REPLACES = ['r55', 'surcompresseur', 'barricade', 'extincteur', 'trousse', 'bidon'], BIDON = 1.3;
 
 // axe de fonctionnement du RodBot (voir axeRodbot plus bas)
 const AXE_RODBOT = { pivot: [-0.81, 0, 0], r0: 1.9, r1: 3.02, angle: 165, haut: 2.4 };
@@ -68,13 +71,23 @@ export function ecartMat(ch, p, axe = ch.animCubex?.axe() || ch.mat) {
   const B = ch.mat || axe, dx = B.x - axe.x, dz = B.z - axe.z, l2 = dx * dx + dz * dz || 1;
   const t = Math.min(1, Math.max(0, ((p.x - axe.x) * dx + (p.z - axe.z) * dz) / l2)); return Math.hypot(p.x - axe.x - t * dx, p.z - axe.z - t * dz);
 }
+// Distance au sol (m) entre la foreuse, mât et tête compris, et une autre machine : d'un bord à l'autre (0 : elles se touchent)
+export function ecartForeuse(ch, o) {
+  const emprise = (x, r) => { const E = empriseSol(x, r); return E && coinsSol(E, r.matrixWorld); }, B = emprise(o, o);
+  const bord = (P, Q) => Math.min(...P.flatMap(p => Q.map((q, i) => {   // des coins de P aux côtés de Q
+    const r = Q[(i + 1) % 4], x = r.x - q.x, z = r.z - q.z, t = Math.min(1, Math.max(0, ((p.x - q.x) * x + (p.z - q.z) * z) / (x * x + z * z || 1)));
+    return Math.hypot(p.x - q.x - t * x, p.z - q.z - t * z);
+  })));
+  return Math.min(...[ch.cubex, ch.suitChariot, ch.suitMat].map(x => x && emprise(x, ch.cubex)).filter(A => A && B).map(A => (ecartSol(A, B) <= 0 ? 0 : Math.min(bord(A, B), bord(B, A)))));
+}
 // première personne à moins de 1,5 m du mât (PRO-OP-ITH-004, point 15), le joueur d'abord ; null : personne
 export function presDuMat(ch, axe, joueur) {
   const la = p => ecartMat(ch, p, axe) < 1.5;
   return la(joueur) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
 }
 
-export const metres = d => (d < 1.5 && +d.toFixed(1) >= 1.5 ? 'moins de 1,5' : d.toFixed(1).replace('.', ','));   // 1,48 m ne se lit pas « 1,5 m »
+// 1,48 m ne se lit pas « 1,5 m », ni 6,97 m « 7,0 m » : sous la règle (min), le nombre écrit ne l'atteint jamais
+export const metres = (d, min = 1.5) => (d < min && +d.toFixed(1) >= min ? `moins de ${min}` : d.toFixed(1)).replace('.', ',');
 // La règle vaut aussi PENDANT une manœuvre : distance du joueur au mât (m, écrite) s'il est à moins de 1,5 m, null sinon. Lui
 // seul marche pendant ce temps : l'aide et le foreur gardent la place contrôlée au lancement. axes : où est l'axe des tiges et,
 // quand le mât se relève ou se couche, où il se pose debout.
@@ -282,6 +295,7 @@ export class Amenagement {
     this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager');
     for (const e of this.liste.filter(x => x.aPoser)) this.pose(e);   // arrivé pendant une partie : posé maintenant
     this.majCatalogue(); this.majZones();
+    if (this.revenues) { this.revenues = false; this.toast('La place d\'origine des compresseurs et du ruban a changé : au moins 7 m entre la foreuse et un compresseur. Ils y sont revenus ; le reste de votre chantier est gardé.', 7000); }
   }
   ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; this.majZones(); }
 
@@ -418,15 +432,19 @@ export class Amenagement {
     r.updateMatrixWorld(true); this.recale(e); this.fin(e); this.distances(e, false);
   }
 
-  // place d'une personne (ou de la foreuse) : la distance au mât est mesurée et dite, avec sa règle. La barricade n'est pas
-  // mesurée : le coffre à outils du chantier est déjà à moins de 3 m du ruban, question posée à François.
+  // place d'une personne, d'un compresseur ou de la foreuse : la distance est mesurée et dite, avec sa règle. La barricade n'est
+  // pas mesurée ici : question posée à François.
   distances(e, confirme = true) {
-    const gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
-      .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: ecartMat(this.ch, x.racine.position) }));
-    if (!gens.length || !this.presents('cubex').length) return;
-    const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = metres(p.d), regle = '(PRO-OP-ITH-004, point 15)';
-    if (p.d < 1.5) this.toast(`${p.nom} à ${m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);
-    else if (confirme && e.type !== 'cubex') this.toast(`${p.nom} à ${m} m du mât : c'est correct. Il faut au moins 1,5 m quand une pièce bouge ${regle}.`, 3600);
+    if (!this.presents('cubex').length) return;
+    const foreuse = e.type === 'cubex', gens = x => x.type === 'foreur' || x.type === 'aide', proche = L => L.reduce((a, b) => (b.d < a.d ? b : a), { d: Infinity }), autour = f => this.liste.filter(x => x.racine.visible && (foreuse || x === e) && f(x));
+    const p = proche(autour(gens).map(x => ({ nom: TYPE[x.type].nom, d: ecartMat(this.ch, x.racine.position) }))), m = metres(p.d), regle = '(PRO-OP-ITH-004, point 15)';
+    if (p.d < 1.5) { this.toast(`${p.nom} à ${m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600); return; }
+    if (gens(e)) { if (confirme && p.d < Infinity) this.toast(`${p.nom} à ${m} m du mât : c'est correct. Il faut au moins 1,5 m quand une pièce bouge ${regle}.`, 3600); return; }
+    // (v82) 7 m entre la foreuse et un compresseur : le standard nomme le surcompresseur, la procédure 007 le compresseur
+    const c = proche(autour(x => TYPE[x.type].cat === 'Compresseurs').map(x => ({ type: x.type, nom: TYPE[x.type].nom, d: ecartForeuse(this.ch, x.racine) })));
+    if (c.d === Infinity || (c.d >= 7 && (foreuse || !confirme))) return;
+    const dit = `${c.nom} à ${metres(c.d, 7)} m de la foreuse`, source = c.type === 'surcompresseur' ? 'Standard de positionnement des équipements' : 'PRO-OP-ITH-007, point 6';
+    this.toast(c.d < 7 ? `${dit} : trop près. Il faut au moins 7 m entre les deux (${source}).` : `${dit} : c'est correct. Il faut au moins 7 m (${source}).`, c.d < 7 ? 5600 : 3600);
   }
 
   // pose l'équipement au sol, devant le visiteur, à la première place libre (sans chevaucher un autre équipement)
@@ -436,7 +454,7 @@ export class Amenagement {
     const av = new THREE.Vector3(); this.cam.getWorldDirection(av); av.y = 0;
     if (av.lengthSq() < 1e-6) av.set(-1, 0, 0); av.normalize();
     const cote = new THREE.Vector3(-av.z, 0, av.x);
-    const autres = this.liste.filter(x => x !== e && x.racine.visible && x.racine.parent).map(x => boite(x.racine));
+    const autres = [...this.liste.filter(x => x !== e && x.racine.visible && x.racine.parent).map(x => x.racine), ...this.fixes()].map(o => boite(o));
     const moi = new THREE.Vector3(this.cam.position.x, 0.5, this.cam.position.z);
     const d0 = Math.max(t.x, t.z) / 2 + 1.2;
     let choix = null;
@@ -589,7 +607,7 @@ export class Amenagement {
   // ---------- sauvegarde dans ce navigateur ----------
   etat() {
     const arr = v => v.toArray().map(n => Math.round(n * 1e4) / 1e4);
-    const o = { e: {}, a: [] };
+    const o = { places: PLACES, e: {}, a: [] };
     for (const e of this.liste) {
       const c = e.travailleur && e.choisie ? e.choisie : { p: e.racine.position, q: e.racine.quaternion };
       const s = { p: arr(c.p), q: arr(c.q), v: e.racine.visible, ...(e.aPoser && { aPoser: true }) };
@@ -604,8 +622,16 @@ export class Amenagement {
   async restaure() {
     let o = null; try { o = JSON.parse(localStorage.getItem(CLE) || 'null'); } catch (_) { o = null; }
     if (!o) return;
-    const applique = (e, s) => { e.racine.position.fromArray(s.p); e.racine.quaternion.fromArray(s.q); e.racine.visible = s.v !== false; };
+    // (v82) gardé avant que les places d'origine changent : les compresseurs, le ruban et ce qui l'entoure prennent leur nouvelle
+    // place ; ce que la personne a ajouté ou mis ailleurs y reste, une copie du bidon aussi (sa place part de celui d'origine)
+    const vieux = o.places !== PLACES, neuve = e => vieux && REPLACES.includes(e.id);
+    const applique = (e, s) => {
+      e.racine.visible = s.v !== false; if (neuve(e)) return;
+      e.racine.position.fromArray(s.p); e.racine.quaternion.fromArray(s.q);
+      if (vieux && s.type === 'bidon') e.racine.position.sub(new THREE.Vector3(BIDON, 0, 0).applyQuaternion(e.racine.quaternion));
+    };
     for (const e of this.liste) if (!e.ajoute && o.e?.[e.id]) applique(e, o.e[e.id]);
+    this.revenues = this.liste.some(e => { const s = o.e?.[e.id]; return s && neuve(e) && (Math.hypot(...s.p) > 0.01 || Math.abs(s.q[3]) < 0.9999); });   // dit au prochain « Aménager »
     // équipement ajouté puis retiré (v === false) : rien à recharger. (v81) Modèle qui n'arrive pas (réseau coupé) : l'équipement
     // reste dans la place gardée, et il revient à un prochain démarrage ; il en sortait pour de bon.
     // (v82) Arrivé en pleine partie, puis jeu fermé (aPoser) : il attend toujours, caché, le prochain « Aménager » ; il était oublié.
@@ -613,8 +639,23 @@ export class Amenagement {
     for (const s of [...this.attendus]) {
       const e = await this.cree(s.type); if (e) { applique(e, s); e.aPoser = !!s.aPoser; this.attendus.splice(this.attendus.indexOf(s), 1); }
     }
+    if (vieux) for (const e of this.liste) if (e.racine.visible && !neuve(e)) this.degage(e);
     this.fin(); this.majCatalogue();
   }
+  // Un équipement ou une personne là où un compresseur, le ruban, le conteneur, les barils ou le coffre viennent d'arriver : glissé
+  // le long de la galerie jusqu'à la première place libre, jamais sur le visiteur (sa place de départ).
+  degage(e) {
+    const B = o => boite(o).expandByScalar(-0.02), r = e.racine, b = e.travailleur ? new THREE.Box3().setFromCenterAndSize(r.position.clone().setY(1), new THREE.Vector3(0.5, 1.8, 0.5)) : B(r);
+    const neufs = [...this.liste.filter(x => x !== e && REPLACES.includes(x.id)).map(x => x.racine), ...this.fixes()].filter(o => o.visible).map(B); if (!neufs.some(n => n.intersectsBox(b))) return;
+    const tous = [...neufs, ...this.liste.filter(x => x !== e && !REPLACES.includes(x.id) && x.racine.visible).map(x => B(x.racine))].map(n => n.clone().expandByScalar(0.15));   // sans les frôler
+    const [X, Z] = this.ch.depart || []; if (X) tous.push(new THREE.Box3(new THREE.Vector3(X - 0.9, 0, Z - 0.9), new THREE.Vector3(X + 0.9, 2, Z + 0.9)));
+    for (let k = 1; k < 300; k++) {
+      const c = b.clone().translate(new THREE.Vector3((k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25, 0, 0));
+      if (c.min.x > BORNES.xmin && c.max.x < BORNES.xmax && !tous.some(n => n.intersectsBox(c))) { r.position.x += c.min.x - b.min.x; return; }
+    }
+  }
+  // le conteneur, les barils et le coffre restent où ils sont : rien ne se pose dedans
+  fixes() { return ['conteneurRouge', 'paletteBarils', 'coffreITH'].map(k => this.ch[k]).filter(Boolean); }
 
   /** La place est celle du départ : rien d'ajouté, de retiré, de déplacé ni de tourné par le joueur. */
   dOrigine() {

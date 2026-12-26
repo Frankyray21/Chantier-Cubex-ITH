@@ -284,12 +284,14 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   function vue(M) {
     const R = racine(M); if (!R) return;
     const b = boite(R), c = b.getCenter(new THREE.Vector3()), dim = b.getSize(new THREE.Vector3());
-    // Les compresseurs occupent toute la largeur de la galerie, côte à côte : on les regarde par le bout, du côté du
-    // passage (vers la barricade, +x), un peu décalé vers l'axe de la galerie et légèrement en hauteur.
-    const libreX = c.x + dim.x / 2 + 3.0 < 21 ? 1 : -1;
-    const pos = new THREE.Vector3(libreX > 0 ? b.max.x + 2.7 : b.min.x - 2.7, 0, c.z * 0.55);
-    pos.z = Math.max(-2.2, Math.min(2.2, pos.z));
-    const cible = new THREE.Vector3(c.x + libreX * dim.x * 0.25, c.y * 0.8, c.z);
+    // D'où la regarder : par le bout, côté entrée ; de trois quarts, depuis l'allée, côté foreuse ; par l'autre bout. La première
+    // place libre d'où rien ne la cache : le R-55 derrière le surcompresseur, une personne, le conteneur (js/plan.js fait de même).
+    const vers = c.z > 0 ? -1 : 1, z0 = c.z * 0.55, flanc = vers > 0 ? b.max.z : b.min.z, autres = (ch.obstacles?.() || ch.solides || []).filter(s => { let v = s.repere; while (v && v !== R) v = v.parent; return !v; });
+    const places = [[b.max.x + 2.7, z0, 1], [b.min.x - 1, flanc + vers * 1.1, -1], [b.min.x - 2.7, z0, -1]].map(([x, z, bout]) => ({ x, z: Math.max(-2.2, Math.min(2.2, z)), bout }));
+    const vueLibre = ({ x, z, bout }) => x > 0.4 && x < 36.2 && !autres.some(s => s.touche(x, z, 0.3)) && [b.min.z, c.z, b.max.z].every(cz => {   // vers le milieu et les deux coins du bout regardé
+      const cx = bout > 0 ? b.max.x : b.min.x; for (let k = 1; k < 20; k++) if (autres.some(s => s.touche(x + (cx - x) * k / 20, z + (cz - z) * k / 20, 0.05))) return false; return true;
+    });
+    const { x, z, bout } = places.find(vueLibre) || places[0], pos = new THREE.Vector3(x, 0, z), cible = new THREE.Vector3(c.x + bout * dim.x * 0.25, c.y * 0.8, c.z);
     const v = cible.clone().sub(pos); v.y = cible.y - 1.75;
     ctl.oeil = 1.75; ctl.place(pos.x, pos.z, Math.atan2(-v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z)));
     ctl.maj(0);

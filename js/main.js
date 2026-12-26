@@ -1,7 +1,7 @@
 // main.js : démarrage, boucle de rendu, choix d'objet au clic, bandeau d'invite près de l'objet visé.
 import * as THREE from '../vendor/three.module.min.js';
 import './rapide.js';   // (v72) en premier : calculs par sommet de three sans un appel par sommet, mêmes résultats
-import { Chantier, U } from './scene.js';
+import { Chantier, U, DEPART } from './scene.js';
 import { Controles } from './controles.js';
 import { Jeu } from './jeu.js';
 import { Amenagement, presDuMat, entreZone } from './amenagement.js';
@@ -278,7 +278,7 @@ function prepareRenduDirect() {
   const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile: tablette }); window.__cubex.arro = arro;
   await arro.prepare().catch(e => console.warn('arrosage non préparé :', e));
   majOmbres();
-  ctl.place(24.4, 0.4, Math.PI / 2);
+  ctl.place(...DEPART);
   // (v56) mémoire graphique : images en double partagées partout ; sur tablette et téléphone, résolution selon l'objet
   dem.progres('Préparation de l’affichage… textures.');
   try { window.__cubex.textures = adapteTextures(ch.scene, { mobile, budgetMo: legere ? 220 : 480 }); } catch (e) { console.warn('textures non adaptées :', e); }

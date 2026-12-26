@@ -12,7 +12,8 @@ const POSTES = [
   { nom: 'Boyau d\'arrosage', obj: ch => ch.scene.getObjectByName('Lance_Arrosage'), d: 1.5 },
   { nom: 'Chariot à marteau', obj: ch => ch.acteurs.chariot?.objet, d: 1.8 },
   { nom: 'Compresseur R-55', obj: ch => ch.acteurs.r55?.objet, d: 2.6 },
-  { nom: 'Surcompresseur', obj: ch => ch.acteurs.surcompresseur?.objet, d: 2.6 },
+  // le R-55 est derrière lui, côté entrée : on le regarde de l'allée, côté foreuse
+  { nom: 'Surcompresseur', obj: ch => ch.acteurs.surcompresseur?.objet, d: 2.6, vue: [-1, 0.6] },
   // au mur de droite, face à la galerie : on se place devant, à portée de main des cadenas
   { nom: 'Cadenassage 600 V', obj: ch => ch.acteurs.cadenassage?.objet, d: 2.0, vue: [-0.2, 1] },
   { nom: 'Barricade (entrée)', obj: ch => ch.acteurs.barricade?.objet, d: 2.4 },

@@ -2,15 +2,16 @@
 import numpy as np, json, sys
 G = np.array([0, -9.81, 0]); DT = 1/60
 
-BOITES = [  # (min, max) des obstacles, en m (repère three du jeu)
-  ((13.40, 0, -2.50), (17.20, 2.03, -0.42)),    # surcompresseur R-55 Booster (chariot, v26 ; v44 : -2,0 m)
-  ((12.75, 0, -0.37), (16.57, 2.12, 1.57)),     # R-55 (v44 : -2,0 m)
+BOITES = [  # (min, max) des obstacles, en m (repère three du jeu) ; v82 : compresseurs à 7 m et plus de la foreuse
+  ((14.60, 0, -2.50), (18.40, 2.03, -0.42)),    # surcompresseur R-55 Booster (chariot)
+  ((17.71, 0, -0.37), (21.53, 2.12, 1.57)),     # R-55
+  ((11.98, 0, 1.57), (13.62, 1.74, 2.63)),      # conteneur rouge
+  ((13.75, 0, 1.32), (15.05, 1.18, 2.62)),      # palette de barils
+  ((15.23, 0, 1.60), (16.56, 1.92, 2.64)),      # coffre à outils
   ((1.95, 0, -1.32), (7.1, 3.4, 0.5)),          # Cubex (corps)
   ((1.13, 0, -0.9), (1.95, 0.6, 0.5)),          # Cubex (arrière bas)
-  ((7.43, 0, -2.65), (8.77, 1.78, -1.94)),      # armoire 600 V
-  ((7.53, 0.44, -1.95), (8.05, 1.45, -1.70)),   # porte vitrée ouverte
   ((6.95, 0, -2.38), (7.29, 0.38, -2.06)),      # chaudière de graisse
-  ((17.45, 0, -2.42), (17.75, 0.41, -2.22)),    # bidon (v44)
+  ((18.75, 0, -2.42), (19.05, 0.41, -2.22)),    # bidon
   ((-0.06, 0, -2.51), (1.16, 0.12, -1.29)),     # couvercle de monterie
   ((11.78, 0, -0.26), (12.45, 1.8, 0.4)),       # aide-foreur
 ]

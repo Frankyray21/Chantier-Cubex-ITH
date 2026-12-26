@@ -1235,6 +1235,14 @@ Menu « Aménager la place de travail » ou bouton « Aménager » en visite lib
 Bouton « Supprimer de la scène » au-dessus de l'équipement choisi (v29). Une seule foreuse par scène. Un équipement retiré est rangé, pas détruit. L'aménagement est gardé dans le navigateur
 (« Remettre le chantier d'origine » l'efface). RodBot LP v6 et R-110 : modeles/SM_RodBot_LP_v6.glb (allégé, 144 k triangles)
 et modeles/SM_Compresseur_R110.glb, chargés seulement quand on les ajoute.
+Places d'origine (v82) : le R-55 et le surcompresseur sont à 7 m au moins de la foreuse (10,4 et 7,4 m de carrosserie à carrosserie ; 7,1 m
+entre le surcompresseur et la boucle de boyau du mât), comme le demandent le Standard de positionnement des équipements (surcompresseur) et PRO-OP-ITH-007, point 6
+(compresseur) ; ils étaient à 5,2 et 5,9 m de cette boucle. Le R-55 est derrière le surcompresseur ; le conteneur, les barils et le coffre à outils sont contre la
+paroi, à côté du surcompresseur ; le ruban, l'extincteur, la trousse et l'arrivée du visiteur ont avancé de 3,1 m vers l'entrée. Le ruban est à 3,1 m du R-55 ;
+l'erreur D01 le met à 1 m du R-55, comme le dit sa fiche, à 6 m du coffre. « Aménager » mesure et dit la distance d'un compresseur à la foreuse (7 m), comme
+celle d'une personne au mât (1,5 m). Un chantier gardé avant la v82 : les compresseurs, le ruban, l'extincteur, la trousse et le bidon prennent
+leur nouvelle place d'origine, et « Aménager » le dit une fois s'ils avaient été déplacés ; le reste garde la sienne, glissé le long de la
+galerie s'il se trouvait dans une machine. Essais : `node --test essais/places.test.mjs`.
 Boyaux au sol (v30) : ils suivent en temps réel une machine déplacée (bouts rigides sur 0,9 m, le reste glisse au sol) et sont débranchés (cachés) avec une machine retirée. Trajets : `donnees/boyaux_sol.json`, faits par `python3 outils/routes_boyaux_sol.py donnees/boyaux_sol.json bouts` (`hp`, `bp` : lignes à redraper, plusieurs minutes chacune ; `bouts` : rien n'est redrapé). Après la v81, les bouts des boyaux d'air et tout le boyau d'eau sont des courbes souples, redessinées à chaque passage : aucun coude de moins de 16,5 cm de rayon (choisi à l'oeil, le minimum du fabricant n'est pas dans nos sources), aucun bout droit qui pend. Après la v79, le boyau basse pression ne passe plus à travers lui-même ni à travers le joint haute pression, et le long boyau haute pression n'a plus de petit zigzag (`deplisse`). RodBot (v33) : zones au sol sans texte — rouge = atteint par le bras télescope rentré (1,9 m), orange = télescope sorti (3,02 m), limite rayée rouge et blanc, rien dans les 30° hors butées (± 165°) ; axe du bras en tirets blancs, axe de pivot jaune et noir.
 
 Chariot à marteau (v35, js/chariot.js) : en visite libre, une icône jaune flotte au-dessus du chariot (ou toucher le chariot

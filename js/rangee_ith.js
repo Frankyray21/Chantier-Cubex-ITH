@@ -1,5 +1,5 @@
 // rangee_ith.js : équipements de la place de travail type « Typical Cubex Work Place » (dessin M.R.I.), contre la paroi +Y :
-// support grillagé au front (pile de panneaux de grillage de la cage, pieces-3d grillage-cage), puis après le R-55 :
+// support grillagé au front (pile de panneaux de grillage de la cage, pieces-3d grillage-cage), puis à côté du surcompresseur :
 // conteneur rouge, palette de rétention avec trois barils, coffre à outils ITH (pieces-3d coffre-dd, dessin 087).
 // Le conteneur, la palette, les barils et le support sont construits ici (pas de modèle pieces-3d) : tôles pliées,
 // charnières, poignées, cerclages des barils, caillebotis de la palette. Peinture rouge usée et sale (jamais pâle).
