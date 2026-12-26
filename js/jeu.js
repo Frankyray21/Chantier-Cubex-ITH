@@ -104,7 +104,7 @@ export class Jeu {
   trouveesEnTout() { const V = lisReperer(); return this.dangers.filter(d => V.trouvees.has(d.id)).length; }
 
   demarreReperer(ids) {
-    this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
+    this.oublieMessages(); this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     const choisis = ids ? ids.map(id => this.dangers.find(d => d.id === id)) : this.tire(5);
     this.partie = { erreurs: choisis.map(d => ({ d, cibles: SCENARIOS[d.id].cibles.slice(), trouvee: false })), rates: 0, debut: performance.now() };
     for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) { e.cibles = r; e.d = { ...e.d, description: e.d.description_variante || e.d.description }; } }   // variante jouée : la fiche décrit celle-là
@@ -188,7 +188,7 @@ export class Jeu {
 
   // ---------------- Ordonner ----------------
   demarreOrdonner() {
-    this.mode = 'ordonner'; this.ctl.actif = false;
+    this.oublieMessages(); this.mode = 'ordonner'; this.ctl.actif = false;
     $('#accueil').hidden = true; $('#ordonner').hidden = false; $('#ord-resultat').textContent = '';
     this.ordre = melange(this.etapes.slice()); this.essais = 0;
     this.dessineCartes(null);
@@ -277,6 +277,8 @@ export class Jeu {
   // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
   // quand elle arrive, on regarde la machine, pas le texte
   toast(t, ms = 2600, perime = null) { t = fr(t); affiche(t, dureeMessage(t, ms), perime); }
+  /** On change d'endroit (menu, activité, nouvelle partie) : les messages de celui qu'on quitte partent avec lui. « Cinq erreurs se cachent… » se lisait encore à la console, à la place de sa consigne. */
+  oublieMessages() { while (messages.length) retire(messages[0]); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();

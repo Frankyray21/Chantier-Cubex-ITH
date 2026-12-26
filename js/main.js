@@ -272,7 +272,7 @@ function prepareRenduDirect() {
   const eq = installeEquipements(ch, ctl, am, { camera, majOmbres, toast: (t, ms) => jeu.toast(t, ms),
     onMenu: () => { if (jeu.mode === 'equipements') { jeu.mode = 'visite'; $('#hud-visite').hidden = false; } } });
   window.__cubex.eq = eq; window.__cubex.horsLigne = horsLigne;
-  const ent = new Entretien(ch, ctl, { camera, fiche: ficheEntretien, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => jeu.accueil() });
+  const ent = new Entretien(ch, ctl, { camera, fiche: ficheEntretien, toast: (t, ms) => jeu.toast(t, ms), onMenu: () => { jeu.oublieMessages(); jeu.accueil(); } });
   window.__cubex.ent = ent;
   // arrosage (v46) : bourrelet de cuttings lavable au collet du trou en cours, eau qui coule sur le sol, boyau d'arrosage
   const arro = new Arrosage(ch, ctl, { camera, renderer, toast: (t, ms) => jeu.toast(t, ms), mobile: tablette }); window.__cubex.arro = arro;
@@ -474,7 +474,7 @@ function prepareRenduDirect() {
   const etiquette = am.onFin = () => { $('#hud-visite .pastille').textContent = 'Visite libre : ' + (enTransport ? ch.repliCubex?.replie() === false ? 'Cubex, mât relevé' : 'Cubex en position de transport' : am.modifie() ? 'chantier modifié' : 'chantier conforme'); };
   const visite = (transport) => {
     if (ch.repliCubex && !ch.repliCubex.modeTransport(transport) && transport) { repart('btn-transport', 'Cubex en transport'); return; }
-    enTransport = transport; etiquette();
+    jeu.oublieMessages(); enTransport = transport; etiquette();
     jeu.mode = 'visite'; $('#accueil').hidden = true; $('#hud-visite').hidden = false; ctl.actif = true;
   };
   $('#btn-visite').onclick = () => visite(false);
@@ -498,7 +498,7 @@ function prepareRenduDirect() {
   $('#btn-entretien').onclick = () => {
     if (ac?.enCours() || rc?.enCours()) { jeu.toast('Manœuvre en cours : attendez qu\'elle finisse.', 3200); return; }
     if (!am.presents('cubex').length) { jeu.toast('La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».', 3600); return; }
-    jeu.mode = 'entretien'; $('#hud-visite').hidden = true; bandeau.hidden = true; ent.ouvre();
+    jeu.oublieMessages(); jeu.mode = 'entretien'; $('#hud-visite').hidden = true; bandeau.hidden = true; ent.ouvre();
   };
   $('#btn-simuler').onclick = () => simuler();
   if (!ch.repliCubex) $('#btn-transport').hidden = true;
@@ -506,12 +506,12 @@ function prepareRenduDirect() {
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
   const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click(), toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.pas = pas;
-  const marteau = serie => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
+  const marteau = serie => { jeu.oublieMessages(); jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
   $('#btn-marteau').onclick = () => marteau();
   $('#btn-terminer').onclick = () => jeu.bilan();
   $('#btn-fiche-ok').onclick = () => { jeu.fermeFiche(); if (jeu.retourBilan) { jeu.retourBilan = false; $('#bilan').hidden = false; ctl.actif = false; } };
   $('#btn-rejouer').onclick = () => { $('#bilan').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
-  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
+  for (const b of document.querySelectorAll('.btn-accueil')) b.onclick = () => { jeu.oublieMessages(); if (eq.ouvert) eq.ferme(true); ent.ferme(); $('#hud-visite').hidden = true; am.ferme(); pil?.ferme(); jeu.accueil(); ch.repliCubex?.modeTransport(false); };
   // piloter la Cubex depuis sa console (v43) : vue de l'opérateur, console IP67 en bas de l'écran
   const piloter = (transport) => {
     if (!pil) return;
@@ -521,7 +521,7 @@ function prepareRenduDirect() {
     if (ch.pilote.prend && transport !== undefined && !!transport !== !!ch.pilote.s.transport) { repart(depart, nom, `Pour continuer, touchez « ${autre} ». `); return; }
     // cycle de tiges commencé avec le bouton, puis au repos : attendre n'y change rien (prendConsole)
     if (!ch.pilote.prend && !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || ac?.derniere())) { repart(depart, nom); return; }
-    if (!pil.ouvre(transport)) return;
+    jeu.oublieMessages(); if (!pil.ouvre(transport)) return;
     $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true;
     jeu.mode = 'pilote'; ctl.actif = true;
   };
@@ -533,7 +533,7 @@ function prepareRenduDirect() {
     empeche: () => am.presents('cubex').length ? null : 'La foreuse est retirée de la scène : remettez-la avec « Aménager la place de travail ».',
     commence: () => !ac?.enCours() && !rc?.enCours() && (ac?.temps() > 0 || !!ac?.derniere()),
     repart: id => recharge(id, { 'btn-piloter-ajout': 'Ajouter une tige', 'btn-piloter-transport': 'Mât couché' }[id] || 'Train dans le trou'),
-    entre: () => { if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
+    entre: () => { jeu.oublieMessages(); if (!pil.ouvre(false, true)) return; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; jeu.mode = 'pilote'; ctl.actif = true; } });
   $('#btn-verifier').onclick = () => jeu.verifieOrdre();
   $('#btn-melanger').onclick = () => jeu.demarreOrdonner();
   if (matchMedia('(pointer: coarse)').matches) $('#manette').hidden = false;
