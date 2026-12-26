@@ -13,6 +13,11 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
   vérifie), et l'on n'ajoute jamais d'entrée à l'historique en réponse à Retour : Chrome la sauterait.
 - Lampes (`js/halos.js`) : plus de cône blanc dessiné dans l'air sous les projecteurs, ni de boule de lumière autour des
   ampoules et des casques. La lampe allumée et son éblouissement restent, pareils sur téléphone, tablette et ordinateur.
+- Acier et peinture neufs, un peu sales, jamais orangés (`js/acier.js`) : le rack à tiges, la plaque jaune au front de la
+  foreuse (couvercle de monterie), les casings, le couvercle de trou, la boîte de cadenassage, le trépied de balisage, les
+  casse-bits, les bits, le marteau et le train de tiges, le treillis et les plaques de boulon. Les tiges restent jaunes.
+  Les textures rouillées des modèles sont remplacées au chargement par une petite image par teinte, faite sur place ; les
+  fichiers des modèles ne changent pas. Un nouveau modèle rouillé s'ajoute à la liste `TEINTES` ou `EN_GRIS`.
 
 ## Rondes d'améliorations (v81)
 

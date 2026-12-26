@@ -511,10 +511,10 @@ export function calculeGalerie({ pas = 0.07, ancres = [], forage = null } = {}) 
       const p = P[j0 + j], t = T[i * mj + j] + dessus;
       fp.push(X(i), p.y + p.ny * t, p.z + p.nz * t);
       fu.push((X(i) - xa + phU) / 0.4, (p.s + phV) / 0.4);
-      // galvanisé terni, rouille par plaques et coulures
+      // galvanisé neuf, terni par plaques et coulures de boue grise (v82 : jamais de rouille)
       const x = X(i), rr = ss(0.5, 0.85, fbm(x * 0.9 + f, p.y * 1.4, p.z * 0.9, 3));
       const pous = 0.75 + 0.25 * fbm(x * 3, p.y * 3, p.z * 3, 2);
-      fc.push(pous * (1 - rr) + rr * 0.55, pous * (1 - rr) + rr * 0.33, pous * (1 - rr) + rr * 0.2);
+      const c = pous * (1 - rr) + rr * 0.38; fc.push(c, c, c);
     }
     const nl = lignes.length;
     for (let a = 0; a < cols.length - 1; a++) for (let b = 0; b < nl - 1; b++) { const q = a * nl + b; fi.push(q, q + 1, q + nl, q + 1, q + nl + 1, q + nl); }
@@ -537,7 +537,7 @@ export function calculeGalerie({ pas = 0.07, ancres = [], forage = null } = {}) 
     q.setFromUnitVectors(up, nrm); q2.setFromAxisAngle(up, h3(n, 3, 9) * Math.PI / 2); q.multiply(q2);
     pp.set(X(b.i), p.y + p.ny * (t - 0.003), p.z + p.nz * (t - 0.003));
     mtx.compose(pp, q, one); mtx.toArray(matrices, n * 16);
-    const ru = h3(n, 4, 9); cc.setRGB(1, 1, 1); if (ru > 0.6) cc.setRGB(0.85, 0.62, 0.45); else if (ru < 0.25) cc.setRGB(0.7, 0.7, 0.7);
+    const ru = h3(n, 4, 9); cc.setRGB(1, 1, 1); if (ru > 0.6) cc.setRGB(0.85, 0.85, 0.85); else if (ru < 0.25) cc.setRGB(0.7, 0.7, 0.7);
     cc.toArray(couleurs, n * 3);
   });
   libereMemoires();   // (v72) la mémoire des hachages n'a servi qu'à la construction

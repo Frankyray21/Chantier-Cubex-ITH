@@ -58,7 +58,9 @@ const boites = c => (c.ancres || []).map(([a, b]) => new THREE.Box3(new THREE.Ve
 const options = c => ({ pas: c.pas, ancres: boites(c), forage: c.forage || null });
 // empreintes de la galerie de la version 76 (construitGalerie d'un seul tenant), relevées avant de la séparer en deux
 // temps. Elles tiennent aux sinus du moteur V8 (node, Chrome, Edge, Android) : le bruit du roc en dépend au dernier bit.
-const V76 = { nu: '701f2dd68c333fdc', ancres: 'eb2e7b46525d3830', tablette: '9863e5d97065cfd3', ordinateur: '157202b341ea0c21' };
+// (v82) relevées de nouveau : seules les couleurs du treillis et des plaques de boulon ont changé (gris au lieu de rouille),
+// comparées tableau par tableau à la version 81 ; le roc, les places et les formes sont restés les mêmes, au bit près.
+const V76 = { nu: 'b4c5c4400cfc6a1c', ancres: 'a1fc509d2ddec8b4', tablette: '8dee9ee27f590f93', ordinateur: 'e48edfd0bf7a7f8b' };
 
 test('galerie : calcul puis montage donnent les maillages de la version 76, octet pour octet', () => {
   for (const [nom, c] of Object.entries(CAS)) {

@@ -7,7 +7,7 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { mat as p3dMat, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
+import { mat as p3dMat, withFinish, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 import { enFloat32 } from './rapide.js';
@@ -21,6 +21,7 @@ import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
+import { remetANeuf, trainNeuf } from './acier.js';
 import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
@@ -232,6 +233,7 @@ export class Chantier {
     const g = await this.loader.parseAsync(buf, M);   // M : les images communes sont rangées à côté des modèles
     if (this.imageAbsente) { const u = this.imageAbsente; this.imageAbsente = null; throw new TypeError('fetch : ' + u); }
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    remetANeuf(g.scene);
     this.fusionnePrimitives(g);
     return g;
   }
@@ -313,6 +315,7 @@ export class Chantier {
     // La foreuse attend dans son état de départ ; c'est le joueur qui lance le dévissage (bouton ou touche sur la foreuse).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
+    if (anim) trainNeuf(anim.extra, withFinish);   // (v82) le train de tiges aussi est neuf et un peu sale
     // Repli du mât pour le transport (option du joueur) : bascule sur le tourillon, avance d'extension (cubex-transport.js).
     const repli = mat14 ? R.animerTransport(m.root) : null;
     // (v68) Nœuds que les animations déplacent (cubex-mat.js, cubex-transport.js, cycle.js), rangés par corps rigide :
