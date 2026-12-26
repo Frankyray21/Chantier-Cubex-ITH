@@ -18,6 +18,7 @@ import { Solide, SolidePieton, empriseSol, coinsSol, ecartSol } from './solides.
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 import { creeConfirmation } from './demarrage.js';
+import { fr } from './typo.js';
 
 // lignes de boyaux au sol (boyaux_sol.js) et bout du câble 600 V (electricite.js) : machine du départ, machine de
 // l'arrivée (null = mur, fixe)
@@ -315,7 +316,7 @@ export class Amenagement {
       const ligne = document.createElement('div'); ligne.className = 'am-ligne' + (n ? ' present' : '');
       const nom = document.createElement('button'); nom.className = 'am-nom lien';
       nom.innerHTML = `<span></span><small>${n ? `Dans la scène${t.max > 1 ? ` : ${n} / ${t.max}` : ''}` : 'Rangé'}</small>`;
-      nom.firstChild.textContent = t.nom;
+      nom.firstChild.textContent = fr(t.nom);
       nom.title = n ? 'Choisir cet équipement' : 'Pas dans la scène';
       nom.disabled = !n;
       nom.onclick = () => { const e = this.presents(t.id).at(-1); if (e) { this.choisit(e); this.toast(`${t.nom} : glissez-le au sol, ou « Devant moi ».`, 2600); } };
@@ -333,7 +334,7 @@ export class Amenagement {
     const e = this.sel, z = this.zoneSel;
     z.hidden = !e;
     if (!e) { this.cadre.visible = false; return; }
-    z.querySelector('b').textContent = TYPE[e.type].nom;
+    z.querySelector('b').textContent = fr(TYPE[e.type].nom);
     this.majCadre();
   }
   // bouton « Supprimer de la scène » à côté de l'équipement : au-dessus du centre du haut de sa boîte, à chaque image

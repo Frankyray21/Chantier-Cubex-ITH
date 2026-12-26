@@ -599,27 +599,27 @@
 <div id="chargement"><div style="text-align:center;max-width:34em"><div id="charge-txt">Chargement du chantier…</div><div id="barre"><i></i></div><button id="charge-recharge" type="button" hidden style="margin-top:16px">Recharger le jeu</button></div></div>
 <script>
 // premier chargement dans cet appareil : le poids se lit dès la première image, avant que rien ne parte (même nombre que POIDS_MO, js/main.js)
-try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-deja-charge')) document.getElementById('charge-txt').textContent = 'Premier chargement : 63 Mo à télécharger, de préférence en Wi-Fi.'; } catch (_) { }
+try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-deja-charge')) document.getElementById('charge-txt').textContent = 'Premier chargement\u00a0: 63\u00a0Mo à télécharger, de préférence en Wi-Fi.'; } catch (_) { }
 </script>
 
 <div id="accueil" hidden>
   <div class="panneau">
     <h1>Chantier Cubex ITH <small style="font-size:max(12px,.5em);opacity:.8">v82</small></h1>
     <div id="accueil-charge" hidden><span id="accueil-charge-txt">Chargement du chantier…</span><button id="accueil-charge-oui" type="button" hidden></button><div class="barre"><i></i></div></div>
-    <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004). Visite du chantier et jeux de causerie SST.</p>
+    <p>Forage long-trou ITH avec la Cubex MRI 5200 (PRO&#8209;OP&#8209;ITH&#8209;004). Visite du chantier et jeux de causerie SST.</p>
     <div class="choix">
       <button id="btn-reperer">Repérer les erreurs<small>Cinq erreurs cachées dans le chantier. Trouvez-les, lisez la règle et la question de causerie.</small></button>
       <button id="btn-ordonner" class="sec">Ordonner les étapes<small>Remettez les 20 étapes de mise en place dans l'ordre de la procédure.</small></button>
       <button id="btn-visite" class="sec">Visiter librement<small>Le chantier, sans erreur cachée. Prenez le boyau d'arrosage à la paroi pour laver la foreuse et chasser les cuttings du collet.</small></button>
-      <button id="btn-amenager" class="sec">Aménager la place de travail<small>Catalogue des équipements : ajoutez-les, glissez-les au sol, tournez-les ou retirez-les.</small></button>
-      <div id="btn-piloter" role="button" tabindex="0" class="piloter"><b>Piloter la Cubex</b><small>Console IP67 d'après la photo du manuel (F22) : remontez les tiges une à une jusqu'au rack, ou ajoutez-en une.</small>
+      <button id="btn-amenager" class="sec">Aménager la place de travail<small>Catalogue des équipements&nbsp;: ajoutez-les, glissez-les au sol, tournez-les ou retirez-les.</small></button>
+      <div id="btn-piloter" role="button" tabindex="0" class="piloter"><b>Piloter la Cubex</b><small>Console IP67 d'après la photo du manuel (F22)&nbsp;: remontez les tiges une à une jusqu'au rack, ou ajoutez-en une.</small>
         <span class="depart"><button id="btn-piloter-forage" type="button">Train dans le trou</button><button id="btn-piloter-ajout" type="button" class="sec">Ajouter une tige</button><button id="btn-piloter-transport" type="button" class="sec">Mât couché<span class="long"> (transport)</span></button></span></div>
-      <button id="btn-marteau" class="sec">Changer le marteau<small>Choisissez le prochain geste, un à la fois (PRO-OP-ITH-016). Aussi : installer la bit à la main et nettoyer le collet.</small></button>
-      <button id="btn-equip-sim" class="sec">Simuler les équipements<small>R-55 et surcompresseur : panneaux, cadenassage, scénarios notés. Pressions d'exemple : suivez la plaque de la machine.</small></button>
-      <button id="btn-entretien" class="sec">Entretien mensuel<small>La fiche d'entretien de la Cubex : tournée de la machine, Vérifié ou À faire, pressions à régler, cadenassage.</small></button>
-      <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre : la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
+      <button id="btn-marteau" class="sec">Changer le marteau<small>Choisissez le prochain geste, un à la fois (PRO&#8209;OP&#8209;ITH&#8209;016). Aussi&nbsp;: installer la bit à la main et nettoyer le collet.</small></button>
+      <button id="btn-equip-sim" class="sec">Simuler les équipements<small>R&#8209;55 et surcompresseur&nbsp;: panneaux, cadenassage, scénarios notés. Pressions d'exemple&nbsp;: suivez la plaque de la machine.</small></button>
+      <button id="btn-entretien" class="sec">Entretien mensuel<small>La fiche d'entretien de la Cubex&nbsp;: tournée de la machine, Vérifié ou À faire, pressions à régler, cadenassage.</small></button>
+      <button id="btn-transport" class="sec">Cubex en transport<small>Visite libre&nbsp;: la Cubex arrive mât couché sur le toit, trou vide. Dépliez puis repliez le mât.</small></button>
     </div>
-    <div class="hl-ligne"><button id="btn-hors-ligne" class="sec">Hors ligne : télécharger et valider</button><span id="hl-badge">Hors ligne…</span><button id="btn-reglages" type="button" class="sec" aria-expanded="false" aria-controls="ligne-qualite">Réglages</button></div>
+    <div class="hl-ligne"><button id="btn-hors-ligne" class="sec">Hors ligne&nbsp;: télécharger et valider</button><span id="hl-badge">Hors ligne…</span><button id="btn-reglages" type="button" class="sec" aria-expanded="false" aria-controls="ligne-qualite">Réglages</button></div>
     <div class="hl-ligne" id="ligne-qualite">
       <span class="regl" id="regl-qualite"><label for="sel-qualite">Qualité</label><select id="sel-qualite">
         <option value="auto">Auto (selon l'appareil)</option><option value="max">Maximale (ordinateur puissant)</option>
@@ -629,28 +629,28 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
       <span class="regl"><label for="sel-son">Son</label><select id="sel-son"><option value="oui">Activé</option><option value="non">Coupé</option></select></span>
       <label class="regl coche" for="chk-mesure" title="Affiche pendant le jeu les images par seconde, la netteté et la puce graphique de cet appareil. Rien n'est envoyé."><input type="checkbox" id="chk-mesure">Images par seconde</label>
     </div>
-    <p class="note"><span class="note-clavier">Ordinateur : cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. </span>Tablette et téléphone : glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
+    <p class="note"><span class="note-clavier">Ordinateur&nbsp;: cliquez dans la scène pour regarder à la souris (Échap la libère), Z Q S D ou flèches pour marcher, E ou clic pour agir, H pour l'aide. </span>Tablette et téléphone&nbsp;: glissez pour regarder, manette en bas à gauche pour marcher, touchez un objet pour le choisir.</p>
   </div>
 </div>
 
 <div id="hud" hidden>
-  <div class="pastille"><span>Erreurs</span><b id="compte">0 / 5</b><span id="points"></span></div>
+  <div class="pastille"><span>Erreurs</span><b id="compte">0&nbsp;/&nbsp;5</b><span id="points"></span></div>
   <div class="pastille"><span>Clics à côté</span><b id="rates">0</b></div>
   <div class="espace"></div>
   <button id="btn-terminer" class="sec">Terminer</button>
   <span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span>
   <button class="sec btn-accueil">Menu</button>
 </div>
-<div id="hud-visite" hidden><div class="pastille">Visite libre : chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec" title="Simuler les équipements : R-55 et surcompresseur">Simuler</button><button id="btn-equipements" class="sec" title="Aménager la place de travail">Aménager</button><span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span><button class="sec btn-accueil">Menu</button></div>
+<div id="hud-visite" hidden><div class="pastille">Visite libre&nbsp;: chantier conforme</div><div class="espace"></div><button id="btn-simuler" class="sec" title="Simuler les équipements : R-55 et surcompresseur">Simuler</button><button id="btn-equipements" class="sec" title="Aménager la place de travail">Aménager</button><span class="hud-plus"><button type="button" class="sec btn-icone btn-plus" title="Plan, plein écran, aide" aria-label="Plan, plein écran, aide" aria-expanded="false">⋯</button><span class="plus-contenu"><button class="sec btn-icone btn-plan" title="Plan du chantier (M)" aria-label="Plan du chantier"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lib">Plan du chantier</span></button><button class="sec btn-icone btn-plein-ecran" title="Plein écran (F)" aria-label="Plein écran">⛶<span class="lib">Plein écran</span></button><button class="sec btn-icone btn-aide" title="Aide des commandes (H)" aria-label="Aide des commandes">?<span class="lib">Aide</span></button></span></span><button class="sec btn-accueil">Menu</button></div>
 <button id="am-flottant" class="rouge" hidden title="Supprimer cet équipement de la scène (Suppr)">✕ Supprimer de la scène</button>
 <button id="btn-chariot" hidden aria-pressed="false" title="Déplacer le chariot à marteau" aria-label="Déplacer le chariot à marteau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h3v15.5h11"/><rect x="10" y="5" width="5" height="11" rx="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="20" r="2.4" fill="#f2c230"/></svg></button>
 <div id="info-chariot" class="panneau" hidden role="dialog" aria-labelledby="ch-titre">
   <div class="ch-tete"><svg viewBox="0 0 34 30" aria-hidden="true"><path d="M17 2 32 28H2Z" fill="#f2c230" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 10v9" stroke="#111" stroke-width="3.2" stroke-linecap="round"/><circle cx="17" cy="23.5" r="1.9" fill="#111"/></svg>
     <h2 id="ch-titre">Ne jamais déplacer le marteau à bras</h2></div>
-  <div class="ch-poids"><div><b id="ch-poids">211 lb (95,7 kg)</b>marteau 6 po seul</div><div><b>+ 13 lb</b>driver sub</div></div>
-  <p>Trop lourd pour le dos et les épaules, et il écrase pieds et mains s'il tombe. Le marteau 6 po se transporte <b>toujours avec le chariot conçu à cet effet</b>, chaîne attachée. Le porter à bras : seulement en dernier recours, <b>à deux travailleurs</b>.</p>
-  <p class="ch-src">PRO-OP-ITH-016 ; PRO-OP-ITH-004, point 23.</p>
-  <p class="ch-aide">Glissez le chariot au sol : il bascule sur ses roues, le marteau reste attaché.</p>
+  <div class="ch-poids"><div><b id="ch-poids">211&nbsp;lb (95,7&nbsp;kg)</b>marteau 6&nbsp;po seul</div><div><b>+ 13&nbsp;lb</b>driver sub</div></div>
+  <p>Trop lourd pour le dos et les épaules, et il écrase pieds et mains s'il tombe. Le marteau 6&nbsp;po se transporte <b>toujours avec le chariot conçu à cet effet</b>, chaîne attachée. Le porter à bras&nbsp;: seulement en dernier recours, <b>à deux travailleurs</b>.</p>
+  <p class="ch-src">PRO&#8209;OP&#8209;ITH&#8209;016&#8239;; PRO&#8209;OP&#8209;ITH&#8209;004, point 23.</p>
+  <p class="ch-aide">Glissez le chariot au sol&nbsp;: il bascule sur ses roues, le marteau reste attaché.</p>
   <div class="am-boutons"><button id="ch-gauche" class="sec" title="Tourner de 15°">⟲ 15°</button><button id="ch-droite" class="sec" title="Tourner de 15°">⟳ 15°</button><button id="ch-fermer">Terminé</button></div>
 </div>
 <div id="amenager" class="panneau" hidden>
@@ -671,7 +671,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 
 <div id="hors-ligne" hidden><div class="panneau" role="dialog" aria-labelledby="hl-titre">
   <h2 id="hl-titre">Jeu hors ligne</h2>
-  <p class="aide">Sous terre, sans réseau : téléchargez tout le jeu dans l'appareil pendant que vous avez le réseau, puis validez. « Valider » relit chaque fichier et compare son empreinte à la liste publiée.</p>
+  <p class="aide">Sous terre, sans réseau&nbsp;: téléchargez tout le jeu dans l'appareil pendant que vous avez le réseau, puis validez. «&nbsp;Valider&nbsp;» relit chaque fichier et compare son empreinte à la liste publiée.</p>
   <p id="hl-etat">…</p>
   <div id="hl-barre"><i></i></div>
   <div id="hl-detail"></div>
@@ -682,38 +682,38 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 <div id="aide-touches" hidden><div class="panneau" role="dialog" aria-labelledby="aide-titre">
   <h2 id="aide-titre">Commandes</h2>
   <dl id="aide-ordi">
-    <dt>Regarder</dt><dd>Clic dans la scène : la souris se verrouille, bougez-la. <kbd>Échap</kbd> la libère. Ou glisser bouton enfoncé.</dd>
-    <dt>Marcher</dt><dd><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, flèches, molette. <kbd>Maj</kbd> : plus vite.</dd>
-    <dt>Agir</dt><dd>Visez avec le point blanc : clic ou <kbd>E</kbd>.</dd>
-    <dt>Boyau</dt><dd><kbd>Espace</kbd> : ouvrir ou fermer l'eau.</dd>
-    <dt>Plan</dt><dd><kbd>M</kbd> : plan du chantier, pour aller directement à un poste.</dd>
-    <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
-    <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée : stick gauche marcher, stick droit regarder, A agir ou fermer une fiche, gâchette droite plus vite.</dd>
+    <dt>Regarder</dt><dd>Clic dans la scène&nbsp;: la souris se verrouille, bougez-la. <kbd>Échap</kbd> la libère. Ou glisser bouton enfoncé.</dd>
+    <dt>Marcher</dt><dd><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, flèches, molette. <kbd>Maj</kbd>&nbsp;: plus vite.</dd>
+    <dt>Agir</dt><dd>Visez avec le point blanc&nbsp;: clic ou <kbd>E</kbd>.</dd>
+    <dt>Boyau</dt><dd><kbd>Espace</kbd>&nbsp;: ouvrir ou fermer l'eau.</dd>
+    <dt>Plan</dt><dd><kbd>M</kbd>&nbsp;: plan du chantier, pour aller directement à un poste.</dd>
+    <dt>Écran</dt><dd><kbd>F</kbd>&nbsp;: plein écran. <kbd>H</kbd>&nbsp;: cette aide.</dd>
+    <dt>Manette</dt><dd>Manette Xbox ou PlayStation branchée&nbsp;: stick gauche marcher, stick droit regarder, A agir ou fermer une fiche, gâchette droite plus vite.</dd>
   </dl>
   <dl id="aide-console" hidden>
-    <dt>Joystick gauche</dt><dd><kbd>W</kbd> et <kbd>S</kbd> : avance, ou chenille gauche en mode TRAM.</dd>
-    <dt>Joystick droit</dt><dd>Flèches <kbd>↑</kbd> et <kbd>↓</kbd> : rotation, ou chenille droite en mode TRAM.</dd>
-    <dt>Clavier 12</dt><dd><kbd>1</kbd> à <kbd>6</kbd> : rangée du haut. Avec <kbd>Maj</kbd> : rangée du bas.</dd>
-    <dt>Clavier 8</dt><dd><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> : rangée du haut (0 : START). Avec <kbd>Maj</kbd> : rangée du bas (0 : STOP).</dd>
+    <dt>Joystick gauche</dt><dd><kbd>W</kbd> et <kbd>S</kbd>&nbsp;: avance, ou chenille gauche en mode TRAM.</dd>
+    <dt>Joystick droit</dt><dd>Flèches <kbd>↑</kbd> et <kbd>↓</kbd>&nbsp;: rotation, ou chenille droite en mode TRAM.</dd>
+    <dt>Clavier 12</dt><dd><kbd>1</kbd> à <kbd>6</kbd>&nbsp;: rangée du haut. Avec <kbd>Maj</kbd>&nbsp;: rangée du bas.</dd>
+    <dt>Clavier 8</dt><dd><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd>&nbsp;: rangée du haut (0&nbsp;: START). Avec <kbd>Maj</kbd>&nbsp;: rangée du bas (0&nbsp;: STOP).</dd>
     <dt>Arrêt d'urgence</dt><dd><kbd>Espace</kbd>. Encore <kbd>Espace</kbd> pour le tirer.</dd>
-    <dt>Mode</dt><dd><kbd>M</kbd> : TRAM, SET-UP, Drilling.</dd>
-    <dt>Réglages</dt><dd><kbd>Pg préc</kbd> et <kbd>Pg suiv</kbd> : Pull-down. <kbd>Début</kbd> et <kbd>Fin</kbd> : Hold back.</dd>
-    <dt>Aide-foreur</dt><dd><kbd>G</kbd> : lui faire signe.</dd>
+    <dt>Mode</dt><dd><kbd>M</kbd>&nbsp;: TRAM, SET-UP, Drilling.</dd>
+    <dt>Réglages</dt><dd><kbd>Pg préc</kbd> et <kbd>Pg suiv</kbd>&nbsp;: Pull-down. <kbd>Début</kbd> et <kbd>Fin</kbd>&nbsp;: Hold back.</dd>
+    <dt>Aide-foreur</dt><dd><kbd>G</kbd>&nbsp;: lui faire signe.</dd>
     <dt>Vue libre</dt><dd><kbd>W</kbd>, <kbd>S</kbd> et les flèches font marcher. Prenez les joysticks à la souris.</dd>
-    <dt>Écran</dt><dd><kbd>F</kbd> : plein écran. <kbd>H</kbd> : cette aide.</dd>
+    <dt>Écran</dt><dd><kbd>F</kbd>&nbsp;: plein écran. <kbd>H</kbd>&nbsp;: cette aide.</dd>
   </dl>
   <dl id="aide-tactile">
     <dt>Regarder</dt><dd>Glissez un doigt sur l'écran.</dd>
     <dt>Marcher</dt><dd>Manette jaune en bas à gauche.</dd>
     <dt>Agir</dt><dd>Touchez l'objet (foreuse, boyau, compresseur, chariot).</dd>
-    <dt>Plan</dt><dd>Bouton plan (carte) : touchez un poste pour y aller.</dd>
-    <dt>Écran</dt><dd>⛶ : plein écran. Tournez l'appareil à l'horizontale pour mieux voir.</dd>
+    <dt>Plan</dt><dd>Bouton plan (carte)&nbsp;: touchez un poste pour y aller.</dd>
+    <dt>Écran</dt><dd>⛶&nbsp;: plein écran. Tournez l'appareil à l'horizontale pour mieux voir.</dd>
   </dl>
   <div class="pied" style="margin:14px 0 0"><button id="btn-premiers-pas" class="sec">Revoir les premiers pas</button><button id="aide-fermer">Fermer</button></div>
 </div></div>
 <div id="plan" hidden><div class="panneau" role="dialog" aria-labelledby="plan-titre">
   <div class="pl-tete"><h2 id="plan-titre">Plan du chantier</h2><button id="plan-fermer" class="sec">Fermer</button></div>
-  <p class="aide">Vue de dessus de la galerie. Touchez un poste pour y aller : seul vous vous déplacez, le chantier continue.</p>
+  <p class="aide">Vue de dessus de la galerie. Touchez un poste pour y aller&nbsp;: seul vous vous déplacez, le chantier continue.</p>
   <svg id="plan-svg" role="group" aria-label="Plan de la galerie et des postes"></svg>
   <div id="plan-liste"></div>
 </div></div>
@@ -732,7 +732,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 <div id="commande-cubex" hidden>
   <button id="btn-devisser">Dévisser la tige</button>
   <div class="progres"><i></i></div>
-  <p class="etape">Cubex : rotation arrêtée, joint sous les tables.</p>
+  <p class="etape">Cubex&nbsp;: rotation arrêtée, joint sous les tables.</p>
   <button id="btn-repli" class="secondaire">Replier le mât</button>
 </div>
 
@@ -743,7 +743,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 <div id="ordonner" hidden>
   <div class="panneau" role="dialog" aria-labelledby="ord-titre">
     <h2 id="ord-titre">Ordonner les étapes de mise en place</h2>
-    <p class="sous">PRO-OP-ITH-004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite<span class="note-clavier"> ; au clavier, Tab puis ↑ ↓</span>). « Suspendre le câble » et « Placer les boyaux loin des roches » vont dans l'ordre que vous voulez. Les étapes conditionnelles sont indiquées en orange.</p>
+    <p class="sous">PRO&#8209;OP&#8209;ITH&#8209;004, points 1 à 18. Glissez les cartes pour les remettre dans l'ordre (au doigt, prenez la poignée à droite<span class="note-clavier">&#8239;; au clavier, Tab puis ↑ ↓</span>). «&nbsp;Suspendre le câble&nbsp;» et «&nbsp;Placer les boyaux loin des roches&nbsp;» vont dans l'ordre que vous voulez. Les étapes conditionnelles sont indiquées en orange.</p>
     <div class="defile"><ol id="cartes"></ol></div>
     <p id="ord-resultat" role="status"></p>
     <div class="pied" style="margin:10px 0 0"><button class="sec btn-accueil">Menu</button><button class="sec" id="btn-melanger">Mélanger</button><button id="btn-verifier">Vérifier</button></div>
@@ -778,8 +778,8 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
 function codeAbsent(mele) {
   const $ = id => document.getElementById(id), txt = $('charge-txt'), b = $('charge-recharge'), seul = navigator.onLine === false;
   $('accueil').hidden = true; $('chargement').hidden = false; $('chargement').classList.remove('fond');
-  txt.textContent = seul ? 'Pas de réseau, et le jeu n’est pas au complet dans cet appareil. Reconnectez-vous, rechargez la page, puis touchez « Hors ligne : télécharger et valider ».'
-    : (mele ? 'Le jeu n’a pas démarré : une mise à jour est sans doute arrivée pendant le chargement.' : 'Un fichier du jeu n’a pas pu être chargé. Vérifiez le réseau.') + ' Touchez « Recharger le jeu ». Si le message revient, mettez le navigateur à jour.';
+  txt.textContent = seul ? 'Pas de réseau, et le jeu n’est pas au complet dans cet appareil. Reconnectez-vous, rechargez la page, puis touchez «\u00a0Hors ligne\u00a0: télécharger et valider\u00a0».'
+    : (mele ? 'Le jeu n’a pas démarré\u00a0: une mise à jour est sans doute arrivée pendant le chargement.' : 'Un fichier du jeu n’a pas pu être chargé. Vérifiez le réseau.') + ' Touchez «\u00a0Recharger le jeu\u00a0». Si le message revient, mettez le navigateur à jour.';
   b.hidden = false;
   b.onclick = async () => {
     b.disabled = true;

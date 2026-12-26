@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { MACHINES, R55, BOOSTER, etapeCourante, majEnv } from '../js/equipements/machines.js';
+import { fr, ordinaire } from '../js/typo.js';
 
 const neuf = () => Object.fromEntries(MACHINES.map(M => [M.id, M.etat0()]));
 function pas(E, env, dt, opts) { majEnv(env, E, opts); for (const M of MACHINES) M.pas(E[M.id], dt, env); }
@@ -185,10 +186,12 @@ test('sectionneur : on dit « à ON » ou « à OFF », jamais « ouvrir » ou �
 
 // ---------- panneau (js/equipements/simulateur.js), page réduite à ce qu'il touche ----------
 class El {
-  constructor(t) { this.tagName = t; this.children = []; this.dataset = {}; this.style = { setProperty() { } }; this.q = new Map(); this.textContent = ''; const C = this.C = new Set(); this.classList = { add: c => C.add(c), remove: c => C.delete(c), toggle: (c, v) => { if (v ?? !C.has(c)) C.add(c); else C.delete(c); }, contains: c => C.has(c) }; }
+  constructor(t) { this.tagName = t; this.children = []; this.dataset = {}; this.style = { setProperty() { } }; this.q = new Map(); this.t = ''; const C = this.C = new Set(); this.classList = { add: c => C.add(c), remove: c => C.delete(c), toggle: (c, v) => { if (v ?? !C.has(c)) C.add(c); else C.delete(c); }, contains: c => C.has(c) }; }
   appendChild(c) { this.children.push(c); return c; } append(...c) { this.children.push(...c); } replaceChildren(...c) { this.children = c; } remove() { } setAttribute() { } addEventListener() { }
   querySelector(s) { if (!this.q.has(s)) this.q.set(s, new El(s)); return this.q.get(s); } querySelectorAll() { return []; } getBoundingClientRect() { return { width: 100, height: 20, left: 0, top: 0, right: 100, bottom: 20 }; } scrollIntoView() { }
-  tous() { return this.children.flatMap(c => [c, ...(c.tous?.() || [])]); }
+  tous() { return this.children.flatMap(c => [c, ...(c.tous?.() || [])]); } contains(c) { return c === this || this.tous().includes(c); }
+  // le texte montré, relu avec les signes du clavier (js/typo.js y met les espaces et les traits insécables)
+  get textContent() { return this.t; } set textContent(t) { this.brut = t; this.t = ordinaire(t); }
 }
 globalThis.document = { createElement: t => new El(t), body: new El('body'), getElementById: () => null };
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() { } }, configurable: true });
@@ -226,12 +229,21 @@ test('« Jouer » : aucun bouton entouré tant qu\'on n\'a ni fait d\'erreur ni 
   E.lance('r55-panne', false); avance(1); const n = E.scenario.fautes.length; E.action('arret'); assert.equal(E.scenario.fautes.length, n);
 });
 
+const parMachine = id => MACHINES.find(M => M.id === id);
 // machine en marche, panneau ouvert dessus, comme après son scénario « Démarrer »
 const enMarche = (X, m) => {
   const { E, avance } = X; if (m === 'surcompresseur') enMarche(X, 'r55'); E.ouvre(m);
   for (const c of m === 'r55' ? ['v_huile', 'v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer'] : ['v_huile', 'v_boyaux', 'entree', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(c === 'entree' ? 3 : 0.2); }
   avance(m === 'r55' ? 30 : 60); E.action('sortie'); avance(4);
 };
+
+// JC-D19 : « Compresseur R- / 55 », « 100 / psi » coupés au bout d'une ligne
+test('panneau : aucun texte montré ne se coupe entre un nombre et son unité, dans « R-55 » ou au bord d\'un guillemet', () => {
+  const { E, p, avance } = panneau(), vus = new Set(), z = ['.se-titre', '.se-sous', '.se-scen', '.se-cadrans', '.se-voyants', '.se-groupes'].map(s => p.querySelector(s));
+  const releve = () => { for (const e of z.flatMap(e => [e, ...e.tous(), ...[...e.q.values()], ...e.tous().flatMap(x => [...x.q.values()])])) if (e.brut) vus.add(e.brut); };
+  for (const m of ['r55', 'surcompresseur']) { enMarche({ E, avance }, m); releve(); for (const S of parMachine(m).scenarios) { E.lance(S.id, true); for (let k = 0; k < 400 && !E.scenario?.fini; k++) { avance(1); releve(); } releve(); } }
+  assert.ok([...vus].some(t => /R\u201155/.test(t)) && [...vus].some(t => /\d\u00a0psi/.test(t)), 'témoin'); assert.deepEqual([...vus].filter(t => fr(t) !== t), []);
+});
 
 test('panne du R-55 : réarmer ou redémarrer est compté à toute température, et le message dit de cadenasser et d\'aviser', () => {
   const jusquAlarme = () => { const X = panneau(), { E, avance } = X; enMarche(X, 'r55'); E.lance('r55-panne', false); for (let k = 0; k < 4000 && !E.etats.r55.defaut; k++) avance(0.05); avance(0.2); X.dits.length = 0; return X; };

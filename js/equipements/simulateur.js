@@ -6,8 +6,8 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MACHINES, etapeCourante, majEnv as majEnvMachines } from './machines.js';
 import { boite } from '../amenagement.js';
+import { fr } from '../typo.js';
 
-const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = fr(txt); return e; };
 const val = (x, s) => typeof x === 'function' ? x(s) : x;
 const CLE_SCORES = 'chantierCubex.scoresEquipements.v1';
@@ -51,7 +51,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
 
   function construit() {
     const M = courant, s = etats[M.id];
-    $('.se-titre').textContent = M.nom;
+    $('.se-titre').textContent = fr(M.nom);
     $('.se-sous').textContent = fr(present(M) ? M.sousTitre : `${M.nom} : rangé (pas dans la scène). Ajoutez-le avec « Aménager la place de travail ».`);
     // onglets des machines
     const tabs = $('.se-machines'); tabs.replaceChildren();
@@ -69,7 +69,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
         <path class="rouge" fill="none" stroke="#c23a26" stroke-width="7"/><path class="val" fill="none" stroke="#f2c230" stroke-width="7" stroke-linecap="round"/>
         <line class="aig" x1="50" y1="50" x2="50" y2="16" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="50" r="4.5" fill="#fff"/></svg>
         <b></b><span></span>`;
-      d.querySelector('span').textContent = c.libelle;
+      d.querySelector('span').textContent = fr(c.libelle);
       // zone rouge (au-dessus du seuil)
       const arc = (a0, a1) => { const P = a => [50 + 40 * Math.cos(Math.PI * (1.25 - 1.5 * a)), 50 - 40 * Math.sin(Math.PI * (1.25 - 1.5 * a))]; const [x0, y0] = P(a0), [x1, y1] = P(a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A40 40 0 ${a1 - a0 > 2 / 3 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
       d.querySelector('.rouge').setAttribute('d', arc(c.rouge / c.max, 1));
@@ -99,7 +99,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       u.d.querySelector('.aig').setAttribute('x2', (50 + 34 * Math.cos(ang)).toFixed(1));
       u.d.querySelector('.aig').setAttribute('y2', (50 - 34 * Math.sin(ang)).toFixed(1));
       u.d.querySelector('.val').setAttribute('d', a > 0.003 ? u.arc(0, a) : '');
-      u.d.querySelector('b').textContent = `${Math.round(v)} ${u.c.unite}`;
+      u.d.querySelector('b').textContent = fr(`${Math.round(v)} ${u.c.unite}`);
       u.d.classList.toggle('alerte', v >= u.c.rouge);
     }
     const vs = M.voyants(s), cle = vs.map(v => v.libelle + v.on + v.clignote).join('|');
