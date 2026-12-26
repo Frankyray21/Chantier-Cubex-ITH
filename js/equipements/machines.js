@@ -58,11 +58,13 @@ function agirElectrique(s, id, M) {
 }
 
 // Une vérification se fait énergie coupée : moteur arrêté, sectionneur à OFF, cadenas posé ; les boyaux, vidés aussi.
-// Renvoie le refus et ce qu'il demande, ou null.
+// Renvoie le refus et ce qu'il demande, ou null. Purge déjà ouverte, il n'y a qu'à attendre : demander « Purge » la faisait
+// refermer, l'air restait dans la machine et la partie ne finissait plus.
 function pasEncore(s, quoi, pression = 0) {
   if (s.moteur !== 'arret') return { refus: `Moteur en marche : on ne vérifie pas ${quoi}. Arrêtez et cadenassez d'abord.`, demande: ['arret', 'sect', 'cadenas'] };
   if (s.sect || !s.cadenas) return { refus: `Pas cadenassé : ${s.sect ? 'mettez le sectionneur à OFF et ' : ''}posez votre cadenas avant de vérifier ${quoi}.`, demande: s.sect ? ['sect', 'cadenas'] : ['cadenas'] };
-  if (pression >= 5) return { refus: `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`, demande: ['purge'] };
+  if (pression >= 5) return s.purge > 0.5 ? { refus: `Encore ${Math.round(pression)} psi : la purge est ouverte, l'air sort. Attendez 0 psi avant de toucher aux boyaux.` }
+    : { refus: `Encore ${Math.round(pression)} psi : videz l'air (purge) avant de toucher aux boyaux.`, demande: ['purge'] };
   return null;
 }
 
@@ -195,8 +197,8 @@ export const R55 = {
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.courroie, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer le compresseur pendant la vérification.' },
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile, pourquoi: 'Un compresseur qui manque d\'huile chauffe et grippe.' },
         { titre: 'Vérifier la courroie et son garde', cmd: 'v_courroie', fait: s => s.verifs.courroie, pourquoi: 'Le garde jaune protège des pièces en mouvement : jamais de démarrage sans lui.' },
-        // réservoir encore sous pression (arrêté sans purge) : on le vide avant de toucher aux boyaux
-        { titre: 'Ouvrir la purge : vider l\'air du réservoir', cmd: 'purge', fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
+        // réservoir encore sous pression (arrêté sans purge) : on le vide avant de toucher aux boyaux ; gardée : refermée avant 0 psi, on y revient
+        { titre: 'Ouvrir la purge : vider l\'air du réservoir', cmd: 'purge', garde: true, fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
         { titre: 'Attendre 0 psi au réservoir', attente: true, fait: s => s.p < 5 || !!s.verifs.boyaux },
         { titre: 'Vérifier les boyaux et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'Un boyau qui se détache sous pression fouette : câble anti-fouet à chaque raccord.' },
         { titre: 'Purger l\'eau du réservoir', cmd: 'purge', fait: s => s.verifs.purge, pourquoi: 'L\'eau de condensation rouille le réservoir et passe dans la ligne.' },
@@ -341,7 +343,7 @@ export const BOOSTER = {
         { titre: 'Mettre le sectionneur 1000 V à OFF', cmd: 'sect', fait: s => !s.sect || !!s.verifs.boyaux, pourquoi: 'Les vérifications se font énergie coupée.' },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.boyaux, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer pendant la vérification.' },
         { titre: 'Vérifier le niveau d\'huile', cmd: 'v_huile', fait: s => s.verifs.huile },
-        { titre: 'Ouvrir la purge HP : vider l\'air', cmd: 'purge', fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
+        { titre: 'Ouvrir la purge HP : vider l\'air', cmd: 'purge', garde: true, fait: s => s.p < 5 || s.purge > 0.5 || !!s.verifs.boyaux, pourquoi: 'On ne touche pas à un boyau sous pression.' },
         { titre: 'Attendre 0 psi en sortie', attente: true, fait: s => s.p < 5 || !!s.verifs.boyaux },
         { titre: 'Vérifier les boyaux HP et les câbles anti-fouet', cmd: 'v_boyaux', fait: s => s.verifs.boyaux, pourquoi: 'À 350 psi, un boyau qui se détache tue : câble anti-fouet à chaque raccord.' },
         { titre: 'Fermer la sortie HP', cmd: 'sortie', garde: true, fait: s => s.moteur !== 'arret' || s.sortie < 0.02 && s.sortieCible === undefined },

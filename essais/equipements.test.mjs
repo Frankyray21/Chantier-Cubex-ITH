@@ -290,6 +290,30 @@ test('une fausse manœuvre à n\'importe quelle étape : le bouton entouré ram�
   }
 });
 
+// départs du balayage : machine neuve ou en marche, et machine arrêtée au bouton (sectionneur à ON, encore sous pression). Un état
+// préparé une fois, puis recopié : 1 292 parties en cinq secondes
+const DEPARTS = (() => {
+  const etat = f => { const X = panneau(); f(X); return structuredClone(X.E.etats); }, arrete = m => X => { enMarche(X, m); X.E.ouvre(m); X.E.action('arret'); X.avance(2); };
+  const D = {}; for (const m of ['r55', 'surcompresseur']) { const autre = m === 'r55' ? () => { } : X => enMarche(X, 'r55'); D[m] = { neuve: etat(autre), 'en marche': etat(X => enMarche(X, m)), 'arrêtée au bouton': etat(arrete(m)) }; }
+  D.r55['arrêtée, le surcompresseur tourne encore'] = etat(X => { enMarche(X, 'surcompresseur'); X.E.ouvre('r55'); X.E.action('arret'); X.avance(1); });
+  return D;
+})();
+const depuis = (M, S, nom) => { const X = panneau(), { E } = X; for (const [k, v] of Object.entries(structuredClone(DEPARTS[M.id][nom]))) Object.assign(E.etats[k], v); E.maj(0.05, false); E.ouvre(M.id); E.lance(S.id, false); return X; };
+
+test('« Boyaux » touché avant 0 psi, purge ouverte : on attend, la purge n\'est ni demandée ni entourée ; refermée par erreur, on revient à « Ouvrir la purge » et le bouton se montre', () => {
+  for (const [M, purge, attendre] of [[R55, 'Ouvrir la purge : vider l\'air du réservoir', 'Attendre 0 psi au réservoir'], [BOOSTER, 'Ouvrir la purge HP : vider l\'air', 'Attendre 0 psi en sortie']]) {
+    const X = depuis(M, M.scenarios[0], 'arrêtée au bouton'), { E, avance, dits, cercles } = X, S = E.scenario, s = E.etats[M.id], titre = () => S.def.etapes[S.i].titre;
+    for (const c of ['sect', 'cadenas', 'v_huile', ...(M === R55 ? ['v_courroie'] : [])]) { E.action(c); avance(0.2); }
+    // purge encore fermée : c'est elle qu'on demande
+    assert.equal(titre(), purge); E.action('v_boyaux'); assert.match(dits.at(-1), /^Encore \d+ psi : videz l'air \(purge\)/); assert.deepEqual(cercles(), ['purge']); E.action('purge'); avance(1);
+    assert.equal(titre(), attendre); E.action('v_boyaux'); assert.match(dits.at(-1), /^Encore \d+ psi : la purge est ouverte, l'air sort\. Attendez 0 psi/); assert.deepEqual(cercles(), []); assert.equal(s.purge, 1);
+    // refermée par erreur : une faute, puis le jeu montre comment la rouvrir
+    assert.deepEqual(S.fautes, []); E.action('purge'); avance(0.2); assert.equal(titre(), purge); assert.deepEqual(cercles(), ['purge']); assert.equal(S.fautes.length, 1);
+    E.action('purge'); avance(0.2); assert.equal(titre(), attendre); avance(90); assert.equal(S.def.etapes[S.i].cmd, 'v_boyaux', `${s.p} psi`); assert.equal(S.fautes.length, 1);
+    E.action('v_boyaux'); avance(0.2); assert.ok(s.verifs.boyaux);
+  }
+});
+
 test('geste hors de l\'ordre : dit sur le moment avec l\'étape à faire et sa raison, redit au bilan avec la raison de l\'étape sautée ; suivre le message ne coûte rien', () => {
   let n = 0;
   for (const M of MACHINES) for (const S of M.scenarios) for (let k = 0; k < S.etapes.length; k++) for (const c of M.groupes.flatMap(g => g.commandes.map(c => c.id))) {
