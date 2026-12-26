@@ -11,6 +11,8 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
   de « Repérer » ou des étapes déplacées seraient perdues : le premier Retour le dit, le second sort. Avant, le premier
   Retour fermait le jeu au milieu d'une partie. Une fenêtre ajoutée au jeu doit entrer dans la liste `COUCHES` (un essai le
   vérifie), et l'on n'ajoute jamais d'entrée à l'historique en réponse à Retour : Chrome la sauterait.
+- Lampes (`js/halos.js`) : plus de cône blanc dessiné dans l'air sous les projecteurs, ni de boule de lumière autour des
+  ampoules et des casques. La lampe allumée et son éblouissement restent, pareils sur téléphone, tablette et ordinateur.
 
 ## Rondes d'améliorations (v81)
 
@@ -637,7 +639,7 @@ Tout est mesuré en émulation, sans carte graphique : rien n'a encore été ess
 téléphone. Dans l'appli Android, le fil de calcul n'a pas pu être essayé : s'il n'y démarre pas, les ombres y sont
 calculées comme en v69.
 
-## Parois humides, halo des lampes, gaine de ventilation (v69)
+## Parois humides, éblouissement des lampes, gaine de ventilation (v69)
 
 Suite du plan « expérience, réalisme, appareils » : les trois points de réalisme de la galerie qui restaient. Les
 références sont les photos de terrain : derrière la Cubex, la paroi est sombre et luit d'eau ; les lampes de travail
@@ -657,25 +659,18 @@ les machines ne changent pas.
   s'efface maintenant quand son grain devient plus petit que le pixel, et la pente perdue est rendue à la rugosité (le
   reflet s'élargit au lieu de clignoter). Le bruit donne sa pente par le calcul, sans lecture de voisins. De près, le
   roc sec est le même qu'en v68.
-- **Halo des lampes** (`js/halos.js`). L'air d'une galerie n'est jamais limpide : poussière, brume d'eau du forage.
-  Autour de chaque lampe, un carré tourné vers la caméra porte un shader qui calcule, pour chaque pixel, la lumière
-  que l'air renvoie le long du rayon de vue : l'intégrale exacte de 1/d² sur le tronçon du rayon qui traverse le cône
-  éclairé, dans une boule autour de la lampe (1,2 m pour un projecteur, 0,7 m pour une ampoule, 0,32 m pour une lampe
-  de casque), avec plus de lumière renvoyée vers l'avant. Depuis la zone éclairée, le projecteur éblouit ; de côté,
-  on devine le début du faisceau ; de derrière, presque rien. Neuf lampes (trois projecteurs, quatre ampoules, les
-  lampes de casque des deux travailleurs) en un seul appel de dessin, sans texture. Les lampes de casque suivent la
-  tête de leur porteur et s'éteignent avec lui quand il est rangé dans « Aménager ».
-- **Même halo sur tous les appareils.** Sur ordinateur, les effets d'image travaillent en lumière réelle : le halo s'y
-  ajoute, puis viennent le flou lumineux (l'éblouissement autour de ce qui dépasse le blanc) et la courbe de tons.
-  Sur tablette et téléphone, la scène est dessinée directement à l'écran, déjà en tons d'écran, et rien ne vient
-  après. Le shader du halo fait donc lui-même les deux choses : il ajoute l'éblouissement des sources (verre d'un
-  projecteur, ampoule, lentille d'une lampe de casque : quatre niveaux de flou, réglés sur le flou mesuré sur
-  ordinateur, à un cinquième près de 12 à 120 points de la source) et il calcule ce que la courbe de tons donne sur un
-  fond sombre de galerie, avec et sans le halo ; le mélange « écran » rend cet écart. Mesuré sur les mêmes vues avec
-  et sans effets d'image : 0 à 5 niveaux d'écart sur 255, 12 au plus tout près du verre. Sur ordinateur, le halo
-  laisse les ombres de contact du roc là où il est faible et ne les efface que là où il domine l'image.
+- **Éblouissement des lampes** (`js/halos.js`). Une lampe de travail éblouit : sa lumière déborde autour d'elle, vue de
+  face ; de derrière, rien. Neuf lampes : trois projecteurs, quatre ampoules et les lampes de casque des deux
+  travailleurs, qui suivent la tête de leur porteur et s'éteignent avec lui quand il est rangé dans « Aménager ». La v69
+  dessinait en plus la lumière que l'air poussiéreux renvoie ; on voyait un cône blanc pendre sous chaque projecteur.
+  Il est retiré en v82 : plus rien n'est dessiné dans l'air.
+- **Même éblouissement sur tous les appareils.** Sur ordinateur, le flou lumineux des effets d'image étale tout ce qui
+  dépasse le blanc : `halos.js` n'y dessine rien. Sur tablette et téléphone, la scène est dessinée directement à
+  l'écran, déjà en tons d'écran, et rien ne vient après : un carré par lampe, en un seul appel de dessin et sans
+  texture, porte l'équivalent de ce flou (quatre niveaux, réglés sur le flou mesuré sur ordinateur, à un cinquième près
+  de 12 à 120 points de la source) et calcule ce que la courbe de tons donne sur un fond sombre de galerie.
 - **Lampes de casque des travailleurs sur tablette et téléphone** : leur lentille s'allumait sans rien autour ; elles
-  ont maintenant leur halo, comme sur ordinateur (leur faisceau reste réservé à l'ordinateur).
+  éblouissent maintenant de face, comme sur ordinateur (elles n'éclairent la scène que sur ordinateur).
 - **Défaut corrigé : verre des projecteurs.** Le verre allumé des projecteurs regardait la voûte ; d'en bas, on ne
   voyait qu'une boîte noire. Le boîtier est maintenant orienté comme son faisceau et son verre se voit depuis la zone
   qu'il éclaire. Les verres et les ampoules sont plus clairs que le blanc d'une surface éclairée.
@@ -684,12 +679,11 @@ les machines ne changent pas.
   entre elle et les lampes) et les plis de la version détaillée sont adoucis de moitié : une toile gonflée par le
   ventilateur a des plis mous, pas des écailles.
 
-Essais ajoutés : `essais/halos.test.mjs` (13 essais : le calcul du shader est repris mot pour mot et comparé à une
-intégration pas à pas sur 1 500 rayons, axes et ouvertures quelconques ; l'éblouissement est comparé aux valeurs
-mesurées sur les captures d'ordinateur et aux propriétés d'un flou, qui ne crée pas de lumière ; lampes portées, lampe
+Essais ajoutés : `essais/halos.test.mjs` (l'éblouissement est comparé aux valeurs mesurées sur les captures
+d'ordinateur et aux propriétés d'un flou, qui ne crée pas de lumière ; aucun cône dans l'air ; lampes portées, lampe
 d'un porteur rangé, les deux chemins de rendu) et `essais/galerie.test.mjs` (5 essais sur la carte d'humidité : pied
 des parois, tronçons secs, zone arrosée autour du trou, coulées vers le bas, parois différentes). Chacun a été vérifié
-en glissant des erreurs volontaires dans le code (16 dans les halos, 7 dans la carte), toutes détectées.
+en glissant des erreurs volontaires dans le code, toutes détectées.
 `node --test essais/*.test.mjs` : 91 essais.
 
 Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, les deux versions sur la même machine) :
@@ -703,8 +697,7 @@ Mesures (Chromium sans carte graphique, profils Galaxy Tab et ordinateur, les de
 | Tablette : calcul d'une image sans carte graphique, 9 vues dont 3 face à une lampe | 1,72 s | 1,75 s |
 
 Le temps par image est dans la marge de la mesure (trois passes : 1,59 / 1,63 / 1,72 s en v68, 1,61 / 1,63 / 1,75 s en
-v69). Sur ordinateur, le halo est dessiné deux fois par image (une fois pour l'image, une fois pour que l'occlusion
-ambiante sache où il est).
+v69). Depuis la v82, l'ordinateur ne dessine plus rien pour les lampes (deux appels de dessin de moins par image).
 
 Vérifications, avec le code publié : objets pointés identiques à la v68 sur 7 728 points d'écran (tablette et
 ordinateur) ; dénivelé du sol, obstacles et lit de l'eau identiques à la v68 à 8 étapes (dévissage, compresseur

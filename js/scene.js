@@ -672,7 +672,7 @@ export class Chantier {
     const lb = new THREE.PointLight(0xfff0dc, 40, 9, 2); lb.position.copy(U(2380, 0, 330)); S.add(lb);
     const matBoite = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.6, metalness: 0.4 }), matVerre = new THREE.MeshBasicMaterial({ color: 0xffffff }), matAmpoule = new THREE.MeshBasicMaterial({ color: 0xffe2b8 });
     matVerre.color.multiplyScalar(6); matAmpoule.color.multiplyScalar(2.5);   // (v69) sources allumées : plus claires que le blanc d'une surface éclairée
-    // (v69) halo des lampes : l'air de la galerie diffuse leur lumière (halos.js) ; ajouté à la scène à la fin de charge()
+    // éblouissement des lampes (halos.js) ; ajouté à la scène à la fin de charge()
     const fog = S.fog, halos = this.halos = new Halos({ brume: fog?.isFog ? [fog.near, fog.far] : [26, 48] });
     const projecteurs = [[271, 120], [1840, 120], [3409, 120], [1050, -150]];
     projecteurs.forEach(([X, Y], i) => {
@@ -690,16 +690,16 @@ export class Chantier {
       if (i < 3) pendProjecteur(S, boite, matBoite);   // le 4e est caché dans la gaine de ventilation
       const verre = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), matVerre);
       verre.position.copy(s.position); verre.lookAt(s.target.position); S.add(verre);
-      // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : pas de halo
-      // (source : le verre ci-dessus, pour l'éblouissement en dessin direct)
-      if (i < 3) halos.ajoute({ position: s.position, axe: s.target.position.clone().sub(s.position), bord: 58 * RAD, coeur: 30 * RAD, couleur: 0xeef2ff, force: s.intensity * 1.4, rayon: 1.2, avance: 0.2,
+      // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : il n'éblouit pas
+      // (source : le verre ci-dessus)
+      if (i < 3) halos.ajoute({ position: s.position, axe: s.target.position.clone().sub(s.position), couleur: 0xeef2ff, rayon: 1.2, avance: 0.2,
         source: { eclat: matVerre.color.r, aire: 0.22 * 0.14 } });
     });
     [[150, 0], [900, 0], [3559, 0], [2400, 0]].forEach(([X, Y]) => {
       const p = new THREE.PointLight(0xffd6aa, 10, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
       const ampoule = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), matAmpoule);
       ampoule.position.copy(p.position); S.add(ampoule); pendAmpoule(S, p.position, matBoite);
-      halos.ajoute({ position: p.position, couleur: 0xffd6aa, force: X === 2400 ? 30 : 16, rayon: 0.7, avance: 0.12,   // (à 2400 : avec la lampe de la barricade)
+      halos.ajoute({ position: p.position, couleur: 0xffd6aa, rayon: 0.7, avance: 0.12,
         source: { eclat: matAmpoule.color.r, aire: Math.PI * 0.05 * 0.05 } });
     });
     // lampe du casque du visiteur (attachée à la caméra par main.js)
@@ -812,7 +812,7 @@ export class Chantier {
     // plus essayés triangle par triangle, mais par blocs de triangles voisins (pointage.js). Mêmes objets pointés, pour
     // 20 à 45 fois moins de calcul sur les vues de contrôle.
     this.statPointage = accelerePointage([this.scene]);
-    // (v69) halo des lampes : ajouté en dernier (ni fusionné, ni découpé, ni pointé) ; les lampes de casque suivent leur porteur
+    // éblouissement des lampes : ajouté en dernier (ni fusionné, ni découpé, ni pointé) ; les lampes de casque suivent leur porteur
     if (this.halos) { this.scene.add(this.halos.objet); this.anim.push(() => this.halos.maj()); }
   }
 
@@ -1605,7 +1605,7 @@ export class Chantier {
     modele.scale.setScalar(TAILLE_T1);
     if (t2) modele.scale.set(TAILLE_T1 * V.carrure, TAILLE_T1, TAILLE_T1 * V.carrure);
     const os = {}; modele.traverse(b => { if (b.isBone) os[b.name] = b; });
-    // lampe de casque allumée (faisceau attaché à la tête, il suit le regard) : sur ordinateur seulement ; son halo, partout
+    // lampe de casque allumée (elle éclaire où la tête regarde) : sur ordinateur seulement ; son éblouissement, partout
     this.lampeTravailleur(modele, os.head);
     modele.updateMatrixWorld(true);
     const repos = new Map(); for (const b of Object.values(os)) repos.set(b, b.quaternion.clone());
@@ -1638,10 +1638,10 @@ export class Chantier {
       l.position.copy(ici); vise.position.copy(la);
       tete.add(l, vise); l.target = vise;
     }
-    // (v69) halo de la lampe de casque : elle éblouit quand le travailleur regarde vers soi, presque rien de dos
+    // la lampe de casque éblouit quand le travailleur regarde vers soi, pas de dos
     // (source : la lentille allumée, un disque de la taille de ses deux plus grands côtés)
     const cotes = lentille.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(lentille.getWorldScale(new THREE.Vector3())).toArray().sort((a, b) => b - a);
-    this.halos?.ajoute({ position: ici, axe: la.clone().sub(ici), bord: 0.5, coeur: 0.28, couleur: 0xfff0d2, force: 6, rayon: 0.32, avance: 0.05, suit: tete,
+    this.halos?.ajoute({ position: ici, axe: la.clone().sub(ici), couleur: 0xfff0d2, rayon: 0.32, avance: 0.05, suit: tete,
       source: { eclat: lentille.material.emissiveIntensity || 1, aire: Math.PI / 4 * cotes[0] * cotes[1] } });
   }
 

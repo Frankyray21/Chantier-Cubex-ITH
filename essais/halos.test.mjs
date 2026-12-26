@@ -1,13 +1,13 @@
-// Essais du halo des lampes (js/halos.js) : node --test essais/halos.test.mjs
-// 1) Le calcul du shader (lumière diffusée le long du rayon de vue, dans le cône de la lampe) : le texte GLSL lui-même
-//    est traduit en JavaScript et comparé à une intégration pas à pas.
-// 2) L'éblouissement du dessin direct (équivalent du flou lumineux des effets d'image) : même traduction, comparé
-//    aux propriétés d'un flou (l'énergie se conserve) et aux valeurs mesurées sur les captures d'ordinateur.
+// Essais de l'éblouissement des lampes (js/halos.js) : node --test essais/halos.test.mjs
+// 1) Le calcul du shader pour le dessin direct (équivalent du flou lumineux des effets d'image) : le texte GLSL lui-même
+//    est traduit en JavaScript et comparé aux propriétés d'un flou (l'énergie se conserve) et aux valeurs mesurées sur
+//    les captures d'ordinateur.
+// 2) (v82) Rien n'est dessiné dans l'air : ni cône sous un projecteur, ni boule autour d'une ampoule ou d'un casque.
 // 3) La classe Halos : attributs par lampe, lampes portées qui suivent leur porteur.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
-import { Halos, INTEGRALE_GLSL, EBLOUISSEMENT_GLSL, MAX_HALOS, DIFFUSION, FOND } from '../js/halos.js';
+import { Halos, EBLOUISSEMENT_GLSL, MAX_HALOS, FOND } from '../js/halos.js';
 
 // --- le GLSL des deux fonctions, traduit mot à mot ---
 function traduit(glsl) {
@@ -15,89 +15,10 @@ function traduit(glsl) {
     .replace(/\/\/[^\n]*/g, '')
     .replace(/float (\w+)\(([^)]*)\)\s*\{/g, (_, nom, args) => `function ${nom}(${args.replace(/float /g, '')}) {`)
     .replace(/\bfloat /g, 'let ');
-  const outils = 'const atan = Math.atan, abs = Math.abs, sqrt = Math.sqrt, max = Math.max, min = Math.min, exp = Math.exp, inversesqrt = x => 1 / Math.sqrt(x);';
   const noms = [...glsl.matchAll(/float (\w+)\(/g)].map(m => m[1]);
-  return new Function(`${outils}\n${js}\nreturn { ${noms.join(', ')} };`)();
+  return new Function(`const exp = Math.exp;\n${js}\nreturn { ${noms.join(', ')} };`)();
 }
-const { diffusion, troncon } = traduit(INTEGRALE_GLSL);
-const { eblouissement, niveauFlou } = traduit(EBLOUISSEMENT_GLSL);
-const AVANT = +INTEGRALE_GLSL.match(/\+ ([0-9.]+) \* h \* \(inversesqrt/)[1];
-
-// générateur déterministe
-function alea(graine) { let s = graine >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-// référence : somme pas à pas de h / (h² + s²) × (1 − AVANT sin φ), sur les points du rayon qui sont dans le cône
-function pasAPas(q, v, a, c, s0, s1, n = 40000) {
-  const h2 = q.dot(q), h = Math.sqrt(h2), A = q.dot(a), B = v.dot(a), ds = (s1 - s0) / n; let somme = 0;
-  for (let i = 0; i < n; i++) {
-    const s = s0 + (i + 0.5) * ds, d = Math.sqrt(h2 + s * s);
-    if (c > -1.5 && A + s * B < c * d) continue;
-    somme += h / (h2 + s * s) * (1 - AVANT * s / d) * ds;
-  }
-  return somme;
-}
-
-// un rayon (direction v, point le plus proche q de la lampe, perpendiculaire à v), un axe de cône
-function cas(r) {
-  const v = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
-  const q = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5); q.addScaledVector(v, -q.dot(v)).normalize().multiplyScalar(0.06 + r() * 1.1);
-  const a = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
-  return { v, q, a };
-}
-
-test('lampe nue : tout le rayon diffuse, π pour un rayon entier, la part vers l\'avant s\'annule sur un tronçon symétrique', () => {
-  assert.ok(Math.abs(diffusion(0.3, -1e6, 1e6) - Math.PI) < 1e-5);
-  assert.ok(Math.abs(diffusion(0.3, -0.7, 0.7) - 2 * Math.atan(0.7 / 0.3)) < 1e-12);
-  // moitié du rayon avant le point le plus proche (lumière renvoyée vers l'avant) : plus que la moitié après
-  const avant = diffusion(0.3, -1e6, 0), apres = diffusion(0.3, 0, 1e6);
-  assert.ok(Math.abs(avant - (Math.PI / 2 + AVANT)) < 1e-5 && Math.abs(apres - (Math.PI / 2 - AVANT)) < 1e-5);
-  assert.ok(AVANT > 0 && AVANT < 1, 'le poids 1 − AVANT sin φ reste positif');
-});
-
-test('lampe nue : égale à l\'intégration pas à pas', () => {
-  const r = alea(11);
-  for (let k = 0; k < 200; k++) {
-    const { v, q, a } = cas(r), h = q.length(), s0 = -2 * r(), s1 = 2 * r();
-    const ref = pasAPas(q, v, a, -2, s0, s1), val = diffusion(h, s0, s1);
-    assert.ok(Math.abs(ref - val) < 1e-4 * Math.max(1, ref), `cas ${k} : ${val} au lieu de ${ref}`);
-  }
-});
-
-test('cône : égal à l\'intégration pas à pas, pour des rayons, des axes et des ouvertures quelconques', () => {
-  const r = alea(5); let nuls = 0, pleins = 0, partiels = 0;
-  for (let k = 0; k < 1500; k++) {
-    const { v, q, a } = cas(r), h2 = q.dot(q), h = Math.sqrt(h2), R = h + 0.05 + r() * 1.5, demi = Math.sqrt(R * R - h2);
-    const c = Math.cos((3 + r() * 85) * Math.PI / 180);
-    const ref = pasAPas(q, v, a, c, -demi, demi), val = troncon(c, q.dot(a), v.dot(a), h, h2, -demi, demi);
-    assert.ok(val >= 0, 'jamais négatif');
-    // le pas de la référence (bords du cône à un demi-pas près) borne l'écart
-    const tol = 2e-3 + 2 * (2 * demi / 40000) / h;
-    assert.ok(Math.abs(ref - val) < tol, `cas ${k} (c ${c.toFixed(3)}, h ${h.toFixed(3)}) : ${val} au lieu de ${ref}`);
-    const plein = diffusion(h, -demi, demi);
-    if (val === 0) nuls++; else if (Math.abs(val - plein) < 1e-9) pleins++; else partiels++;
-  }
-  // l'essai couvre bien les trois situations : rayon hors du cône, rayon qui le traverse, rayon qui y entre
-  assert.ok(nuls > 100 && partiels > 300, `${nuls} nuls, ${partiels} partiels, ${pleins} pleins`);
-});
-
-test('cône : rayon qui longe l\'axe, rayon qui s\'en éloigne, rayon derrière la lampe', () => {
-  const c = Math.cos(30 * Math.PI / 180), a = new THREE.Vector3(0, -1, 0);
-  // rayon parallèle à l'axe, à 10 cm : il entre dans le cône après la lampe (s > h / tan 30°) et n'en ressort pas
-  { const v = a.clone(), q = new THREE.Vector3(0.1, 0, 0), val = troncon(c, q.dot(a), v.dot(a), 0.1, 0.01, -5, 5);
-    const entree = 0.1 / Math.tan(30 * Math.PI / 180);
-    assert.ok(Math.abs(val - diffusion(0.1, entree, 5)) < 1e-9); }
-  // même rayon parcouru dans l'autre sens : même tronçon éclairé, côté négatif
-  { const v = a.clone().negate(), q = new THREE.Vector3(0.1, 0, 0), val = troncon(c, q.dot(a), v.dot(a), 0.1, 0.01, -5, 5);
-    const entree = 0.1 / Math.tan(30 * Math.PI / 180);
-    assert.ok(Math.abs(val - diffusion(0.1, -5, -entree)) < 1e-9); }
-  // rayon horizontal qui passe sous la lampe, dans le cône : il le traverse de part en part
-  { const v = new THREE.Vector3(1, 0, 0), q = new THREE.Vector3(0, -0.5, 0), demi = 0.5 * Math.tan(30 * Math.PI / 180);
-    const val = troncon(c, q.dot(a), v.dot(a), 0.5, 0.25, -5, 5);
-    assert.ok(Math.abs(val - diffusion(0.5, -demi, demi)) < 1e-9); }
-  // le même, au-dessus de la lampe (du côté opposé au faisceau) : rien
-  { const v = new THREE.Vector3(1, 0, 0), q = new THREE.Vector3(0, 0.5, 0);
-    assert.equal(troncon(c, q.dot(a), v.dot(a), 0.5, 0.25, -5, 5), 0); }
-});
+const { eblouissement } = traduit(EBLOUISSEMENT_GLSL);
 
 // --- éblouissement (dessin direct) ---
 const PARTS = [...EBLOUISSEMENT_GLSL.matchAll(/niveauFlou\(t2, om, ([0-9.e-]+), ([0-9.]+)\)/g)].map(m => ({ s2: +m[1], c: +m[2] }));
@@ -153,36 +74,61 @@ test('éblouissement : retrouve le flou lumineux mesuré sur ordinateur (verre d
   }
 });
 
-test('Halos : une lampe par ligne d\'attributs, cônes du bord au cœur, force convertie', () => {
-  const H = new Halos({ brume: [20, 40] });
+// --- plus de cône dessiné dans l'air (v82) ---
+test('aucun cône : la lueur ne dépend que de l\'écart à la source, et presque rien n\'en reste à un demi-mètre sous un projecteur', () => {
+  const H = new Halos(), px = H.materiau.fragmentShader, sm = H.materiau.vertexShader;
+  // plus aucun calcul le long du rayon de vue ni d'ouverture de faisceau, dans aucun des deux shaders
+  for (const mot of ['diffusion(', 'troncon(', 'atan(', 'iCone', 'vCone', 'vA']) assert.ok(!px.includes(mot) && !sm.includes(mot), mot);
+  assert.equal(px.match(/lueur =/g).length, 1); assert.match(px, /vec3 lueur = vCoul\.rgb \* \(eblouissement\(h2 \/ max\(tm \* tm, 1e-6\), vOm\) \* k \* k\);/);
+  // projecteur (verre de 22 × 14 cm, éclat 6) vu du sol à 6 m : à 50 cm sous lui, là où pendait le cône (0,2 en v69), il
+  // reste deux ou trois niveaux d'écran sur le fond sombre, les mêmes de tous les côtés ; tout contre le verre, il éblouit
+  const lueur = (ecart, d) => 6 * eblouissement((ecart / d) ** 2, 0.22 * 0.14 * 0.8 / (d * d)) * (1 - ecart * ecart / 1.44) ** 2;
+  assert.ok(lueur(0.5, 6) < 0.01, `${lueur(0.5, 6)}`); assert.ok(lueur(0.06, 6) > 0.1, `${lueur(0.06, 6)}`);
+});
+
+test('ordinateur avec effets d\'image : aucun appel de dessin ; dessin direct : une instance par lampe', () => {
+  const H = new Halos(), g = H.objet.geometry; for (let k = 0; k < 3; k++) H.ajoute({ position: new THREE.Vector3(k, 0, 0), source: { eclat: 2, aire: 0.01 } });
+  const rendu = (cible, tons) => { H.objet.onBeforeRender({ getRenderTarget: () => cible, toneMapping: tons }); return g.instanceCount; };
+  assert.equal(rendu({}, THREE.ACESFilmicToneMapping), 0, 'image intermédiaire'); assert.equal(rendu(null, THREE.NoToneMapping), 0);
+  assert.equal(rendu(null, THREE.ACESFilmicToneMapping), 3, 'à l\'écran');
+  const px = H.materiau.fragmentShader, direct = px.slice(px.indexOf('#ifdef TONE_MAPPING'), px.indexOf('#else')), effets = px.slice(px.indexOf('#else'), px.indexOf('#endif'));
+  assert.ok(direct.includes('eblouissement(') && direct.includes('toneMapping(') && direct.includes('linearToOutputTexel('), 'dessin direct : éblouissement et courbe de tons');
+  assert.equal(direct.split(String(FOND)).length - 1, 2, 'le fond sert avec et sans la lueur'); assert.ok(FOND > 0.01 && FOND < 0.2, 'fond sombre, pas noir');
+  assert.match(effets, /discard;/); assert.ok(!effets.includes('gl_FragColor'));
+  assert.equal(H.materiau.blendSrc, THREE.OneMinusDstColorFactor, 'mélange « écran »');
+});
+
+test('la scène : chaque lampe donne ce qui brille en elle, et plus aucune force de faisceau', async () => {
+  const { readFile } = await import('node:fs/promises'), src = await readFile(new URL('../js/scene.js', import.meta.url), 'utf8');
+  const appels = [...src.matchAll(/halos\??\.ajoute\(\{[\s\S]*?\}\s*\}\)/g)].map(m => m[0]); assert.equal(appels.length, 3, 'projecteurs, ampoules, casques');
+  for (const a of appels) { assert.match(a, /source: \{ eclat: .+, aire: .+ \}/); assert.doesNotMatch(a, /\b(force|bord|coeur):/); }
+});
+
+test('Halos : une lampe par ligne d\'attributs, couleur ramenée à l\'éclat de la source', () => {
+  const H = new Halos({ brume: [20, 40] }), source = { eclat: 6, aire: 0.03 };
   assert.equal(H.objet.geometry.instanceCount, 0);
   assert.equal(H.materiau.uniforms.uBrume.value.x, 20);
-  const i = H.ajoute({ position: new THREE.Vector3(1, 2, 3), axe: new THREE.Vector3(0, -2, 0), bord: 1, coeur: 0.4, couleur: 0xff8000, force: 10, rayon: 1.5, avance: 0.2 });
-  const j = H.ajoute({ position: new THREE.Vector3(4, 5, 6), force: 2, rayon: 0.5 });
+  const i = H.ajoute({ position: new THREE.Vector3(1, 2, 3), axe: new THREE.Vector3(0, -2, 0), couleur: 0xff8000, rayon: 1.5, avance: 0.2, source });
+  const j = H.ajoute({ position: new THREE.Vector3(4, 5, 6), rayon: 0.5, source: { eclat: 2.5, aire: 0.01 } });
   assert.deepEqual([i, j], [0, 1]);
   assert.equal(H.objet.geometry.instanceCount, 2);
   assert.deepEqual([H.pos.getX(0), H.pos.getY(0), H.pos.getZ(0)], [1, 2, 3]);
   assert.deepEqual([H.axe.getX(0), H.axe.getY(0), H.axe.getZ(0)], [0, -1, 0], 'axe normé');
   assert.ok(Math.abs(H.axe.getW(0) - 0.2) < 1e-6 && Math.abs(H.coul.getW(0) - 1.5) < 1e-6);
-  const c = new THREE.Color(0xff8000);
-  assert.ok(Math.abs(H.coul.getX(0) - c.r * 10 * DIFFUSION) < 1e-7 && Math.abs(H.coul.getY(0) - c.g * 10 * DIFFUSION) < 1e-7);
-  const cs = [H.cone.getX(0), H.cone.getY(0), H.cone.getZ(0)];
-  assert.ok(Math.abs(cs[0] - Math.cos(1)) < 1e-6 && Math.abs(cs[1] - Math.cos(0.7)) < 1e-6 && Math.abs(cs[2] - Math.cos(0.4)) < 1e-6);
-  assert.ok(cs[0] < cs[1] && cs[1] < cs[2], 'du bord (le plus ouvert) au cœur');
-  assert.deepEqual([H.cone.getX(1), H.cone.getY(1), H.cone.getZ(1)], [-2, -2, -2], 'lampe nue');
-  // la source visible (verre, ampoule) : éclat et aire, rien si elle n'est pas donnée
-  assert.deepEqual([H.source.getX(0), H.source.getY(0), H.source.getX(1), H.source.getY(1)], [0, 0, 0, 0]);
-  const k = H.ajoute({ position: new THREE.Vector3(), source: { eclat: 6, aire: 0.03 } });
-  assert.deepEqual([H.source.getX(k), H.source.getY(k)], [6, Math.fround(0.03)]);
+  const c = new THREE.Color(0xff8000);   // la composante la plus claire vaut l'éclat du verre
+  assert.ok(Math.abs(H.coul.getX(0) - 6) < 1e-6 && Math.abs(H.coul.getY(0) - 6 * c.g / c.r) < 1e-6 && H.coul.getZ(0) === 0);
+  assert.deepEqual([H.coul.getX(1), H.coul.getY(1), H.coul.getZ(1)], [2.5, 2.5, 2.5]);
+  assert.deepEqual([H.source.getX(0), H.source.getY(0)], [Math.fround(0.03), 1], 'verre : vu de face seulement');
+  assert.deepEqual([H.source.getX(1), H.source.getY(1)], [Math.fround(0.01), 0], 'ampoule nue : vue de partout');
   // jamais pointé, hors du dénivelé du sol
   const hits = []; H.objet.raycast(new THREE.Raycaster(), hits); assert.equal(hits.length, 0);
   assert.equal(H.objet.userData.sansRelief, true);
 });
 
 test('Halos : une lampe portée suit son porteur (position et axe), les autres ne bougent pas', () => {
-  const H = new Halos(), parent = new THREE.Group(), porteur = new THREE.Object3D(); parent.add(porteur);
-  H.ajoute({ position: new THREE.Vector3(9, 9, 9), force: 1 });
-  const i = H.ajoute({ position: new THREE.Vector3(0.1, 0, 0), axe: new THREE.Vector3(0, 0, 1), bord: 0.5, force: 1, suit: porteur });
+  const H = new Halos(), parent = new THREE.Group(), porteur = new THREE.Object3D(), source = { eclat: 1, aire: 0.01 }; parent.add(porteur);
+  H.ajoute({ position: new THREE.Vector3(9, 9, 9), source });
+  const i = H.ajoute({ position: new THREE.Vector3(0.1, 0, 0), axe: new THREE.Vector3(0, 0, 1), suit: porteur, source });
   parent.position.set(5, 1, 0); porteur.rotation.y = Math.PI / 2; porteur.position.set(0, 0.5, 0);
   H.maj();   // met lui-même à jour la pose du porteur et de ses parents
   const p = [H.pos.getX(i), H.pos.getY(i), H.pos.getZ(i)], a = [H.axe.getX(i), H.axe.getY(i), H.axe.getZ(i)];
@@ -197,8 +143,8 @@ test('Halos : une lampe portée suit son porteur (position et axe), les autres n
 
 test('Halos : la lampe d\'un porteur rangé (caché, lui ou un de ses parents) s\'éteint, puis se rallume à la bonne place', () => {
   const H = new Halos(), parent = new THREE.Group(), porteur = new THREE.Object3D(); parent.add(porteur);
-  const fixe = H.ajoute({ position: new THREE.Vector3(9, 9, 9), couleur: 0xffffff, force: 2 });
-  const i = H.ajoute({ position: new THREE.Vector3(0, 0, 0), axe: new THREE.Vector3(0, 0, 1), bord: 0.5, couleur: 0xffffff, force: 4, rayon: 0.3, suit: porteur });
+  const fixe = H.ajoute({ position: new THREE.Vector3(9, 9, 9), couleur: 0xffffff, source: { eclat: 2, aire: 0.01 } });
+  const i = H.ajoute({ position: new THREE.Vector3(0, 0, 0), axe: new THREE.Vector3(0, 0, 1), couleur: 0xffffff, rayon: 0.3, suit: porteur, source: { eclat: 4, aire: 0.01 } });
   const coul = k => [H.coul.getX(k), H.coul.getY(k), H.coul.getZ(k)], pos = k => [H.pos.getX(k), H.pos.getY(k), H.pos.getZ(k)];
   const allumee = coul(i); assert.ok(allumee.every(v => v > 0));
   H.maj(); assert.deepEqual(coul(i), allumee, 'porteur visible : allumée');
@@ -206,10 +152,10 @@ test('Halos : la lampe d\'un porteur rangé (caché, lui ou un de ses parents) s
   parent.visible = false; H.maj();
   assert.deepEqual(coul(i), [0, 0, 0], 'porteur rangé : éteinte');
   assert.equal(H.coul.getW(i), Math.fround(0.3), 'le rayon ne change pas');
-  assert.deepEqual(coul(fixe), [Math.fround(2 * DIFFUSION), Math.fround(2 * DIFFUSION), Math.fround(2 * DIFFUSION)], 'les lampes fixes restent allumées');
+  assert.deepEqual(coul(fixe), [2, 2, 2], 'les lampes fixes restent allumées');
   // il est déplacé pendant qu'il est rangé, puis remis : la lampe se rallume là où il est maintenant
   parent.position.set(3, 0, -2); parent.visible = true; H.maj();
-  assert.deepEqual(coul(i), allumee, 'porteur remis : rallumée, même force');
+  assert.deepEqual(coul(i), allumee, 'porteur remis : rallumée, même éclat');
   assert.deepEqual(pos(i), [3, 0, -2]);
   // caché directement (le porteur lui-même)
   porteur.visible = false; H.maj(); assert.deepEqual(coul(i), [0, 0, 0]);
@@ -217,24 +163,11 @@ test('Halos : la lampe d\'un porteur rangé (caché, lui ou un de ses parents) s
 });
 
 test('Halos : pas plus de lampes que de places', () => {
-  const H = new Halos(), avert = console.warn; let n = 0; console.warn = () => { n++; };
+  const H = new Halos(), avert = console.warn, source = { eclat: 1, aire: 0.01 }; let n = 0; console.warn = () => { n++; };
   try {
-    for (let k = 0; k < MAX_HALOS; k++) assert.equal(H.ajoute({ position: new THREE.Vector3(k, 0, 0) }), k);
-    assert.equal(H.ajoute({ position: new THREE.Vector3() }), -1);
+    for (let k = 0; k < MAX_HALOS; k++) assert.equal(H.ajoute({ position: new THREE.Vector3(k, 0, 0), source }), k);
+    assert.equal(H.ajoute({ position: new THREE.Vector3(), source }), -1);
   } finally { console.warn = avert; }
   assert.equal(n, 1);
   assert.equal(H.objet.geometry.instanceCount, MAX_HALOS);
-});
-
-test('shader : les deux chemins de rendu sont là, avec le même fond de référence', () => {
-  const H = new Halos(), px = H.materiau.fragmentShader, sm = H.materiau.vertexShader;
-  assert.ok(FOND > 0.01 && FOND < 0.2, 'fond sombre, pas noir');
-  const [direct, effets] = [px.slice(px.indexOf('#ifdef TONE_MAPPING'), px.indexOf('#else')), px.slice(px.indexOf('#else'), px.indexOf('#endif'))];
-  assert.ok(direct.includes('eblouissement(') && direct.includes('toneMapping(') && direct.includes('linearToOutputTexel('), 'dessin direct : éblouissement et courbe de tons');
-  assert.equal(direct.split(String(FOND)).length - 1, 2, 'le fond sert avec et sans le halo');
-  assert.ok(!effets.includes('eblouissement(') && !effets.includes('toneMapping('), 'effets d\'image : lumière réelle, le flou lumineux vient après');
-  assert.ok(effets.includes(`part / (part + ${FOND})`), 'part du halo pour l\'occlusion ambiante');
-  assert.ok(sm.includes('attribute vec2 iSource') && px.includes('varying vec4 vSource') && sm.includes('varying vec4 vSource'));
-  // le quatrième nombre de l'image garde le plus grand des deux : l'image elle-même ne change pas
-  assert.equal(H.materiau.blendEquationAlpha, THREE.MaxEquation);
 });
