@@ -106,6 +106,15 @@ export function installeHorsLigne({ apk = false } = {}) {
   const ecrit = (t, cls) => { etat.textContent = t; etat.className = cls || ''; };
   const progres = p => { barre.style.width = (100 * p).toFixed(1) + '%'; };
 
+  /** Ce que l'appareil a déjà de cette liste, et ce qu'il reste à prendre, écrit sur le bouton. Rien n'est demandé au réseau. */
+  async function resteAPrendre(m) {
+    const S = await enService(), presents = m.fichiers.filter(x => S.la.has(x.f) && (S.h.get(x.f) ?? x.h) === x.h);
+    const attend = await enAttente(), reste = m.fichiers.filter(x => !presents.includes(x) && !attend.has(place(x.f, x.h)));
+    const poids = l => Mo(l.reduce((t, x) => t + x.o, 0)), complet = presents.length === m.nombre, aPrendre = poids(reste);
+    bTele.textContent = complet ? 'Tout retélécharger' : `Télécharger le jeu (${aPrendre})`;
+    return { S, presents, reste, complet, aPrendre, pris: poids(presents) };
+  }
+
   async function resume() {
     const m = await lisManifeste();
     if (!m) { ecrit('Liste des fichiers introuvable : connectez-vous une fois au réseau.', 'mal'); badge.textContent = 'Hors ligne : pas prêt'; badge.className = 'non'; return; }
@@ -115,17 +124,13 @@ export function installeHorsLigne({ apk = false } = {}) {
     }
     if (!swPossible) { ecrit('Ce navigateur ne permet pas le jeu hors ligne (service worker indisponible).', 'mal'); bTele.disabled = bValide.disabled = true; badge.textContent = 'Hors ligne : impossible ici'; badge.className = 'non'; return; }
     // un fichier d'une version précédente n'est pas compté : la fenêtre disait « tous les fichiers sont dans l'appareil »
-    const S = await enService(), presents = m.fichiers.filter(x => S.la.has(x.f) && (S.h.get(x.f) ?? x.h) === x.h);
-    const attend = await enAttente(), reste = m.fichiers.filter(x => !presents.includes(x) && !attend.has(place(x.f, x.h)));
-    const poids = l => l.reduce((t, x) => t + x.o, 0), oct = poids(presents), aPrendre = Mo(poids(reste)), e = await lisEtat();
-    const complet = presents.length === m.nombre;
-    bTele.textContent = complet ? 'Tout retélécharger' : `Télécharger le jeu (${aPrendre})`;
+    const { S, presents, reste, complet, aPrendre, pris } = await resteAPrendre(m), e = await lisEtat();
     if (complet && e?.valide === m.empreinte) ecrit(`✓ Prêt hors ligne : version ${m.version}, ${m.nombre} fichiers (${Mo(m.octets)}) dans l'appareil, validés.`, 'bien');
     else if (complet) ecrit(`Version ${m.version} : les ${m.nombre} fichiers sont dans l'appareil (${Mo(m.octets)}). Touchez « Valider » pour vérifier qu'aucun n'est abîmé.`);
     // la version en service est-elle entière ? (elle marche alors sans réseau, même si la neuve ajoute des fichiers)
     else if (S.entiere && S.liste.empreinte !== m.empreinte && (e?.complet || e?.valide === S.liste.empreinte)) ecrit(`Nouvelle version ${m.version} : ${nb(reste.length)} à prendre (${aPrendre}). Touchez « Télécharger » avant de descendre sous terre. D'ici là, la version déjà dans l'appareil marche encore.`);
     else if (!presents.length) ecrit(`La version ${m.version} n'est pas encore dans cet appareil (${nb(m.nombre)}, ${Mo(m.octets)}). Téléchargez-la avant de descendre sous terre.`, 'mal');
-    else ecrit(`Version ${m.version} : ${nb(presents.length)} sur ${m.nombre} dans l'appareil (${Mo(oct)} sur ${Mo(m.octets)}). Téléchargez le reste avant de descendre sous terre.`);
+    else ecrit(`Version ${m.version} : ${nb(presents.length)} sur ${m.nombre} dans l'appareil (${pris} sur ${Mo(m.octets)}). Téléchargez le reste avant de descendre sous terre.`);
     badge.textContent = complet && e?.valide === m.empreinte ? `✓ Hors ligne : v${m.version} validée` : complet ? 'Hors ligne : à valider' : 'Hors ligne : à télécharger';
     badge.className = complet && e?.valide === m.empreinte ? 'ok' : 'non';
   }
@@ -177,6 +182,7 @@ export function installeHorsLigne({ apk = false } = {}) {
       ecrit(plein ? `L'appareil n'a plus assez de place : le jeu complet prend ${Mo(m.octets)}. Libérez de l'espace (photos, vidéos, applis), puis touchez de nouveau « Télécharger ».`
         : 'Téléchargement interrompu : ' + e.message + '. Reconnectez-vous et touchez de nouveau « Télécharger ».', 'mal');
       if (plein) await videReserve(ATTENTE).catch(() => { });
+      if (m && swPossible) await resteAPrendre(m).catch(() => { });   // le bouton annonçait encore le jeu entier, quand il n'en manquait plus qu'une partie
     } finally { occupe = false; bTele.disabled = bValide.disabled = false; }
   }
 
