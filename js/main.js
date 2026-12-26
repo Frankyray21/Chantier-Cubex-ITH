@@ -345,12 +345,12 @@ function prepareRenduDirect() {
   const ecrit = (titre, texte) => { const b = document.createElement('b'); b.textContent = fr(titre); txt.replaceChildren(b, fr(texte)); txt.classList.remove('ouverte'); };
   // texte de l'étape : tronqué sur téléphone, déplié d'une touche
   txt.onclick = () => txt.classList.toggle('ouverte');
-  // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige,
-  // et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
+  // ce qui empêche la manœuvre p (null si rien) : foreur à la console, aide-foreur et rack pour sortir la tige (et la place
+  // de s'y tenir), et personne à moins de 1,5 m du mât quand la machine bouge (PRO-OP-ITH-004, point 15)
   const empechement = p => {
     if (!am.presents('foreur').length) return 'Le foreur doit être à la console : remettez-le avec « Aménager ».';
     if (p.aide && (!am.presents('aide').length || !am.presents('rack').length)) return '« Sortir la tige » demande l\'aide-foreur et le rack à tiges : ajoutez-les avec « Aménager ».';
-    return p.aide ? null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
+    return p.aide ? ch.pilote?.placeAuRack?.()?.join(' ') || null : zoneDuMat(`avant de lancer « ${p.bouton} »`);
   };
   // personne dans la zone du mât, le joueur compris : il pouvait faire tourner la tête ou bouger le mât, collé dessus
   const zoneDuMat = (avant, axe = ac.axe()) => { const q = presDuMat(ch, axe, camera.position); return q && `${q} à moins de 1,5 m du mât : ${q === 'Vous êtes' ? 'reculez' : 'déplacez-le'} ${avant} (PRO-OP-ITH-004, point 15).`; };

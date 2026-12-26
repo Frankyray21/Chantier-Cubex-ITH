@@ -17,7 +17,7 @@ import { FRAME } from './p3d/models/cubex-mri-5200/frame.js';
 import { EXT_FORAGE, EXT_TRANSPORT } from './p3d/models/cubex-mri-5200/general.js';
 import { BASCULE_TRANSPORT } from './p3d/anim/cubex-transport.js';
 import { outils, L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
-import { sortieTige } from './manoeuvre.js';
+import { sortieTige, devantLeRack } from './manoeuvre.js';
 import { PROFIL } from './galerie.js';
 import { hauteurSol } from './sol.js';
 import { ecartMat } from './amenagement.js';
@@ -656,8 +656,10 @@ export class Pilotage {
     if (this.tiges[top].x < this.haut(top - 1) + TOURS * PAS + 0.08) return 'Relevez un peu la tête : la coche de la tige doit sortir de la table.';
     const N = this.auNeutre(); if (N) return N;
     const r = this.ch.rackTiges?.userData; if (r && r.prochain >= r.capacite) return 'Le rack est plein.';
-    return null;
+    return this.placeAuRack()?.join(' ') || null;
   }
+  /** Là où l'aide range la tige, devant le rack : null si la place est libre, sinon [ce qui gêne, quoi faire] (manoeuvre.js). */
+  placeAuRack() { const r = this.ch.rackTiges; return r?.userData.emplacement ? devantLeRack(this.ch, r.userData.prochain) : null; }
   /** Avant que l'aide mette les mains à une tige : rien d'ouvert, rien qui bouge (null), sinon la raison. */
   auNeutre() {
     const O = this.ouverts();

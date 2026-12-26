@@ -110,7 +110,10 @@ test('1,5 m pendant la manœuvre : lancée à 4 m, le joueur qui avance à 0,7 m
   };
   essaie('Dévisser la tige', c.lanceDevissage);
   // « Sortir la tige » : foreuse au neutre, l'aide y travaille ; le joueur à côté n'arrête rien
-  c.dits.length = 0; c.a(0.7); c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
+  c.dits.length = 0; c.a(0.7);
+  // rack rangé dans le dos du foreur : l'aide se tenait dans lui ; le bouton dit quoi déplacer, comme à la console
+  c.ch.pilote.placeAuRack = () => ['Pas de place devant le rack', 'Déplacez-le.']; c.lanceDevissage(); assert.ok(!c.joue); assert.deepEqual(c.dits.splice(0), ['Pas de place devant le rack Déplacez-le.']); c.ch.pilote.placeAuRack = () => null;
+  c.lanceDevissage(); c.passe(12); assert.ok(!c.joue); assert.ok(!c.dits.some(t => /arrête/.test(t)), c.dits.join(' | '));
   essaie('Tige suivante', c.lanceDevissage);
   c.transport = c.ch.repliCubex.transport = true; assert.equal(c.etiquette, 0); essaie('Déplier le mât', c.lanceRepli);
   // l'étiquette de la visite disait encore « Cubex en position de transport » avec le mât debout
