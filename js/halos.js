@@ -16,7 +16,14 @@ export const MAX_HALOS = 16;
 // Il donne environ 40 sur 255 à l'écran.
 export const FOND = 0.045;
 
-const SOMMET = /* glsl */`
+// Part de la source qu'on voit, d'après le cosinus de l'angle entre l'axe de la lampe et nous : de face, le verre entier ; de
+// côté, sa tranche (il dépasse du boîtier de 2 cm, scene.js) ; de derrière, le boîtier cache tout.
+export const VUE_GLSL = /* glsl */`
+float partVue(float c) {
+  return max(c, 0.0) + 0.12 * sqrt(max(1.0 - c * c, 0.0)) * smoothstep(-0.5, 0.0, c);
+}`;
+
+const SOMMET = VUE_GLSL + /* glsl */`
 attribute vec3 iPos;    // lampe (monde)
 attribute vec4 iAxe;    // direction de la lampe (monde), avance vers la caméra (m)
 attribute vec4 iCoul;   // couleur × éclat de ce qui brille dans la lampe (verre, ampoule, lentille), rayon du carré (m)
@@ -34,7 +41,7 @@ void main() {
   vec3 u = normalize(cross(w, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)), v = cross(u, w);
   float cote = R * d / sqrt(max(d * d - R * R, 0.2 * R * R));
   vec3 p = L + (u * position.x + v * position.y) * cote;
-  float face = iSource.y > 0.5 ? max(-dot(mat3(viewMatrix) * iAxe.xyz, w), 0.0) : 1.0;
+  float face = iSource.y > 0.5 ? partVue(-dot(mat3(viewMatrix) * iAxe.xyz, w)) : 1.0;
   // tout près (moins de 1,6 R), l'éblouissement s'efface : la caméra n'entre jamais dans le carré ; au loin, la brume l'éteint
   float fondu = smoothstep(0.9 * R, 1.6 * R, d) * (1.0 - smoothstep(uBrume.x, uBrume.y, d));
   if (iCoul.r + iCoul.g + iCoul.b <= 0.0 || face <= 0.0) fondu = 0.0;   // lampe éteinte (son porteur est rangé) ou vue de dos : rien à dessiner

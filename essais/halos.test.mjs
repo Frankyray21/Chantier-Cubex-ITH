@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
-import { Halos, EBLOUISSEMENT_GLSL, MAX_HALOS, FOND } from '../js/halos.js';
+import { Halos, EBLOUISSEMENT_GLSL, VUE_GLSL, MAX_HALOS, FOND } from '../js/halos.js';
 
 // --- le GLSL des deux fonctions, traduit mot à mot ---
 function traduit(glsl) {
@@ -16,7 +16,7 @@ function traduit(glsl) {
     .replace(/float (\w+)\(([^)]*)\)\s*\{/g, (_, nom, args) => `function ${nom}(${args.replace(/float /g, '')}) {`)
     .replace(/\bfloat /g, 'let ');
   const noms = [...glsl.matchAll(/float (\w+)\(/g)].map(m => m[1]);
-  return new Function(`const exp = Math.exp;\n${js}\nreturn { ${noms.join(', ')} };`)();
+  return new Function(`const { exp, max, sqrt } = Math, smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n${js}\nreturn { ${noms.join(', ')} };`)();
 }
 const { eblouissement } = traduit(EBLOUISSEMENT_GLSL);
 
@@ -84,6 +84,15 @@ test('aucun cône : la lueur ne dépend que de l\'écart à la source, et presqu
   // reste deux ou trois niveaux d'écran sur le fond sombre, les mêmes de tous les côtés ; tout contre le verre, il éblouit
   const lueur = (ecart, d) => 6 * eblouissement((ecart / d) ** 2, 0.22 * 0.14 * 0.8 / (d * d)) * (1 - ecart * ecart / 1.44) ** 2;
   assert.ok(lueur(0.5, 6) < 0.01, `${lueur(0.5, 6)}`); assert.ok(lueur(0.06, 6) > 0.1, `${lueur(0.06, 6)}`);
+});
+
+test('projecteur : le verre de face, sa tranche de côté, rien de derrière', async () => {
+  const { partVue } = traduit(VUE_GLSL);
+  assert.equal(partVue(1), 1); assert.ok(Math.abs(partVue(0) - 0.12) < 1e-9); assert.equal(partVue(-0.5), 0); assert.equal(partVue(-1), 0);
+  for (let c = -1, avant = 0; c <= 0.99; c += 0.01) { const v = partVue(c); assert.ok(v >= avant - 1e-9, `croît quand la lampe se tourne vers nous (${c.toFixed(2)})`); avant = v; }
+  // la tranche existe dans la scène : 2 cm, et sa part suit les cotes du verre (22 × 14 cm)
+  const { readFile } = await import('node:fs/promises'), v = (await readFile(new URL('../js/scene.js', import.meta.url), 'utf8')).match(/BoxGeometry\(([\d.]+), ([\d.]+), ([\d.]+)\), matVerre/).slice(1).map(Number);
+  const cotes = [v[0] * v[2], v[1] * v[2]].map(a => a / (v[0] * v[1])); assert.ok(partVue(0) > Math.min(...cotes) - 0.01 && partVue(0) < Math.max(...cotes), cotes.join());
 });
 
 test('ordinateur avec effets d\'image : aucun appel de dessin ; dessin direct : une instance par lampe', () => {

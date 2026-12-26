@@ -13,6 +13,7 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
   vérifie), et l'on n'ajoute jamais d'entrée à l'historique en réponse à Retour : Chrome la sauterait.
 - Lampes (`js/halos.js`) : plus de cône blanc dessiné dans l'air sous les projecteurs, ni de boule de lumière autour des
   ampoules et des casques. La lampe allumée et son éblouissement restent, pareils sur téléphone, tablette et ordinateur.
+  Le verre des projecteurs dépasse du boîtier de 2 cm : vu de côté, il reste une ligne de lumière, et non trois points.
 - Acier et peinture neufs, un peu sales, jamais orangés (`js/acier.js`) : le rack à tiges, la plaque jaune au front de la
   foreuse (couvercle de monterie), les casings, le couvercle de trou, la boîte de cadenassage, le trépied de balisage, les
   casse-bits, les bits, le marteau et le train de tiges, le treillis et les plaques de boulon. Les tiges restent jaunes.

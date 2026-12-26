@@ -691,8 +691,9 @@ export class Chantier {
       const boite = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), matBoite);
       boite.position.copy(s.position).addScaledVector(axe, -0.172); boite.lookAt(s.target.position); S.add(boite);
       if (i < 3) pendProjecteur(S, boite, matBoite);   // le 4e est caché dans la gaine de ventilation
-      const verre = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), matVerre);
-      verre.position.copy(s.position); verre.lookAt(s.target.position); S.add(verre);
+      // (v82) verre bombé, 2 cm en avant du boîtier : une simple plaque vue de côté se réduisait à trois points blancs
+      const verre = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.02), matVerre);
+      verre.position.copy(s.position).addScaledVector(axe, 0.008); verre.lookAt(s.target.position); S.add(verre);
       // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : il n'éblouit pas
       // (source : le verre ci-dessus)
       if (i < 3) halos.ajoute({ position: s.position, axe: s.target.position.clone().sub(s.position), couleur: 0xeef2ff, rayon: 1.2, avance: 0.2,
