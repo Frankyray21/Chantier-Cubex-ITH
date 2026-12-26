@@ -172,7 +172,11 @@ test('câble 600 V : à hauteur de poitrine entre ses crochets, aucun bout libre
   const boiteDefaut = noeud('08_BOITE_DE_DEFAUT_A_LA_TERRE_1', 3.2, 1.6); boiteDefaut.add(new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.508, 0.22), new THREE.MeshStandardMaterial()));
   const gaine = new THREE.MeshStandardMaterial(), tube = (nom, L) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L.map(([x, y]) => new THREE.Vector3(x, y, 0.06))), 60, 0.027, 8), gaine); m.name = 'SM_AEE_P03_' + nom; lot.add(m); return m; };
   tube('01_CABLE_MINIER_600_V_1', [[-1.97, 1.85], [-1.2, 2.04], [1.8, 2.04], [3.2, 1.3]]); const amont = tube('01_CABLE_MINIER_600_V_2', [[3.2, 1.3], [4.4, 0]]), fil = tube('11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1', [[-1, 1.5], [-1.75, 1.6]]);
+  const caseNoire = 0.0625, uvDe = m => m.geometry.attributes.uv; for (let i = 0; i < uvDe(fil).count; i++) uvDe(fil).setXY(i, caseNoire, caseNoire);   // comme au modèle : une seule case de la palette de couleurs
   const ch = Object.assign(Object.create(Chantier.prototype), { acteurs: {}, pickables: [], scene: new THREE.Scene() }); ch.scene.add(lot); poseElectricite(ch, lot);
+  // le fil de l'arrêt d'urgence et ses attaches restent noirs d'un bout à l'autre (JC-G14 : il prenait les seize couleurs de la palette)
+  const duFil = lot.children.filter(m => m === fil || m.name === 'Attache_Fil'); assert.ok(duFil.length > 5, 'le fil et ses attaches');
+  for (const m of duFil) for (let i = 0; i < uvDe(m).count; i++) assert.ok(uvDe(m).getX(i) === caseNoire && uvDe(m).getY(i) === caseNoire, `${m.name} : une autre couleur que le noir du modèle`);
   const boiteDe = o => new THREE.Box3().setFromObject(o), dedans = (o, p) => boiteDe(o).expandByScalar(0.05).containsPoint(p);   // presse-étoupe compris
   const bouts = m => { const P = m.geometry.attributes.position, n = m.geometry.parameters.radialSegments + 1; m.updateWorldMatrix(true, false); return [0, P.count - n].map(k => { const c = new THREE.Vector3(), v = new THREE.Vector3(); for (let i = 0; i < n - 1; i++) c.add(v.fromBufferAttribute(P, k + i)); return m.localToWorld(c.divideScalar(n - 1)); }); };
   // de la galerie à la boîte, de la boîte au dernier crochet : chaque bout finit dans le roc, dans la boîte ou au bout du tube suivant
