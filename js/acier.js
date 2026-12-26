@@ -26,7 +26,7 @@ export const JAUNES = new Set(['M_Tige_5pi_Jaune']);
 /** Retouche d'une couleur de texture dans le shader (lumière réelle). gris : sa clarté seule ; jaune : assez de vert pour ne jamais tirer sur l'orange. */
 export const RETOUCHES = {
   gris: 'diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.98, 1.0, 1.03);',
-  jaune: 'diffuseColor.g = max(diffuseColor.g, 0.66 * diffuseColor.r);',
+  jaune: 'diffuseColor.g = max(diffuseColor.g, 0.64 * diffuseColor.r);',
 };
 
 // bruit de valeur qui se répète sans couture tous les « p » carreaux

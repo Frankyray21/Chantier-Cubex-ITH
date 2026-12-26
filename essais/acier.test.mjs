@@ -81,8 +81,9 @@ test('tiges du rack : jaunes, l’ocre et ses taches brunes ne tirent plus sur l
   const T = lis('js/scene.js').match(/SM_Tige_5pi_Jaune[\s\S]*?new THREE\.Color\(([\d.]+), ([\d.]+), ([\d.]+)\)/).slice(1).map(Number);
   const vu = c => { const l = c.map((x, i) => lin(x) * T[i]); l[1] = Math.max(l[1], k * l[0]); return l.map(srgb); };
   const teinte = ([r, v, b]) => 60 * (v - b) / (r - b);
-  // points relevés dans la texture du modèle : peinture saine, puis taches
-  for (const c of [[171, 130, 47], [164, 123, 49], [178, 137, 54], [131, 98, 32], [112, 87, 29], [138, 105, 47]]) assert.ok(teinte(vu(c)) > 44 && teinte(vu(c)) < 56, `${c} → ${vu(c).map(Math.round)} : teinte ${teinte(vu(c)).toFixed(0)}`);
+  // points relevés dans la texture du modèle : peinture saine, puis taches ; mêmes repères que les tiges du mât (43°) et la plaque
+  // neuve (46°). Avant : 37 à 41°
+  for (const c of [[171, 130, 47], [164, 123, 49], [178, 137, 54], [131, 98, 32], [112, 87, 29], [138, 105, 47]]) assert.ok(teinte(vu(c)) > 43 && teinte(vu(c)) < 50, `${c} → ${vu(c).map(Math.round)} : teinte ${teinte(vu(c)).toFixed(0)}`);
   const n = vu([39, 31, 31]).map((x, i) => x - srgb(lin([39, 31, 31][i]) * T[i])); assert.ok(n.every(x => Math.abs(x) < 1.5), n.join());
   const m = new THREE.MeshStandardMaterial({ name: 'M_Tige_5pi_Jaune', map: new THREE.Texture() }), avant = m.map; remetANeuf(new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m)));
   const s = { fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(s); assert.ok(s.fragmentShader.includes(RETOUCHES.jaune)); assert.equal(m.map, avant); assert.notEqual(m.customProgramCacheKey(), 'acier-gris');
