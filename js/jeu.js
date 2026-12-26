@@ -1,11 +1,10 @@
 // jeu.js : modes « Repérer les erreurs » et « Ordonner les étapes ».
 import { SCENARIOS, jouable, malPlace } from './dangers.js';
 import { DEPART } from './scene.js';
+import { fr, ordinaire } from './typo.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// espaces insécables du français : avant « : » et « », fines avant ; ! ?, après «
-const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0');
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
 /** Durée d'un message bref (ms) : celle qu'on demande, jamais moins que le temps de le lire (0,4 s par mot, 3 s au moins). */
 export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
@@ -20,7 +19,7 @@ function retire(m) {
 function affiche(t, duree, perime) {
   const el = $('#toast'), faute = t.startsWith('⚠'), pareils = () => messages.filter(m => m.faute === faute);
   if (el.hidden) while (messages.length) retire(messages[0]);
-  for (const m of messages.filter(m => m.t === t || perime?.test(m.t))) retire(m);
+  for (const m of messages.filter(m => m.t === t || perime?.test(ordinaire(m.t)))) retire(m);
   // deux de chaque genre et trois en tout, au plus, deux au téléphone couché : au-delà, le plus ancien laisse la place, jamais une
   // faute pour un message ordinaire
   while (pareils().length > 1) retire(pareils()[0]);
@@ -144,7 +143,7 @@ export class Jeu {
   majHud() {
     const p = this.partie; if (!p) return;
     const n = p.erreurs.filter(e => e.trouvee).length;
-    $('#compte').textContent = `${n} / ${p.erreurs.length}`;
+    $('#compte').textContent = fr(`${n} / ${p.erreurs.length}`);
     $('#rates').textContent = p.rates;
     $('#points').innerHTML = p.erreurs.map(e => `<i class="${e.trouvee ? 'ok' : ''}"></i>`).join('');
   }
@@ -234,7 +233,7 @@ export class Jeu {
       this.ordre = [...L.children].map(li => this.etapes.find(e => e.id === li.dataset.id));
       if (this.ordre.map(e => e.id).join() === avant) return;
       [...L.children].forEach((li, i) => { li.querySelector('.rang').textContent = i + 1; });
-      if (c.classList.contains('juste') || c.classList.contains('faux')) { c.classList.remove('juste', 'faux'); c.querySelector('small')?.remove(); $('#ord-resultat').textContent = 'Carte déplacée. Touchez « Vérifier » quand vous êtes prêt.'; }
+      if (c.classList.contains('juste') || c.classList.contains('faux')) { c.classList.remove('juste', 'faux'); c.querySelector('small')?.remove(); $('#ord-resultat').textContent = fr('Carte déplacée. Touchez « Vérifier » quand vous êtes prêt.'); }
     };
     L.onpointerdown = ev => {
       const c = ev.target.closest('.carte'); if (!c || tenue || ev.button > 0) return;   // un second doigt laissait la première carte en double à l'écran
@@ -266,15 +265,15 @@ export class Jeu {
 
   verifieOrdre() {
     const faux = aDeplacer(this.ordre), N = this.ordre.length, k = faux.size, R = $('#ord-resultat'); this.dessineCartes(faux);
-    R.innerHTML = `<b>${N - k} / ${N}</b> étapes dans le bon ordre. ${!k ? 'Séquence conforme à PRO-OP-ITH-004.'
-      : k === 1 ? 'Une seule carte à déplacer (✕, en rouge) : elle dit où aller.' : `${k} cartes à déplacer (✕, en rouge)${k > 3 ? ' ; les trois premières disent où aller' : ' : elles disent où aller'}.`}`;
+    R.innerHTML = fr(`<b>${N - k} / ${N}</b> étapes dans le bon ordre. ${!k ? 'Séquence conforme à PRO-OP-ITH-004.'
+      : k === 1 ? 'Une seule carte à déplacer (✕, en rouge) : elle dit où aller.' : `${k} cartes à déplacer (✕, en rouge)${k > 3 ? ' ; les trois premières disent où aller' : ' : elles disent où aller'}.`}`);
     if (!k || ++this.essais < 3) return;
     // après trois essais, la réponse est offerte
     const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'Voir l\'ordre de la procédure'; b.style.cssText = 'display:block;margin-top:8px'; b.onclick = () => this.montreOrdre(); R.append(b);
   }
   montreOrdre() {
     this.ordre = this.etapes.slice().sort((a, b) => a.ordre - b.ordre); this.essais = 0; this.dessineCartes(new Map());
-    $('#ord-resultat').textContent = 'Voici l\'ordre de PRO-OP-ITH-004. « Mélanger » pour réessayer.'; $('#cartes').parentElement.scrollTop = 0;
+    $('#ord-resultat').textContent = fr('Voici l\'ordre de PRO-OP-ITH-004. « Mélanger » pour réessayer.'); $('#cartes').parentElement.scrollTop = 0;
   }
 
   // ---------------- utilitaires ----------------

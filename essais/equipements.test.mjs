@@ -5,6 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { MACHINES, R55, BOOSTER, etapeCourante, majEnv } from '../js/equipements/machines.js';
+import { readFileSync } from 'node:fs';
+import { fr, ordinaire } from '../js/typo.js';
 
 const neuf = () => Object.fromEntries(MACHINES.map(M => [M.id, M.etat0()]));
 function pas(E, env, dt, opts) { majEnv(env, E, opts); for (const M of MACHINES) M.pas(E[M.id], dt, env); }
@@ -185,10 +187,12 @@ test('sectionneur : on dit « à ON » ou « à OFF », jamais « ouvrir » ou �
 
 // ---------- panneau (js/equipements/simulateur.js), page réduite à ce qu'il touche ----------
 class El {
-  constructor(t) { this.tagName = t; this.children = []; this.dataset = {}; this.style = { setProperty() { } }; this.q = new Map(); this.textContent = ''; const C = this.C = new Set(); this.classList = { add: c => C.add(c), remove: c => C.delete(c), toggle: (c, v) => { if (v ?? !C.has(c)) C.add(c); else C.delete(c); }, contains: c => C.has(c) }; }
+  constructor(t) { this.tagName = t; this.children = []; this.dataset = {}; this.style = { setProperty() { } }; this.q = new Map(); this.t = ''; const C = this.C = new Set(); this.classList = { add: c => C.add(c), remove: c => C.delete(c), toggle: (c, v) => { if (v ?? !C.has(c)) C.add(c); else C.delete(c); }, contains: c => C.has(c) }; }
   appendChild(c) { this.children.push(c); return c; } append(...c) { this.children.push(...c); } replaceChildren(...c) { this.children = c; } remove() { } setAttribute() { } addEventListener() { }
   querySelector(s) { if (!this.q.has(s)) this.q.set(s, new El(s)); return this.q.get(s); } querySelectorAll() { return []; } getBoundingClientRect() { return { width: 100, height: 20, left: 0, top: 0, right: 100, bottom: 20 }; } scrollIntoView() { }
-  tous() { return this.children.flatMap(c => [c, ...(c.tous?.() || [])]); }
+  tous() { return this.children.flatMap(c => [c, ...(c.tous?.() || [])]); } contains(c) { return c === this || this.tous().includes(c); }
+  // le texte montré, relu avec les signes du clavier (js/typo.js y met les espaces et les traits insécables)
+  get textContent() { return this.t; } set textContent(t) { this.brut = t; this.t = ordinaire(t); }
 }
 globalThis.document = { createElement: t => new El(t), body: new El('body'), getElementById: () => null };
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() { } }, configurable: true });
@@ -226,12 +230,52 @@ test('« Jouer » : aucun bouton entouré tant qu\'on n\'a ni fait d\'erreur ni 
   E.lance('r55-panne', false); avance(1); const n = E.scenario.fautes.length; E.action('arret'); assert.equal(E.scenario.fautes.length, n);
 });
 
+const parMachine = id => MACHINES.find(M => M.id === id);
 // machine en marche, panneau ouvert dessus, comme après son scénario « Démarrer »
 const enMarche = (X, m) => {
   const { E, avance } = X; if (m === 'surcompresseur') enMarche(X, 'r55'); E.ouvre(m);
   for (const c of m === 'r55' ? ['v_huile', 'v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer'] : ['v_huile', 'v_boyaux', 'entree', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(c === 'entree' ? 3 : 0.2); }
   avance(m === 'r55' ? 30 : 60); E.action('sortie'); avance(4);
 };
+
+// JC-E22 : au téléphone couché, l'encadré de l'étape restait collé au complet, plus haut que l'écran : aucune des douze commandes visible
+test('téléphone : seuls l\'étape et son titre restent collés en haut ; la raison et les boutons défilent avec les commandes', () => {
+  const { E, p, avance } = panneau(); E.ouvre('r55'); E.lance('r55-demarrer', false); avance(0.3);
+  const [encours] = p.querySelector('.se-scen').children, [nom, cap, suite] = encours.children, dit = z => z.tous().map(e => e.textContent).filter(Boolean);
+  assert.deepEqual([encours, nom, cap, suite].map(z => z.className), ['se-encours', 'se-nomscen', 'se-cap', 'se-suite']);
+  const { def: D, i } = E.scenario, e = D.etapes[i]; assert.equal(nom.textContent, D.titre);
+  assert.deepEqual(dit(cap), [`Étape ${i + 1} / ${D.etapes.length}`, e.titre]); assert.deepEqual(dit(suite), [e.pourquoi, '▶ Démonstration', 'Montrer le bouton', 'Abandonner']);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.deepEqual([...html.matchAll(/^ *(\.se-[^{]*?) *\{[^}]*position: sticky/gm)].map(m => m[1]), ['.se-tete', '.se-cap'], 'rien d\'autre de collé');
+  assert.match(html, /\.se-scen:has\(\.se-encours\), \.se-encours \{ display: contents; \}/, 'collé dans le panneau lui-même, sinon il part avec l\'encadré');
+});
+
+test('scénario commencé, fini ou abandonné : le panneau repart du haut ; d\'une étape à l\'autre, il ne bouge pas', () => {
+  const { E, p, avance, bouton } = panneau(); E.ouvre('r55'); p.scrollTop = 300; E.lance('r55-demarrer', false); assert.equal(p.scrollTop, 0, 'commencé');
+  avance(0.3); p.scrollTop = 200; const { i } = E.scenario; E.action('v_huile'); avance(0.2); assert.equal(E.scenario.i, i + 1); assert.equal(p.scrollTop, 200, 'étape suivante');
+  bouton('Abandonner').onclick(); assert.equal(p.scrollTop, 0, 'abandonné'); enMarche({ E, avance }, 'r55'); E.lance('r55-arreter', false); p.scrollTop = 250;
+  for (let k = 0; k < 3000 && !E.scenario.fini; k++) { const e = E.scenario.def.etapes[E.scenario.i]; if (!e.attente) E.action(e.cmd); avance(4); } assert.ok(E.scenario.fini); assert.equal(p.scrollTop, 0, 'bilan : lu par le haut');
+});
+
+test('« Montrer le bouton » et la démonstration amènent le bouton à l\'écran ; le doigt ne se pose jamais sur autre chose', () => {
+  const { E, p, avance, bouton } = panneau(), amenes = [], doigt = document.body.children.findLast(c => c.id === 'se-doigt'); El.prototype.scrollIntoView = function () { amenes.push(this.dataset.cmd); };
+  try {
+    E.ouvre('r55'); E.lance('r55-demarrer', false); avance(1); assert.deepEqual(amenes, [], 'en jouant, le panneau ne bouge pas tout seul');
+    bouton('Montrer le bouton').onclick(); assert.deepEqual(amenes, ['v_huile']);
+    E.lance('r55-demarrer', true); avance(0.1); amenes.length = 0; const cible = p.querySelector('.se-groupes').tous().find(b => b.dataset.cmd === 'v_huile');
+    document.elementFromPoint = () => p; avance(0.1); assert.deepEqual([...new Set(amenes)], ['v_huile']); assert.equal(doigt.hidden, true, 'bouton encore caché : pas de doigt sur « Abandonner »');
+    document.elementFromPoint = () => cible; avance(0.1); assert.equal(doigt.hidden, false);
+    const [, cap, suite] = p.querySelector('.se-scen').children[0].children, a = z => z.tous().map(e => e.textContent); assert.ok(a(cap).includes('⏸ Reprendre les commandes'), 'collé avec l\'étape'); assert.ok(!a(suite).includes('⏸ Reprendre les commandes'));
+  } finally { delete document.elementFromPoint; El.prototype.scrollIntoView = () => { }; }
+});
+
+// JC-D19 : « Compresseur R- / 55 », « 100 / psi » coupés au bout d'une ligne
+test('panneau : aucun texte montré ne se coupe entre un nombre et son unité, dans « R-55 » ou au bord d\'un guillemet', () => {
+  const { E, p, avance } = panneau(), vus = new Set(), z = ['.se-titre', '.se-sous', '.se-scen', '.se-cadrans', '.se-voyants', '.se-groupes'].map(s => p.querySelector(s));
+  const releve = () => { for (const e of z.flatMap(e => [e, ...e.tous(), ...[...e.q.values()], ...e.tous().flatMap(x => [...x.q.values()])])) if (e.brut) vus.add(e.brut); };
+  for (const m of ['r55', 'surcompresseur']) { enMarche({ E, avance }, m); releve(); for (const S of parMachine(m).scenarios) { E.lance(S.id, true); for (let k = 0; k < 400 && !E.scenario?.fini; k++) { avance(1); releve(); } releve(); } }
+  assert.ok([...vus].some(t => /R\u201155/.test(t)) && [...vus].some(t => /\d\u00a0psi/.test(t)), 'témoin'); assert.deepEqual([...vus].filter(t => fr(t) !== t), []);
+});
 
 test('panne du R-55 : réarmer ou redémarrer est compté à toute température, et le message dit de cadenasser et d\'aviser', () => {
   const jusquAlarme = () => { const X = panneau(), { E, avance } = X; enMarche(X, 'r55'); E.lance('r55-panne', false); for (let k = 0; k < 4000 && !E.etats.r55.defaut; k++) avance(0.05); avance(0.2); X.dits.length = 0; return X; };

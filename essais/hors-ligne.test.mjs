@@ -57,6 +57,16 @@ test('nouvelle version, réseau coupé en route : l\'ancienne reste entière, pu
   assert.deepEqual(E.caches(), ['cubex-site'], 'les fichiers en attente ne prennent plus de place');
 });
 
+// serveur muet, sans que l'appareil se dise hors ligne : le bouton disait encore « 73,5 Mo » quand il en restait 15,4
+test('téléchargement coupé en route : le bouton dit ce qu\'il reste à prendre, sans effacer le message', async () => {
+  const gros = Object.fromEntries(Object.entries(V1.contenu).map(([f, t], i) => [f, t.padEnd(1e5 * (i + 1), '.')])), E = appareil(), H = installeHorsLigne({}); E.site = publie(1, gros);
+  await H.resume(); assert.match(E.bouton(), /^Télécharger le jeu \(1\s?Mo\)$/);
+  E.coupe = f => f === 'modeles/m.glb'; await H.telecharger();
+  assert.match(E.etat(), /interrompu : 1 fichier non téléchargé/); assert.match(E.bouton(), /^Télécharger le jeu \(0,4\s?Mo\)$/);
+  E.coupe = () => true; await H.telecharger(); assert.match(E.etat(), /interrompu/); assert.match(E.bouton(), /\(0,4\s?Mo\)$/, 'plus aucune réponse du serveur');
+  E.coupe = () => false; await H.telecharger(); assert.match(E.etat(), /^✓ Validé/);
+});
+
 test('nouvelle version coupée en route, puis une autre publiée : rien de la version sautée n\'entre dans l\'appareil', async () => {
   const { E, H } = await pret(), V3 = publie(3, { ...V2.contenu, 'index.html': 'page trois' });
   E.site = V2; E.coupe = f => f === 'js/b.js'; await H.telecharger();

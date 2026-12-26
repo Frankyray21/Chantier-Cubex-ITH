@@ -36,5 +36,5 @@ test('poids annoncé au premier chargement : celui des fichiers chargés au lanc
   for (const f of demande) assert.ok(amenage.includes(path.basename(f)), f + ' n\'est plus chargé par l\'aménagement');
   const vrai = JSON.parse(lis('hors-ligne.json')).fichiers.filter(x => ![...ARCHIVES, ...demande].includes(x.f)).reduce((s, x) => s + x.o, 0) / 1e6;
   assert.ok(Math.abs(dit - vrai) / vrai < 0.05, `annoncé ${dit} Mo, vrai ${vrai.toFixed(1)} Mo`);
-  assert.equal(+lis('index.html').match(/Premier chargement : (\d+) Mo à télécharger/)[1], dit, 'la première image de la page annonce le même poids');
+  assert.equal(+lis('index.html').match(/Premier chargement\\u00a0: (\d+)\\u00a0Mo à télécharger/)[1], dit, 'la première image de la page annonce le même poids');
 });
