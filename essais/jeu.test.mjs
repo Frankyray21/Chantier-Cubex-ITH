@@ -124,6 +124,14 @@ test('fiche : « point » seulement devant un numéro', () => {
   assert.equal(ref('D09'), 'PRO-OP-ITH-004 · point 15'); assert.equal(ref('D11'), 'PRO-OP-ITH-001 · Encadré du début (règles générales)');
 });
 
+// JC-A20 : la règle ne vient pas d'une procédure de forage ITH : la personne doit le lire, sans que la note ni la réponse attendue changent
+test('fiche de D18 et de D19 : une phrase dit d\'où vient la règle, dans la section de la règle ; les autres fiches n\'en ont pas besoin', () => {
+  const j = jeu(), regle = d => { j.fiche(d, true); return /<h3>La règle<\/h3>([\s\S]*?)<\/section>/.exec(document.querySelector('#fiche-contenu').innerHTML)[1]; };
+  const dit = Object.fromEntries(dangers.dangers.map(d => [d.id, /<p class="compl">(Cette règle vient [^<]*)<\/p>/.exec(regle(d))?.[1]]));
+  assert.match(dit.D18, /standard écrit pour les sites de forage au diamant ; aucune procédure ITH fournie/); assert.match(dit.D19, /PRO-OP-ITH-005 et 008, écrites pour l(?:'|&#39;)alésage avec la V-30/);
+  for (const d of dangers.dangers) { assert.equal(!!dit[d.id], !!d.note_source, d.id); assert.doesNotMatch(document.querySelector('#fiche-contenu').innerHTML, /À valider|François/); }
+});
+
 test('fiche : elle décrit l\'erreur jouée, et ne renvoie à rien que la personne ne voit pas', () => {
   const avant = SCENARIOS.D01.applique, desc = () => /<p class="desc">(.*?)<\/p>/.exec(document.querySelector('#fiche-contenu').innerHTML)[1], q = document.querySelectorAll, lien = { dataset: { id: 'D01' } };
   try {
