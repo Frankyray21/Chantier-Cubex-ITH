@@ -386,9 +386,9 @@ export class ConsoleIP67 {
     for (const [k, b] of this.btnVues) { b.classList.toggle('actif', k === id); if (k === id) this.btnVue1.lastChild.textContent = b.textContent; }
   }
   /** Consigne « Que faire ? » (a : ce qu'il faut faire ; b : pourquoi, ou ce qui suit) telle qu'on la lira ; ses commandes sont cerclées. */
-  consigne(a, b) { this.brut = a; return [this.nomme(a), this.nomme(b)]; }
+  consigne(a, b) { this.brut = a; return [this.nomme(a), this.nomme(b, a)]; }
   /** Texte du jeu tel qu'on le lit devant cette console : touches par leur inscription, sans clavier sur un écran tactile. */
-  nomme(t) { return fr(nommeTouches(this.tactile ? sansClavier(t) : t)); }
+  nomme(t, de = t) { return fr(nommeTouches(this.tactile ? sansClavier(t) : t, de)); }
 
   // ---------- clavier de l'ordinateur ----------
   clavier() {
@@ -457,7 +457,8 @@ export class ConsoleIP67 {
     const e = !this.p.s.estop;
     this.p.urgence(e);
     this.estop.classList.toggle('enfonce', e);
-    this.toast(e ? 'ARRÊT D\'URGENCE : groupe arrêté, air fermé. Touchez le bouton pour le tirer, puis redémarrez le groupe.' : 'Arrêt d\'urgence tiré. Redémarrez le groupe (touche verte « START »).', 3200);
+    // enfoncé : la machine le dit déjà (pilotage.js), et fait chercher la cause ; ce message-ci la cachait et disait de redémarrer
+    if (!e) this.toast('Arrêt d\'urgence tiré. Le danger réglé, redémarrez le groupe (touche verte « START »).', 3200);
   }
 
   // ---------- disposition selon l'écran (js/console-echelle.js), le repli et le panneau « Écran » ----------

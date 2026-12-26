@@ -8,6 +8,7 @@ import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { TOURS } from './cycle.js';
 import { BASCULE } from './leviers_console.js';
 import { cleAuRaccord, teteBasse } from './cle.js';
+import { ecartMat, metres } from './amenagement.js';
 
 const RAD = Math.PI / 180;
 
@@ -85,6 +86,16 @@ export function jouable(ch, id) {
   return sc.possible ? sc.possible(ch) : true;
 }
 
+// Ce que « Aménager » ou le pilotage a laissé trop près, quand le jeu sait le mesurer (une personne et le mât, le ruban et le
+// R-55) : ce qui ne va pas, avec sa règle ; null sinon. « Repérer » répondait « Rien d'anormal ici » et enlevait un point.
+export function malPlace(ch, id) {
+  const E = ch.equipements?.find(e => e.id === 'cubex'), qui = id === 'aide_foreur' ? ch.aide : id === 'foreur' ? ch.foreur : null;
+  if (qui) { const d = ch.mat && E?.racine.visible !== false ? ecartMat(ch, monde(qui)) : 9; return d < 1.5 ? `${id === 'foreur' ? 'le foreur' : 'l\'aide-foreur'} est à ${metres(d)} m du mât, il faut 1,5 m quand une pièce bouge (PRO-OP-ITH-004, point 15).` : null; }
+  if (id !== 'barricade') return null;
+  const b = bande(ch), d = b ? b.ruban - b.r55 : 9;
+  return d < 3 ? `la barricade est ${d > 0.05 ? `à ${metres(d)} m du` : 'contre le'} compresseur R-55, il faut 3 m (PRO-OP-ITH-004, point 2).` : null;
+}
+
 export const SCENARIOS = {
   D01: {
     modifie: ['barricade', 'bidon'], cibles: ['barricade'],
@@ -106,7 +117,7 @@ export const SCENARIOS = {
     },
   },
   D03: {
-    modifie: ['aide_foreur', 'cable_600v'], cibles: ['aide_foreur', 'cable_600v'],
+    modifie: ['aide_foreur', 'cable_600v'], cibles: ['aide_foreur', 'cable_600v', 'crochets_plastique'],
     // face au mur, les deux mains sur le câble, à plus de 3 m des crochets de plastique jaunes
     applique(ch) {
       mainsA(ch, ch.aide, ch.axeCable(11.83), ch.axeCable(12.17), new THREE.Vector3(0, 0, -1));
@@ -150,7 +161,7 @@ export const SCENARIOS = {
     },
   },
   D11: {
-    mat: true, modifie: ['foreur', 'aide_foreur', 'bit6', 'console', 'marteau_tete'], cibles: ['foreur', 'aide_foreur', 'bit6', 'marteau_tete'],
+    mat: true, modifie: ['foreur', 'aide_foreur', 'bit6', 'console', 'marteau_tete'], cibles: ['foreur', 'aide_foreur', 'bit6', 'marteau_tete', 'console'],
     applique(ch) {
       ch.placeForeur(); ch.posture(ch.foreur, 'mains');   // derrière la console, les mains sur les commandes
       changeBit(ch, aideAuTrou(ch, 'porte'));
@@ -165,7 +176,7 @@ export const SCENARIOS = {
     },
   },
   D13: {
-    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6', 'driver_sub'],
+    modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'],
     applique(ch) {
       const a = U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.posture(ch.aide, 'porte'); ch.aide.updateMatrixWorld(true);
@@ -184,7 +195,7 @@ export const SCENARIOS = {
     },
   },
   D14: {
-    modifie: ['chaine', 'chariot', 'marteau6', 'driver_sub'], cibles: ['chaine', 'chariot', 'marteau6'],
+    modifie: ['chaine', 'chariot', 'marteau6', 'driver_sub'], cibles: ['chaine', 'chariot', 'marteau6', 'driver_sub'],
     applique(ch) {
       const v = U(-100, 0, 0);
       for (const o of [ch.chariot, ch.marteau, ch.driverSub]) o.position.add(v);
@@ -192,7 +203,7 @@ export const SCENARIOS = {
     },
   },
   D15: {
-    modifie: ['driver_sub'], cibles: ['driver_sub', 'marteau6'],
+    modifie: ['driver_sub'], cibles: ['driver_sub', 'marteau6', 'chariot'],
     applique(ch) { const s = ch.driverSub; s.position.copy(U(1150, 175, 7)); s.rotation.set(0, 0, Math.PI / 2); },
   },
   D16: { modifie: ['cone'], cibles: ['cone', 'trou_descendant'], applique(ch) { const c = ch.acteurs.cone.objet; fantome(ch, c, 'cone', 0.15); c.visible = false; } },

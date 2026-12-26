@@ -79,8 +79,10 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
     saverCasse: 'Joint du saver sub cassé. Relâchez la rotation : l\'aide finira à la main.',
     saverEngage: 'La boîte du saver sub coiffe la broche de la tige : elle commence à se visser.',
     rangee: 'Tige rangée au rack. La tige du dessous reste prise dans les slips.',
+    air: 'Air ouvert. Ici, l\'air haute pression est fourni. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements ».',
   };
-  p.onEvenement = e => { const m = (p.ajout ? MESSAGES_AJOUT : messages)[e]; if (m) toast(m, 2600); };
+  // joint cassé avec l'air ou l'eau ouverts : l'alarme le dit déjà, et dit de lâcher la rotation (le message, de la garder)
+  p.onEvenement = e => { const m = (p.ajout ? MESSAGES_AJOUT : messages)[e]; if (m && !(/Casse$/.test(e) && p.ouverts().length)) toast(m, 2600); };
 
   let vue = 'operateur';
   p.visiteur = () => (vue === 'libre' ? camera.position : null);   // à pied : la règle du 1,5 m vaut aussi pour le joueur

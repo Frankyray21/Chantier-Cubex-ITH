@@ -1,5 +1,5 @@
 // jeu.js : modes « Repérer les erreurs » et « Ordonner les étapes ».
-import { SCENARIOS, jouable } from './dangers.js';
+import { SCENARIOS, jouable, malPlace } from './dangers.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -108,6 +108,8 @@ export class Jeu {
     }
     const deja = this.partie.erreurs.find(e => e.trouvee && e.cibles.includes(id));
     if (deja) { this.toast('Déjà signalée : ' + deja.d.titre); return; }
+    const mal = malPlace(this.ch, id);   // une vraie faute, laissée là par quelqu'un : le jeu la mesure, il ne peut pas dire « rien d'anormal »
+    if (mal) { this.toast(`Bien vu : ${mal} C'était ainsi avant la partie : ni erreur cachée, ni point en moins.`, 6000); return; }
     this.partie.rates++; this.majHud();
     this.toast(`Rien d'anormal ici : ${this.ch.acteurs[id]?.nom || 'cet objet'} (1 point de moins au bilan)`);
   }

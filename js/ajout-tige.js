@@ -224,10 +224,10 @@ export function commenceAjout(p) {
     },
     suit() {
       const g = p.partie.gestes, top = p.tiges.length - 1;
-      if (g.tigeEngagee > (g.jointsSerres || 0) && p.saver.e >= TOURS && p.joints[top - 1].e >= TOURS) { prof = p.s.profondeur; p.evenement('jointsSerres'); }
-      if (g.jointsSerres > (g.foreReprise || 0) && p.s.profondeur - prof >= FORE) p.evenement('foreReprise');
+      if (g.tigeEngagee > (g.jointsSerres || 0) && p.saver.e >= TOURS && p.joints[top - 1].e >= TOURS) { prof = p.bienFore(); p.evenement('jointsSerres'); }
+      if (g.jointsSerres > (g.foreReprise || 0) && p.bienFore() - prof >= FORE) p.evenement('foreReprise');
     },
-    reste: () => Math.max(0, FORE - (p.s.profondeur - prof)),
+    reste: () => Math.max(0, FORE - (p.bienFore() - prof)),
   };
 }
 

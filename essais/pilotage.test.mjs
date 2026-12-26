@@ -15,6 +15,7 @@ const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
 const { Voie, empriseSol, coinsSol, ecartSol } = await import('../js/solides.js');
 const { presDuMat } = await import('../js/amenagement.js');
 const { visees } = await import('../js/console-echelle.js');
+const { touchesJustes } = await import('./touches.mjs');
 
 const G = (ref) => { const g = new THREE.Group(); if (ref) g.userData.partRef = ref; return g; };
 const boite = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz)); m.position.set(x, y, z); return m; };
@@ -50,7 +51,7 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
 const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();');
-const conseils = (p, ch) => lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS), conseil = (p, ch) => conseils(p, ch)[0];
+const conseils = (p, ch) => touchesJustes(lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS)), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
@@ -179,6 +180,16 @@ test('mât à moitié relevé : la consigne ne le dit pas couché, et donne les 
   }
 });
 
+test('mât à moitié relevé : la précision nomme « Mât coucher », la touche du mode demandé, au doigt comme à la souris', async () => {
+  const { ConsoleIP67 } = await import('../js/console.js'), { p, ch } = monte({ transport: true }), { consigne, nomme } = ConsoleIP67.prototype;
+  tient(p, 'miseEnPlace', 'bascule:haut', 4); const L = conseils(p, ch); assert.match(L[0], /^Mât à moitié relevé/);   // touchesJustes a déjà vérifié chaque touche nommée
+  const lu = tactile => consigne.call({ tactile, nomme }, ...L).map(t => t.replace(/\u00a0/g, ' '));
+  assert.match(lu(false)[1], /couchez-le d'abord sur le toit \(touche « Mât coucher », ou Maj\+4 au clavier\), puis mode TRAM/); assert.match(lu(true)[1], /couchez-le d'abord sur le toit \(touche « Mât coucher »\), puis mode TRAM/);
+  assert.throws(() => touchesJustes(['Mode SET-UP : relevez le mât.', 'Couchez-le (touche « Avance rapide ↑ »).']), /n'existe pas en mode miseEnPlace/);
+  // une touche du clavier après une virgule (« vers le bas, S) ») restait au doigt
+  assert.throws(() => touchesJustes(['Appuyez sur la touche Q.', '']), /touche du clavier au doigt/); touchesJustes(['Le marteau fore. Gardez l\'avance (joystick gauche vers le bas, S).', '']);
+});
+
 test('slips : ils ne se ferment pas sur une tige qui tourne', () => {
   const { p, dits } = monte();
   p.cmd.mode = 'forage'; p.cmd.joyD = 0.5; joue(p, 1); dits.length = 0;
@@ -238,6 +249,15 @@ test('arrêt d\'urgence en forant : seul son message s\'affiche, et il fait cher
     p.cmd.joyD = p.cmd.joyG = 0; p.urgence(false); joue(p, 1); assert.deepEqual([...p.actives.keys()], []); assert.match(conseil(p, ch), /^Démarrez le groupe/); assert.ok(p.demarre());
     // air resté fermé, groupe en marche : là, le message sur l'air est utile
     p.cmd.joyG = -1; joue(p, 2); dit(dits, /^Marteau au fond, air coupé.*Ouvrez l'air/);
+  }
+});
+
+test('arrêt d\'urgence à la console : un seul message, celui qui fait chercher la cause ; rien ne dit de redémarrer tout de suite', async () => {
+  const { ConsoleIP67 } = await import('../js/console.js'), { p } = monte(), dits = []; p.onAlarme = t => dits.push(t);
+  const con = { p, toast: t => dits.push(t), estop: { classList: { toggle() { } } } }, touche = () => { ConsoleIP67.prototype.urgence.call(con); joue(p, 1); return dits.splice(0); };
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(touche(), ['Arrêt d\'urgence : groupe arrêté, air fermé. Trouvez la cause avant de tirer le bouton.']); assert.ok(p.s.estop);
+    const tire = touche(); assert.equal(tire.length, 1); assert.match(tire[0], /^Arrêt d'urgence tiré\. Le danger réglé, redémarrez le groupe/); assert.ok(!p.s.estop);
   }
 });
 
@@ -390,6 +410,13 @@ test('bilan du pilotage : le but, les gestes réussis et les fautes, avec le bon
   assert.deepEqual(T.p.bilan().gestes, ['Mât relevé', 'Pied du mât posé au sol']);
 });
 
+test('départ « Train dans le trou » : la première ouverture de l\'air dit, une seule fois, qu\'il est fourni ici', () => {
+  const { p } = monte(), vus = []; p.onEvenement = e => vus.push(e);
+  for (let i = 0; i < 3; i++) { tient(p, 'forage', 'air:haut', 1); assert.ok(p.s.air); tient(p, 'forage', 'air:bas', 1); }
+  assert.deepEqual(vus, ['air']); assert.equal(p.partie.gestes.air, undefined, 'ouvrir l\'air n\'est pas un geste : le bilan déjà lu ne revient pas');
+  assert.match(src, /\n    air: 'Air ouvert\. Ici, l\\'air haute pression est fourni\. Le R-55 et le surcompresseur se démarrent dans « Simuler les équipements »\.',\n/);
+});
+
 test('js/piloter.js se charge (une erreur d\'écriture n\'y était vue par aucun essai)', async () => {
   assert.equal(typeof (await import('../js/piloter.js')).installePilotage, 'function');
 });
@@ -447,6 +474,29 @@ test('une fausse manœuvre à n\'importe quelle consigne : la consigne ramène a
   };
   const vues = partie(); assert.ok(vues.length >= 12, `${vues.length} consignes`);
   for (const ou of vues) for (const f of Object.values(FAUX)) partie(ou, f);
+});
+
+test('ne pas suivre une consigne de sécurité se dit et se compte : air ouvert au joint, joint pas serré, slips ouverts sans rien qui tient', () => {
+  const compte = (dits, motif) => dits.filter(d => motif.test(d.t)).length, joint = /^Joint cassé, air ou eau ouverts : relâchez la rotation, puis fermez /, serre = /^Un joint n'est pas serré à fond : ne forez pas/, tiensRien = /^Slips ouverts : plus rien ne tient le train/;
+  const tourne = (p, sens, fini, s = 30) => { p.cmd.mode = 'forage'; p.cmd.joyD = sens; for (let i = 0; i < s * 20 && !fini(); i++) p.pas(0.05); assert.ok(fini()); lache(p); joue(p, 1); };
+  // 1) le joint casse avec l'air, l'eau et la pompe ouverts : un message par joint, il reste à l'écran tant que rien n'est fermé
+  { const { p, dits } = monte(); for (const b of ['air:haut', 'eau:haut', 'pompeEau:haut', 'slips:haut']) tient(p, 'forage', b, 1.6); dits.length = 0;
+    tourne(p, -1, () => p.saver.casse); assert.equal(compte(dits, joint), 1); dit(dits, /puis fermez l'air, l'eau et la pompe à eau\.$/); assert.deepEqual(fautes(p), ['1 × Joint cassé avec l\'air ou l\'eau ouverts']);
+    assert.ok(p.actives.has('fuitesaver')); tient(p, 'forage', 'air:bas', 0.2); tient(p, 'forage', 'eau:bas', 0.2); assert.ok(p.actives.has('fuitesaver'), 'la pompe marche encore'); tient(p, 'forage', 'pompeEau:bas', 0.2); assert.ok(!p.actives.has('fuitesaver'));
+    // fermés d'abord, comme la consigne le demande : rien à redire, à ce joint comme au suivant
+    tourne(p, 1, () => p.saver.serre); dits.length = 0; tourne(p, -1, () => p.saver.casse); assert.equal(compte(dits, joint), 0); assert.equal(p.bilan().fautes, 1); assert.match(p.bilan().liste[0].geste, /^Fermez l'air, l'eau et la pompe à eau avant/); }
+  // 2) forer, le saver sub cassé : le message, la faute, et ces mètres ne sont pas un geste réussi ; ceux d'avant et d'après, oui
+  { const { p, dits } = monte(), fore = s => { p.cmd.joyD = 1; p.cmd.joyG = -1; joue(p, s); lache(p); joue(p, 1); }; for (const b of ['air:haut', 'eau:haut']) tient(p, 'forage', b, 0.2);
+    p.cmd.joyG = 1; joue(p, 0.6); lache(p); joue(p, 0.5); fore(20); const bon = p.s.profondeur; assert.ok(bon > 0.05); assert.equal(p.bilan().fautes, 0); assert.ok(p.bilan().gestes.includes(`${bon.toFixed(2).replace('.', ',')} m forés`));
+    p.saver.e = 4; p.saver.casse = true; dits.length = 0; fore(20); assert.ok(p.s.profondeur > bon + 0.05, 'la machine fore quand même'); assert.equal(compte(dits, serre), 1, 'un message par essai, pas un par image');
+    assert.deepEqual(fautes(p), ['1 × Foration avec un joint pas serré']); assert.ok(Math.abs(p.bienFore() - bon) < 1e-9); assert.ok(p.bilan().gestes.includes(`${bon.toFixed(2).replace('.', ',')} m forés`)); assert.ok(!p.actives.has('visse'));
+    p.saver.e = TOURS; fore(20); assert.ok(p.bienFore() > bon + 0.05); assert.equal(p.bilan().fautes, 1); }
+  // 3) tête dévissée au complet, train posé au fond : ouvrir les slips ne fait rien tomber, mais plus rien ne le tient
+  { const { p, ch, dits } = monte(); tient(p, 'forage', 'slips:haut', 1.6); tourne(p, -1, () => p.saver.e === 0); dits.length = 0;
+    tient(p, 'forage', 'slips:bas', 1.6); assert.equal(compte(dits, tiensRien), 1); assert.equal(compte(dits, /^Train échappé/), 0); assert.deepEqual(fautes(p).filter(f => /Slips/.test(f)), ['1 × Slips ouverts sur un train que rien ne tient']);
+    assert.match(conseil(p, ch), /^Rien ne retient le train : fermez les slips/); assert.ok(p.actives.has('lache')); tient(p, 'forage', 'slips:haut', 1.6); assert.ok(!p.actives.has('lache'), 'les slips le tiennent de nouveau');
+    // s'il tombe, « Train échappé » le dit déjà : une seule faute pour un seul geste
+    p.s.fond = p.tiges[0].x - 0.5; const n = p.bilan().fautes; dits.length = 0; tient(p, 'forage', 'slips:bas', 1.6); assert.equal(compte(dits, /^Train échappé/), 1); assert.equal(compte(dits, tiensRien), 0); assert.equal(p.bilan().fautes, n + 1); }
 });
 
 test('départ mât couché : une fausse manœuvre à n\'importe quelle consigne, et la consigne ramène au mât prêt à forer', () => {

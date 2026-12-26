@@ -64,17 +64,18 @@ export const inscription = (mode, i, r) => { const f = TOUCHES12[mode][i]; retur
  */
 export const sansClavier = t => String(t)
   .replace(/ \((?:ou )?(?:touches? [^)]+|Espace|Maj\+\d|[WS]|[↑↓])\)/g, '')
-  .replace(/, (?:ou )?(?:touches? [^)]+|Maj\+\d|[↑↓])\)/g, ')');
+  .replace(/, (?:ou )?(?:touches? [^)]+|Maj\+\d|[WS]|[↑↓])\)/g, ')');
 
 const voulu = t => (/Mode SET-UP/.test(t) ? 'miseEnPlace' : 'forage');
 /**
  * La même consigne, avec les touches nommées par ce qui est écrit dessus. Les textes les repèrent par leur place
  * (« clavier 12, colonne 6 en haut »), que rien n'écrit sur la console : la personne lit « touche « Slips fermer » ».
  * Les places sans rangée (« (colonne 5) », « (clavier 12, colonne 1) ») suivent toujours le nom de la fonction, déjà écrit
- * sur la touche : elles sont retirées.
+ * sur la touche : elles sont retirées. de : la consigne que t précise ; c'est elle qui dit le mode (mât à moitié relevé, la
+ * précision nommait « Avance rapide ↑ », du mode Drilling, pour la touche « Mât coucher »).
  */
-export function nommeTouches(t) {
-  const m = voulu(t);
+export function nommeTouches(t, de = t) {
+  const m = voulu(de);
   return String(t)
     .replace(/(?:clavier 12, )?colonne (\d) en (haut|bas)/g, (tout, c, r) => (TOUCHES12[m][c - 1] ? `touche « ${inscription(m, c - 1, r === 'bas' ? 1 : 0)} »` : tout))
     .replace(/ \((?:clavier 12, )?colonnes? \d(?: et \d)?\)/g, '')

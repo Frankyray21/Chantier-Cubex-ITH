@@ -73,6 +73,12 @@ export function presDuMat(ch, axe, joueur) {
   return la(joueur) ? 'Vous êtes' : ch.aide?.visible && la(ch.aide.position) ? 'L\'aide-foreur est' : ch.foreur?.visible && la(ch.foreur.position) ? 'Le foreur est' : null;
 }
 
+export const metres = d => (d < 1.5 && +d.toFixed(1) >= 1.5 ? 'moins de 1,5' : d.toFixed(1).replace('.', ','));   // 1,48 m ne se lit pas « 1,5 m »
+// La règle vaut aussi PENDANT une manœuvre : distance du joueur au mât (m, écrite) s'il est à moins de 1,5 m, null sinon. Lui
+// seul marche pendant ce temps : l'aide et le foreur gardent la place contrôlée au lancement. axes : où est l'axe des tiges et,
+// quand le mât se relève ou se couche, où il se pose debout.
+export function entreZone(ch, joueur, axes) { const d = Math.min(...axes.map(a => ecartMat(ch, joueur, a))); return d < 1.5 ? metres(d) : null; }
+
 // Axe de fonctionnement du RodBot LP (manuel OM 10667, voir rodbot-3d) : pivot ± 165°, portée 1,9 m télescope rentré,
 // 119 po (3,02 m) sorti. pivot = axe de la tourelle dans le GLB (CTRL_TURRET_Z), en m ; le bras au repos pointe vers +x.
 // Tracé au sol sans texte, couleurs de sécurité : rouge = toujours atteint par le bras (télescope rentré),
@@ -241,6 +247,15 @@ export class Amenagement {
   get liste() { return this.ch.equipements; }
   nom(id) { const e = this.liste.find(x => x.id === id); return e ? TYPE[e.type].nom : id; }
   presents(type) { return this.liste.filter(e => e.type === type && e.racine.visible && e.racine.parent); }
+  // le chantier n'est plus celui du départ : équipement déplacé, tourné, rangé ou ajouté (pour une personne, la place choisie)
+  modifie() {
+    return !!this.attendus?.length || this.liste.some(({ racine: r, origine: o, ajoute, travailleur, choisie }) => {
+      if (ajoute) return r.visible;
+      if (!r.visible) return true;
+      const { p, q } = travailleur && choisie || { p: r.position, q: r.quaternion };
+      return Math.hypot(p.x - o.p.x, p.z - o.p.z) > 0.01 || q.angleTo(o.q) > 0.01;
+    });
+  }
 
   // ---------- interface ----------
   ui() {
@@ -408,8 +423,8 @@ export class Amenagement {
     const gens = (e.type === 'cubex' ? this.liste.filter(x => x.type === 'foreur' || x.type === 'aide') : e.type === 'foreur' || e.type === 'aide' ? [e] : [])
       .filter(x => x.racine.visible).map(x => ({ nom: TYPE[x.type].nom, d: ecartMat(this.ch, x.racine.position) }));
     if (!gens.length || !this.presents('cubex').length) return;
-    const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = p.d.toFixed(1).replace('.', ','), regle = '(PRO-OP-ITH-004, point 15)';
-    if (p.d < 1.5) this.toast(`${p.nom} à ${+p.d.toFixed(1) >= 1.5 ? 'moins de 1,5' : m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);
+    const p = gens.reduce((a, b) => b.d < a.d ? b : a), m = metres(p.d), regle = '(PRO-OP-ITH-004, point 15)';
+    if (p.d < 1.5) this.toast(`${p.nom} à ${m} m du mât : trop près. Quand une pièce bouge, personne à moins de 1,5 m, de tous les côtés ${regle}.`, 5600);
     else if (confirme && e.type !== 'cubex') this.toast(`${p.nom} à ${m} m du mât : c'est correct. Il faut au moins 1,5 m quand une pièce bouge ${regle}.`, 3600);
   }
 
@@ -548,7 +563,7 @@ export class Amenagement {
     }
     this.majBoyaux(e);
     if (this.sel) this.majCadre();
-    this.majOmbres(); this.sauve();
+    this.majOmbres(); this.sauve(); this.onFin?.();
   }
 
   // Boyaux au sol branchés sur les machines déplacées (e = équipement changé ; sans e : toutes les lignes).

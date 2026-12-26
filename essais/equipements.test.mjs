@@ -298,3 +298,48 @@ test('vanne de sortie touchée deux fois : elle se referme, et se reprendre ne c
   // rouverte hors de l'ordre : le bilan nomme le geste, pas l'état du bouton
   E.lance('r55-arreter', false); E.action('arret'); avance(0.2); E.action('purge'); assert.match(E.scenario.fautes.at(-1).texte, /^Hors de l'ordre : « Ouvrir la purge » avant «/);
 });
+
+// JC-A04 : fermer une vanne mettait le boyau à 0 psi tout seul, et « Arrêter et cadenasser » finissait sans parler de l'air qui y reste
+test('vanne fermée : le boyau garde sa pression jusqu\'à la purge ; le surcompresseur qui tourne, lui, le vide et s\'arrête', () => {
+  const E = neuf(), env = {}, r = E.r55, b = E.surcompresseur, attend = t => { for (let k = 0; k < t * 10; k++) pas(E, env, 0.1); };
+  joue(E, BOOSTER, BOOSTER.scenarios[0], env); BOOSTER.agir(b, 'sortie', env); attend(4); BOOSTER.agir(b, 'arret', env); attend(1);
+  R55.agir(r, 'sortie', env); attend(4); const avant = b.pe; assert.ok(avant > 90); attend(30); assert.ok(avant - b.pe < 5, `ligne du R-55 : ${avant} puis ${b.pe} psi`);
+  BOOSTER.agir(b, 'entree', env); attend(30); assert.ok(avant - b.pe < 5, `vanne d'entrée fermée : ${b.pe} psi`);
+  // démarrer sur l'air qui reste dans le boyau : rien n'arrive, c'est toujours la même faute
+  const D = { ...b, tour: true, cadenas: false, sect: true, defaut: null }; assert.match(BOOSTER.agir({ ...D }, 'demarrer', env).faute.texte, /doit être alimenté par le R-55/);
+  assert.match(BOOSTER.agir({ ...D, entree: 1 }, 'demarrer', env).faute.texte, /doit être alimenté par le R-55/, 'vanne du R-55 fermée');
+  assert.ok(!BOOSTER.scenarios[0].etapes.find(e => e.equipement === 'r55').fait(b, env), 'le R-55 n\'envoie rien');
+  BOOSTER.agir(b, 'purge', env); attend(120); assert.ok(b.p < 1 && b.pe < 1, `purge : ${b.pe} psi`); assert.ok(r.ligne > 90, 'l\'autre côté de la vanne reste plein');
+  // en marche, vanne du R-55 fermée : il aspire ce qui reste et s'arrête seul
+  const F = neuf(), e2 = {}; joue(F, BOOSTER, BOOSTER.scenarios[0], e2); R55.agir(F.r55, 'sortie', e2); for (let k = 0; k < 120; k++) pas(F, e2, 0.1); assert.equal(F.surcompresseur.defaut, 'basse pression d\'entrée');
+  // rouverte sur un réservoir plein, la vanne ne fait pas tomber la ligne ; sur un réservoir vidé, elle la vide
+  R55.agir(r, 'sortie', env); pas(E, env, 0.1); assert.ok(r.ligne > 90); attend(4); R55.agir(r, 'arret', env); R55.agir(r, 'purge', env); attend(120); assert.ok(r.ligne < 1);
+});
+
+test('« Arrêter et cadenasser » dit que le boyau isolé est encore plein, sans changer la note ; boyau vide : rien de plus', () => {
+  const bilan = X => X.p.querySelector('.se-scen').tous().map(e => e.textContent).filter(Boolean), texte = X => bilan(X).join(' | ').replace(/\s/g, ' ');
+  const arrete = (X, m) => { const { E, avance } = X; E.ouvre(m); E.lance(m === 'r55' ? 'r55-arreter' : 'booster-arreter', false); avance(0.2); const S = E.scenario; let der = -1;
+    for (let k = 0; k < 3000 && !S.fini; k++) { const e = S.def.etapes[S.i]; if (!e.attente && der !== S.i) { der = S.i; E.action(e.cmd); } avance(0.5); } assert.ok(S.fini, S.def.etapes[S.i]?.titre); return S; };
+  // en service, puis surcompresseur et R-55 arrêtés dans l'ordre
+  const X = panneau(); enMarche(X, 'surcompresseur'); const S = arrete(X, 'surcompresseur');
+  assert.deepEqual(S.resultat, { score: 100, fautes: [], demo: false }); assert.ok(X.E.etats.surcompresseur.p < 1 && X.E.etats.surcompresseur.ligne > 250);
+  assert.match(texte(X), /Aucune faute : séquence complète\. \| Attention : le boyau vers la foreuse et le boyau qui vient du R-55 sont encore pleins d'air sous pression\. .*N'y touchez pas avant 0 psi/);
+  arrete(X, 'r55'); assert.match(texte(X), /Attention : le boyau après la vanne de sortie est encore plein d'air sous pression\. Une vanne fermée ne vide rien/);
+  // le vérifier ensuite : regardé, pas touché
+  X.E.action('v_boyaux'); assert.match(X.dits.at(-1), /encore plein d'air\. Regardez-le sans y toucher/);
+  // sortie HP jamais ouverte et R-55 arrêté vide : les boyaux sont vides, la phrase d'avant reste vraie
+  const Y = panneau(), { E, avance } = Y; E.ouvre('r55'); E.action('cadenas'); E.lance('r55-arreter', false); avance(0.2); arrete(Y, 'r55');
+  assert.match(texte(Y), /séquence complète et sécuritaire/); assert.doesNotMatch(texte(Y), /encore plein/);
+  // aucun texte ne dit OÙ vider le boyau : aucun document ne le montre
+  assert.doesNotMatch(texte(X), /purgez (le boyau|à)|robinet|raccord de purge/i);
+});
+
+// JC-A09 : le texte disait « au moins 80 psi », la faute ne comptait que sous 70
+test('surcompresseur : un seul seuil d\'entrée, le même dans l\'étape, le message et la faute ; le panneau ouvert dit que les valeurs sont des exemples', () => {
+  const lire = BOOSTER.scenarios[0].etapes.find(e => /pression d'entrée/.test(e.titre)), dit = +/au moins (\d+) psi/.exec(lire.titre)[1];
+  const faute = pe => { const s = { ...BOOSTER.etat0(), tour: true, cadenas: false, sect: true, entree: 1, pe }; return BOOSTER.agir(s, 'demarrer', { arriveeR55: pe }).faute?.texte; };
+  for (const pe of [0, 69, 71, 75, 79]) { assert.match(faute(pe) || '', new RegExp(`au moins ${dit} psi`), `${pe} psi`); assert.ok(!lire.fait({ pe }), `${pe} psi`); }
+  // au cadran, 79,6 psi se lit « 80 psi » : ni faute, ni attente
+  for (const pe of [79.6, 80, 95]) { assert.equal(faute(pe), undefined, `${pe} psi`); assert.ok(lire.fait({ pe })); }
+  assert.match(panneau().p.innerHTML.replace(/\s/g, ' '), /class="se-cadrans"><\/div> *<p class="aide"[^>]*>Valeurs d'exemple : suivez la plaque de la machine\.<\/p>/);
+});

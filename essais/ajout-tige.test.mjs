@@ -11,6 +11,7 @@ const THREE = await import('../vendor/three.module.min.js');
 const { Pilotage } = await import('../js/pilotage.js');
 const { installeDepartAjout, commenceAjout, conseilAjout, tigeDuRack, ETAPES_AJOUT, MESSAGES_AJOUT } = await import('../js/ajout-tige.js');
 const { visees } = await import('../js/console-echelle.js');
+const { touchesJustes } = await import('./touches.mjs');
 const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE } = await import('../js/p3d/models/cubex-mri-5200/general.js');
@@ -58,7 +59,7 @@ function suis(p, jusqua, max = 400) {
   while (!jusqua() && (t += 0.05) < max) {
     lache(p);
     if (!p.aideM) {
-      const [c, e] = conseilAjout(p); if (lues.at(-1) !== c) lues.push(c);
+      const [c, e] = touchesJustes(conseilAjout(p)); if (lues.at(-1) !== c) lues.push(c);
       assert.ok(typeof e === 'string' && !/[—–]|NaN|undefined/.test(c + e), `texte : ${c} | ${e}`);
       const V = visees(c, 'forage');
       if (/Faites signe/.test(c)) assert.equal(p.envoieAide(), null, 'signe demandé, aide refusé');
@@ -144,11 +145,25 @@ test('commande touchée pendant que l\'aide porte la tige : refusée, faute au b
 });
 
 test('slips ouverts avant de visser : la consigne ramène le train dans les slips', () => {
-  const { p } = monte(); suis(p, () => p.partie.gestes.tigeEngagee === 1);
+  const { p, dits } = monte(); suis(p, () => p.partie.gestes.tigeEngagee === 1); dits.length = 0;
   tient(p, 'slips:bas', 1.5); assert.equal(p.tenue, -1);
+  assert.deepEqual(dits.map(t => t.split(' : ')[0]), ['Slips ouverts']); assert.deepEqual(fautes(p), ['Slips ouverts sur un train que rien ne tient']);
   assert.match(conseilAjout(p)[0], /^La tige du bas n'est plus tenue\. Avant de visser, fermez les slips/);
   const x = p.tiges[4].x; suis(p, () => p.tenue === 4); assert.ok(Math.abs(p.tiges[4].x - x) < 0.035);
-  suis(p, () => p.avancement().atteint);
+  suis(p, () => p.avancement().atteint); assert.equal(p.bilan().fautes, 1, 'la consigne suivie jusqu\'au but ne coûte rien de plus');
+});
+
+test('air ouvert quand la tête se dévisse, puis foration sur un joint pas serré : dit, au bilan, et rien ne passe pour réussi', () => {
+  const { p, dits } = monte(), rien = () => !Object.keys(p.partie.gestes).includes('foreReprise');
+  suis(p, () => p.tenue === 4); for (const b of ['air:haut', 'eau:haut']) tient(p, b, 0.2); dits.length = 0; manette(p, 0, -1, 2);
+  assert.match(dits.join(' | '), /^Joint cassé, air ou eau ouverts : relâchez la rotation, puis fermez l'air et l'eau\.$/); assert.equal(p.bilan().fautes, 1);
+  suis(p, () => p.partie.gestes.jointsSerres === 1); assert.equal(p.bilan().fautes, 1);
+  // les deux joints serrés, il dévisse un peu le joint du bas, ouvre les slips et refore 20 cm : le but n'est pas atteint
+  manette(p, 0, -1, 2); assert.ok(p.joints[4].e < TOURS); tient(p, 'slips:bas', 1.5); for (const b of ['air:haut', 'eau:haut']) tient(p, b, 0.2); const f = p.bilan().fautes; dits.length = 0;
+  p.cmd.joyD = 1; p.cmd.joyG = -1; joue(p, 40); lache(p); joue(p, 1);
+  assert.ok(p.s.profondeur >= 0.1, `${p.s.profondeur} m`); assert.equal(dits.filter(t => /^Un joint n'est pas serré à fond : ne forez pas/.test(t)).length, 1); assert.equal(p.bilan().fautes, f + 1);
+  assert.ok(rien(), 'foration reprise : pas sur un joint pas serré'); assert.ok(!p.bilan().gestes.some(g => /m forés/.test(g))); assert.equal(p.avancement().atteint, false);
+  suis(p, () => p.avancement().atteint); assert.ok(p.joints.every(j => j.e === TOURS)); assert.ok(p.bilan().gestes.some(g => /^0,\d\d m forés$/.test(g)));
 });
 
 test('slips ouverts avec un joint pas serré : on ne fore pas, on reprend le train et on finit de visser', () => {

@@ -54,6 +54,21 @@ test('chantier dégarni : moins d\'erreurs plutôt que des erreurs introuvables'
   const t = tire(ch); assert.ok(t.length < 5); for (const d of t) assert.ok(jouable(ch, d.id));
 });
 
+// toucher ce que la fiche nomme compte toujours : la console où le foreur a la main (D11) enlevait un point
+test('tout objet qui se touche et que la description d\'une fiche met en cause est accepté ; deux erreurs tirées ensemble n\'en partagent aucun', () => {
+  const NOMS = { 'ruban': 'barricade', 'bidon d\'huile': 'bidon_entree', 'câble': 'cable_600v', 'flaque': 'flaque', 'aide-foreur': 'aide_foreur', '\\ble foreur': 'foreur', 'crochets de plastique': 'crochets_plastique', 'boyau tressé': 'boyau_tresse', 'console': 'console', 'levier': 'console', 'chariot': 'chariot', 'chaîne': 'chaine', 'marteau 6 po': 'marteau6', 'driver sub': 'driver_sub', 'la bit': 'bit6', 'cône rouge': 'cone', 'trou foré en descendant': 'trou_descendant', 'casing': 'casing', 'monterie': 'trou_monterie', 'couvercle': 'couvercle_monterie', 'harnais': 'harnais', 'bloc rétractable': 'bloc', 'multilock': 'cadenassage', 'extincteur': 'extincteur' };
+  // nommés seulement pour dire où cela se passe : ils n'ont rien d'anormal
+  const REPERES = { D09: ['console'], D10: ['chariot'], D17: ['console', 'chariot'], D03: ['console'] }; let n = 0;
+  for (const d of dangers) for (const texte of [d.description, d.id === 'D01' && d.description_variante].filter(Boolean)) for (const [mot, id] of Object.entries(NOMS)) {
+    if (!new RegExp(mot, 'i').test(texte) || REPERES[d.id]?.includes(id)) continue;
+    const C = d.id === 'D01' ? ['barricade', 'bidon_entree'] : SCENARIOS[d.id].cibles; n++; assert.ok(C.includes(id), `${d.id} : « ${mot} » (${id}) refusé`);
+  }
+  assert.ok(n >= 34, `${n} objets nommés`);
+  assert.ok(SCENARIOS.D11.cibles.includes('console') && SCENARIOS.D13.cibles.includes('chariot'));
+  const L = Object.entries(SCENARIOS), ensemble = (a, b) => !a.modifie.some(x => b.modifie.includes(x));
+  for (const [i, a] of L) for (const [j, b] of L) if (i < j && ensemble(a, b)) assert.deepEqual(a.cibles.filter(x => b.cibles.includes(x)), [], `${i} et ${j}`);
+});
+
 // ---------- mise en scène des erreurs au mât ----------
 // chantier réduit : mât debout (son axe X vers le haut), foreuse déplacée et tournée comme après un aménagement
 function auMat() {
