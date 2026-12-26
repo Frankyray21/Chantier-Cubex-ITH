@@ -560,7 +560,8 @@ export class Entretien {
         if (corrige && e.defaut && t.type === 'inspecter' && r?.choix !== 'afaire') note = `Défaut manqué : ${t.defauts[e.variante].note}`;
         if (corrige && r && !r.juste && t.type === 'changer') note += `. Où le lire : ${t.lire}`;
         if (corrige && !r) note = e.defaut ? `Non faite. Défaut : ${t.type === 'inspecter' ? t.defauts[e.variante].note : 'lecture hors spec'}` : 'Non faite';
-        return `<tr class="${cl}"><td>${esc(fr(t.texte))}</td><td>${esc(specDe(t))}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
+        // la note deux fois : en colonne, ou sous la tâche au téléphone ; index.html n'en montre qu'une
+        return `<tr class="${cl}"><td>${esc(fr(t.texte))}${note ? `<small class="ent-note">${esc(fr(note))}</small>` : ''}</td><td>${esc(specDe(t))}</td><td class="c">${r?.choix === 'verifie' ? '✓' : ''}</td><td class="c">${r?.choix === 'afaire' ? '✓' : ''}</td><td>${esc(fr(note))}</td></tr>`;
       }).join('')}</tbody></table>`).join('');
   }
 

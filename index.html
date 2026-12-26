@@ -507,6 +507,12 @@
     #ent-zones { grid-template-columns: 1fr; } #ent-hud .pastille:first-child, #ent-btn-terminer { display: none; } #ent-hud button { padding: 7px 10px; } #ent-hud .espace { display: none; }
     .ent-table th:nth-child(2), .ent-table td:nth-child(2) { display: none; } .ent-table td.c { width: 34px; }
   }
+  /* téléphone : la note se lit sous la tâche ; en colonne, le tableau du bilan dépassait la fiche, et ses mots étaient coupés */
+  .ent-note { display: none; }
+  @media (max-width: 430px) {
+    .ent-table :is(th, td):nth-child(5) { display: none; } .ent-note { display: block; margin-top: 3px; font-size: 12.5px; color: var(--doux); }
+    .ent-table :is(th, td) { padding-inline: 4px; } .ent-table th { font-size: 11.5px; } .ent-table td:first-child { overflow-wrap: anywhere; }
+  }
   body:has(#ent-choix:not([hidden]), #ent-carte:not([hidden]), #ent-fiche:not([hidden]), #ent-bilan:not([hidden])) :is(#version, #lien-unreal) { display: none; }
   /* petits écrans : rien de couvert, et assez de place pour ce qu'on y fait */
   @media (max-width: 600px) { body.pilote #version { display: none; } }   /* il se posait sur « Console » repliée */

@@ -38,3 +38,13 @@ test('petit téléphone couché : la commande de la foreuse tient en une barre, 
   }
   assert.equal(dit('#commande-cubex', 740, 360).display, undefined, 'plus large : rien de changé');
 });
+
+// JC-E20 : cinq colonnes à 320 et 360 points : le tableau glissait de côté et des mots étaient coupés
+test('bilan d\'entretien au téléphone : la note sous la tâche, une seule fois à l\'écran', async () => {
+  for (const [l, h, sous] of [[320, 568, true], [360, 740, true], [390, 844, true], [740, 360, false], [800, 1280, false]]) {
+    assert.equal(dit('.ent-note', l, h).display, sous ? 'block' : 'none', `${l}×${h}`); assert.equal(dit('.ent-table :is(th, td):nth-child(5)', l, h).display, sous ? 'none' : undefined, `${l}×${h}`);
+  }
+  const { Entretien } = await import('../js/entretien.js'), t = { zone: 'z', texte: 'Vérifier le niveau d\'huile', type: 'regler' };
+  const h = Entretien.prototype.tableau.call({ fiche: { zones: [{ id: 'z', nom: 'Moteur' }] } }, [{ t, e: { reponse: { choix: 'afaire', note: 'Niveau bas' } } }, { t, e: {} }], false);
+  assert.match(h, /<td>Vérifier le niveau d&#39;huile<small class="ent-note">Niveau bas<\/small><\/td>.*<td>Niveau bas<\/td><\/tr>|<td>Vérifier le niveau d'huile<small class="ent-note">Niveau bas<\/small><\/td>.*<td>Niveau bas<\/td><\/tr>/); assert.equal(h.match(/ent-note/g).length, 1, 'pas de ligne vide sous une tâche sans note');
+});
