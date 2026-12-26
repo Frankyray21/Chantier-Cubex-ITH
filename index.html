@@ -316,9 +316,12 @@
   .se-scenario { text-align: left; padding: 8px 10px; } .se-scenario b { display: block; font-size: 14px; } .se-scenario small { display: block; font-weight: 400; font-size: 12.5px; color: var(--doux); }
   .se-depart { display: flex; gap: 6px; margin-top: 6px; } .se-depart button { padding: 6px 12px; font-size: 13.5px; }
   .se-encours, .se-bilan { background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; padding: 8px 10px; }
-  .se-etape span { font-size: 12px; color: var(--jaune); text-transform: uppercase; letter-spacing: .05em; }
+  .se-etape span, .se-nomscen { font-size: 12px; color: var(--jaune); text-transform: uppercase; letter-spacing: .05em; }
   .se-progres { height: 4px; border-radius: 2px; background: #3a3f45; margin: 4px 0 6px; overflow: hidden; } .se-progres i { display: block; height: 100%; background: var(--jaune); }
   .se-quefaire b { display: block; font-size: 15px; } .se-quefaire span { display: block; font-size: 13px; color: var(--doux); } .se-quefaire em { display: block; font-size: 12.5px; color: var(--orange); font-style: normal; }
+  /* démonstration : « Reprendre les commandes » à droite de l'étape, toujours en vue */
+  .se-cap:has(.se-reprendre) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; } .se-cap > :not(.se-reprendre) { grid-column: 1; }
+  .se-reprendre { grid-area: 1 / 2 / span 3; width: 116px; padding: 5px 6px; font-size: 13px; line-height: 1.2; }
   .se-pied { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .se-pied button { padding: 7px 12px; font-size: 13.5px; }
   .se-bilan ul { margin: 4px 0; padding-left: 18px; font-size: 13px; } .se-bilan li.g2 { color: #ffb3a6; } .se-bilan li.g1 { color: #ffc98a; } .se-bilan p { margin: 4px 0; font-size: 13px; }
   #se-doigt { position: fixed; left: 0; top: 0; z-index: 40; width: 34px; pointer-events: none; transition: transform .45s ease; filter: drop-shadow(0 3px 6px #000c); }
@@ -438,7 +441,7 @@
   /* (v71) écran tactile : aucune cible sous 44 points de haut, doigt ganté compris (barre du haut, menu, panneaux, entretien) */
   @media (pointer: coarse) {
     #hud button, #hud-visite button, #ent-hud button, #pilote-hud button, .hl-ligne button, .hl-ligne select, .coche, .piloter .depart button,
-    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel, #am-flottant,
+    .se-tete button, .se-machines button, .se-depart button, .se-pied button, .se-reprendre, .am-tete button, .am-boutons button, .am-ajout, .am-nom, .am-pied button, #am-desel, #am-flottant,
     #commande-cubex button, #commande-arrosage button, .pp-pied button, .pl-tete button, #plan-liste button, .pied button, #info-chariot button,
     #fiche-contenu button, #ent-carte button, .carte .poignee { min-height: 44px; }
     .btn-icone, #am-desel, .ent-x { min-width: 44px; }
@@ -551,11 +554,14 @@
   @media (min-width: 701px) and (orientation: portrait) { body:has(#commande-cubex:not([hidden])) #toast { bottom: calc(205px + env(safe-area-inset-bottom)); } }   /* tablette debout : au-dessus de « Dévisser la tige » */
   @media (min-width: 701px) and (min-height: 481px) { body.amenager #toast { --a-droite: min(330px, 92vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
   @media (min-width: 1101px) and (min-height: 481px), (min-width: 701px) and (min-height: 481px) and (orientation: landscape) { body.sim-equip #toast { --a-droite: min(390px, 42vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
-  /* … le titre et l'étape en cours restent en vue */
+  /* … le titre du panneau, l'étape et son titre restent en vue, et rien d'autre : l'encadré au complet cachait les douze commandes
+     (texte grand, téléphone couché). « display: contents » : pour rester collé, « se-cap » doit être posé dans le panneau lui-même */
   @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
-    #sim-equip { scroll-padding: 210px 0 12px; }
-    .se-tete { position: sticky; top: -10px; z-index: 2; margin: -10px -10px 0; padding: 10px 10px 4px; background: #1c1f22; border-radius: 14px 14px 0 0; }
-    .se-scen:has(.se-encours) { position: sticky; top: 48px; z-index: 1; background: #1c1f22; }
+    #sim-equip { scroll-padding: 160px 0 12px; }   /* au clavier ; pour un bouton montré, js/equipements/simulateur.js mesure la place (amene) */
+    .se-tete { position: sticky; top: -12px; z-index: 2; margin: -12px -10px 0; padding: 12px 10px 4px; min-height: 60px; background: #1c1f22; border-radius: 14px 14px 0 0; }
+    .se-scen:has(.se-encours), .se-encours { display: contents; }
+    .se-cap { position: sticky; top: 48px; z-index: 1; flex: none; padding: 5px 10px 6px; background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; box-shadow: 0 6px 8px #1c1f22; }
+    .se-nomscen, .se-suite { flex: none; padding: 0 2px; } .se-suite .se-pied { margin-top: 6px; }
   }
   /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
   @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }

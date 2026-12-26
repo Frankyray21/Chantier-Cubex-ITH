@@ -6,6 +6,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MACHINES, etapeCourante, majEnv as majEnvMachines } from './machines.js';
 import { boite } from '../amenagement.js';
+import { attente } from '../pas-a-pas.js';
 import { fr } from '../typo.js';
 
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = fr(txt); return e; };
@@ -47,6 +48,14 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   document.body.append(doigt, bulle);
   const $ = s => p.querySelector(s);
   const boutons = new Map();   // id de commande → bouton (machine courante)
+  // double toucher : la liste des scénarios, l'étape et le bilan se remplacent sous le doigt, et le panneau défile jusqu'au bouton
+  // montré ; le second toucher tombait sur « Abandonner », sur « Continuer » ou sur une commande. Un écran neuf attend 0,4 s
+  const { neuf, tropTot } = attente(); p.addEventListener('click', e => { if (tropTot(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  // amène une commande entière à l'écran, sous ce qui reste collé en haut du panneau au téléphone (titre et étape, sur une ou deux lignes)
+  function amene(b, doux) {
+    const cap = scen && !scen.fini && $('.se-cap'); p.style.scrollPaddingTop = cap ? $('.se-tete').offsetHeight + cap.offsetHeight + 8 + 'px' : '';
+    b?.scrollIntoView?.({ block: 'nearest', behavior: doux ? 'smooth' : 'auto' });
+  }
   let cadransUI = [], voyantsUI = null;
 
   function construit() {
@@ -124,7 +133,13 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   // bouton à entourer : celui que le dernier refus demande (« posez votre cadenas avant de… »), sinon celui de l'étape. Le
   // bouton de l'étape restait entouré pendant que la machine le refusait
   const aToucher = () => scen.suite[0] || scen.def.etapes[scen.i]?.cmd;
+  let montree = 'liste';   // ce que montre l'encadré : la liste des scénarios, l'étape en cours ou le bilan
   function majScen() {
+    dessineScen();
+    const v = !scen ? 'liste' : scen.fini ? 'bilan' : 'etape'; if (v === montree) return;
+    montree = v; neuf(); p.scrollTop = 0;   // par le haut : au téléphone, le bilan arrivait plus haut que ce qu'on voyait
+  }
+  function dessineScen() {
     const z = $('.se-scen'); z.replaceChildren();
     const M = courant;
     if (scen && scen.fini) {
@@ -138,22 +153,25 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       d.appendChild(pied); z.appendChild(d); return;
     }
     if (scen) {
-      const e = scen.def.etapes[scen.i];
-      const d = el('div', 'se-encours');
-      const t = el('div', 'se-etape'); t.appendChild(el('span', '', `${scen.def.titre} · étape ${scen.i + 1} / ${scen.def.etapes.length}`));
-      const pr = el('div', 'se-progres'); const i = el('i'); i.style.width = (100 * scen.i / scen.def.etapes.length) + '%'; pr.appendChild(i);
-      d.append(t, pr);
-      const q = el('div', 'se-quefaire'); q.appendChild(el('b', '', e ? e.titre : '')); if (e?.pourquoi) q.appendChild(el('span', '', e.pourquoi));
+      // au téléphone, seul « se-cap » (l'étape, son titre et, en démonstration, « Reprendre les commandes ») reste collé en haut du
+      // panneau : l'encadré au complet cachait les commandes
+      const e = scen.def.etapes[scen.i], N = scen.def.etapes.length;
+      const d = el('div', 'se-encours'), cap = el('div', 'se-cap'), suite = el('div', 'se-suite');
+      const t = el('div', 'se-etape'); t.appendChild(el('span', '', `Étape ${scen.i + 1} / ${N}`));
+      const pr = el('div', 'se-progres'); const i = el('i'); i.style.width = (100 * scen.i / N) + '%'; pr.appendChild(i);
+      const titre = el('div', 'se-quefaire'); titre.appendChild(el('b', '', e ? e.titre : ''));
+      cap.append(t, pr, titre);
+      const q = el('div', 'se-quefaire'); if (e?.pourquoi) q.appendChild(el('span', '', e.pourquoi));
       if (e?.attente) q.appendChild(el('em', '', 'Attente : la machine travaille.'));
       if (scen.M !== M) q.appendChild(el('em', '', `Ce scénario se joue sur : ${scen.M.nom}.`));
-      d.appendChild(q);
+      suite.appendChild(q);
       const bs = el('div', 'se-pied');
-      const bd = el('button', demo ? '' : 'sec', demo ? '⏸ Reprendre les commandes' : '▶ Démonstration');
-      bd.onclick = () => demo ? arreteDemo('Vous avez les commandes.') : demarreDemo(); bs.appendChild(bd);
-      if (aToucher() && scen.M === M && !demo && scen.montre !== scen.i) { const bb = el('button', 'sec', 'Montrer le bouton'); bb.onclick = () => { scen.montre = scen.i; majScen(); majUI(true); boutons.get(aToucher())?.b.scrollIntoView?.({ block: 'nearest' }); }; bs.appendChild(bb); }
+      const bd = el('button', demo ? 'se-reprendre' : 'sec', demo ? '⏸ Reprendre les commandes' : '▶ Démonstration');
+      bd.onclick = () => demo ? arreteDemo('Vous avez les commandes.') : demarreDemo(); (demo ? cap : bs).appendChild(bd);
+      if (aToucher() && scen.M === M && !demo && scen.montre !== scen.i) { const bb = el('button', 'sec', 'Montrer le bouton'); bb.onclick = () => { scen.montre = scen.i; majScen(); majUI(true); neuf(); amene(boutons.get(aToucher())?.b); }; bs.appendChild(bb); }
       if (scen.M !== M) { const bm = el('button', 'sec', 'Aller à la machine'); bm.onclick = () => choisit(scen.M, true); bs.appendChild(bm); }
       const ba = el('button', 'sec', 'Abandonner'); ba.onclick = () => { arreteDemo(); scen.def.fin?.(etats[scen.M.id]); scen = null; majScen(); majUI(true); }; bs.appendChild(ba);
-      d.appendChild(bs); z.appendChild(d); return;
+      suite.appendChild(bs); d.append(el('div', 'se-nomscen', scen.def.titre), cap, suite); z.appendChild(d); return;
     }
     const d = el('div', 'se-liste'); d.appendChild(el('span', 'se-lib', 'Scénarios'));
     for (const S of M.scenarios) {
@@ -245,9 +263,10 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   function cacheDoigt() { doigt.hidden = bulle.hidden = true; }
   function montre(cible, titre, texte) {
     const r = cible.getBoundingClientRect(); if (!r.width) { cacheDoigt(); return; }
-    cible.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    const x = r.left + r.width * 0.5, y = r.top + r.height * 0.6;
-    doigt.hidden = false; doigt.style.transform = `translate(${x - 6}px, ${y}px)`;
+    amene(cible, true);
+    const x = r.left + r.width * 0.5, y = r.top + r.height * 0.6, dessous = document.elementFromPoint?.(x, y);
+    // le doigt ne se pose que sur ce qu'il montre : caché le temps que le panneau défile (il se posait sur « Abandonner »)
+    doigt.hidden = dessous !== undefined && !cible.contains(dessous); doigt.style.transform = `translate(${x - 6}px, ${y}px)`;
     bulle.hidden = false; bulle.replaceChildren(el('b', '', titre)); if (texte) bulle.appendChild(el('span', '', texte));
     const bw = Math.min(300, innerWidth - 20), bh = bulle.offsetHeight || 60;
     let bx = Math.max(10, Math.min(innerWidth - bw - 10, x - bw / 2)), by = r.top - bh - 12;
@@ -326,7 +345,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
   const api = {
     ouvre(type) {
       const M = (type && MACHINES.find(x => x.type === type)) || MACHINES.find(present) || MACHINES[0];
-      ouvert = true; p.hidden = false; document.body.classList.add('sim-equip');
+      ouvert = true; p.hidden = false; neuf(); document.body.classList.add('sim-equip');
       courant = M; construit(); vue(M);
       const man = document.getElementById('manette'); if (man && matchMedia('(max-width: 700px)').matches) man.hidden = true;
       return true;
