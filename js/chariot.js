@@ -8,6 +8,7 @@
 // Poids (PRO-OP-ITH-016, mise en contexte ; pieces-3d, train-forage-ith/pieces.json) :
 //   marteau 6 po 211 lb (95,7 kg) sans bit ni driver sub ; driver sub 6 po 13 lb (5,9 kg).
 import * as THREE from '../vendor/three.module.min.js';
+import { fr } from './typo.js';
 
 const RAD = Math.PI / 180;
 const BASCULE = 24 * RAD;     // inclinaison du diable quand on le roule (plaque soulevée du sol)
@@ -45,7 +46,7 @@ export class ChariotMarteau {
   ui() {
     const $ = s => document.querySelector(s);
     this.icone = $('#btn-chariot'); this.fiche = $('#info-chariot');
-    $('#ch-poids').textContent = `${POIDS.marteauLb} lb (${String(POIDS.marteauKg).replace('.', ',')} kg)`;
+    $('#ch-poids').textContent = fr(`${POIDS.marteauLb} lb (${String(POIDS.marteauKg).replace('.', ',')} kg)`);
     this.icone.onclick = () => (this.ouvert ? this.ferme() : this.ouvre());
     $('#ch-fermer').onclick = () => this.ferme();
     $('#ch-gauche').onclick = () => this.tourne(15);

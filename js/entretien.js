@@ -18,7 +18,8 @@ const ecritGardees = o => { try { localStorage.setItem(CLE, JSON.stringify(o)); 
 const copie = o => JSON.parse(JSON.stringify(o));
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ');
+const fr = t => String(t).replace(/ ([:»])/g, ' $1').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ')
+  .replace(/\bPRO(?:-[A-Z0-9]+)+/g, s => s.replace(/-/g, '\u2011'));
 
 // Défauts qui se voient de l'extérieur : l'huile ou la graisse que décrit le constat de la fiche suinte sur la pièce, du
 // début à la fin de la tournée. Les autres défauts (jeu, serrage, lecture, fonctionnement) sont dits par le constat seul.

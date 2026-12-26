@@ -125,10 +125,10 @@ const modelesLa = () => (window.caches ? caches.match(new URL('modeles/Lot_Secur
 // ailleurs, et quand l'appareil ne dit pas sur quel réseau il est, le chargement part tout seul comme avant.
 async function accordDonnees() {
   if (apk || deja() || await modelesLa()) return;
-  titreCharge = `Premier chargement (${POIDS_MO} Mo)…`;
+  titreCharge = `Premier chargement (${POIDS_MO}\u00a0Mo)…`;
   const reseau = navigator.connection, compte = () => reseau?.type === 'cellular' || !!reseau?.saveData;
   if (!compte()) return;
-  const q = dem.demande(`Premier chargement : ${POIDS_MO} Mo, sur vos données cellulaires. En Wi-Fi, il partira tout seul.`, `Charger maintenant (${POIDS_MO} Mo)`);
+  const q = dem.demande(`Premier chargement : ${POIDS_MO}\u00a0Mo, sur vos données cellulaires. En Wi-Fi, il partira tout seul.`, `Charger maintenant (${POIDS_MO}\u00a0Mo)`);
   const change = () => { if (!compte()) q.accepte(); }; reseau.addEventListener?.('change', change);
   await q.reponse; reseau.removeEventListener?.('change', change);
 }

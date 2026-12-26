@@ -110,7 +110,10 @@ export class Jeu {
     this.oublieMessages(); this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();
     const choisis = ids ? ids.map(id => this.dangers.find(d => d.id === id)) : this.tire(5);
     this.partie = { erreurs: choisis.map(d => ({ d, cibles: SCENARIOS[d.id].cibles.slice(), trouvee: false })), rates: 0, debut: performance.now() };
-    for (const e of this.partie.erreurs) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) { e.cibles = r; e.d = { ...e.d, description: e.d.description_variante || e.d.description }; } }   // variante jouée : la fiche décrit celle-là
+    // D08 avance la console et le foreur : elle passe avant D09, qui place l'aide-foreur entre la console et le mât (sinon il
+    // finissait dans le corps du foreur, et l'erreur ne se voyait plus)
+    const ordre = [...this.partie.erreurs].sort((a, b) => (b.d.id === 'D08') - (a.d.id === 'D08'));
+    for (const e of ordre) { const r = SCENARIOS[e.d.id].applique(this.ch); if (Array.isArray(r)) { e.cibles = r; e.d = { ...e.d, description: e.d.description_variante || e.d.description }; } }   // variante jouée : la fiche décrit celle-là
     this.ch.asseoirTravailleurs();   // les travailleurs déplacés par les scénarios reprennent la hauteur du sol
     this.mode = 'reperer'; this.majHud();
     $('#hud').hidden = false; $('#accueil').hidden = true;

@@ -8,6 +8,6 @@ const NOMBRE = new RegExp(`(\\d) (?=(?:${UNITES})(?![\\p{L}\\d]))`, 'gu');
 export const fr = t => String(t)
   .replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, '\u202f$1').replace(/« /g, '«\u00a0')
   .replace(NOMBRE, '$1\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/(\d) \/ (?=\d)/g, '$1\u00a0/\u00a0')
-  .replace(/\bR-55\b|\bPRO(?:-[A-Z0-9]+)+/g, s => s.replace(/-/g, '\u2011'));
+  .replace(/\bR-(?:55|110)\b|\bPRO(?:-[A-Z0-9]+)+/g, s => s.replace(/-/g, '\u2011'));
 /** Le même texte avec les signes ordinaires, comme on l'écrit au clavier : pour comparer un texte déjà affiché. */
 export const ordinaire = t => String(t).replace(/[\u00a0\u202f]/g, ' ').replace(/\u2011/g, '-');

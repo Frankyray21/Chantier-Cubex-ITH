@@ -142,6 +142,16 @@ test('D08 : la console est à 1 m du mât, à côté de lui, et le foreur derri�
   assert.ok(Math.abs(c.sub(ch.mat).dot(ch.avant) + 0.15) < 1e-6);
 });
 
+test('D08 et D09 tirées ensemble, dans les deux ordres : l\'aide et le foreur restent à plus de 50 cm l\'un de l\'autre', () => {
+  for (const ids of [['D08', 'D09'], ['D09', 'D08']]) {
+    const ch = auMat(), ch0 = ch.animCubex; ch.foreur.position.copy(place(ch.console)).addScaledVector(ch.avant, -0.44); Object.assign(ch, { restaure() { }, posture() { }, animCubex: { ...ch.animCubex, axe: () => ch0.axe(), termine() { } }, asseoirTravailleurs() { throw new Error('fini'); } });
+    const j = { ch, dangers, oublieMessages() { }, remetPostures() { } };
+    assert.throws(() => Jeu.prototype.demarreReperer.call(j, ids), /fini/); ch.scene.updateMatrixWorld(true);
+    const d = place(ch.aide).distanceTo(place(ch.foreur)); assert.ok(d > 0.5, `${ids.join(' puis ')} : ${d.toFixed(2)} m`);
+    assert.deepEqual(j.partie.erreurs.map(e => e.d.id), ids, 'l\'ordre de la liste ne change pas');
+  }
+});
+
 test('D09 : l\'aide est au milieu, entre la console et les tiges ; D10 : à 80 cm des tiges, du côté opposé à la console', () => {
   const ch = auMat(), A = ch.animCubex.axe().setY(0), c = place(ch.console);
   SCENARIOS.D09.applique(ch); assert.ok(place(ch.aide).distanceTo(A.clone().lerp(c, 0.5)) < 1e-6); assert.ok(ch.tigeRotation.visible);
