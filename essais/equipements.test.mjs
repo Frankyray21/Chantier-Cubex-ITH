@@ -290,6 +290,23 @@ test('une fausse manœuvre à n\'importe quelle étape : le bouton entouré ram�
   }
 });
 
+test('geste hors de l\'ordre : dit sur le moment avec l\'étape à faire et sa raison, redit au bilan avec la raison de l\'étape sautée ; suivre le message ne coûte rien', () => {
+  let n = 0;
+  for (const M of MACHINES) for (const S of M.scenarios) for (let k = 0; k < S.etapes.length; k++) for (const c of M.groupes.flatMap(g => g.commandes.map(c => c.id))) {
+    const X = panneau(), { E, avance, dits, cercles } = X, m = M.id; if (!S.id.endsWith('-demarrer')) enMarche(X, m); else if (m !== 'r55') enMarche(X, 'r55');
+    E.ouvre(m); E.lance(S.id, false); const scen = E.scenario, s = E.etats[m]; let i = 0;
+    while (scen.i < k && !scen.fini && i++ < 6000) { const e = S.etapes[scen.i]; if (!e.attente && e.cmd && s.sortieCible === undefined) { E.action(e.cmd); avance(0.1); } else avance(0.5); }
+    if (scen.i !== k || scen.fini) continue;
+    dits.length = 0; E.action(c); const f = scen.fautes.find(f => /^Hors de l'ordre/.test(f.texte)), dit = dits.find(t => /^Hors de l'ordre/.test(t)); if (scen.fini) continue;
+    assert.equal(!!f, !!dit, `${S.id}, étape ${k + 1}, ${c} : ${dit} / ${f?.texte}`); if (!f) continue; n++;
+    const saute = S.etapes[k], e = S.etapes[scen.i]; assert.ok(f.texte.endsWith(`« ${saute.titre} ».${saute.pourquoi ? ' ' + saute.pourquoi : ''}`), f.texte);
+    assert.ok(dit.startsWith(`Hors de l'ordre. À faire maintenant : « ${e.titre} ».`) && (!e.pourquoi || dit.endsWith(e.pourquoi)), dit);
+    if (!e.cmd) continue; avance(0.2); if (S.etapes[scen.i] === e) assert.deepEqual(cercles(), [scen.suite[0] || e.cmd]); const avant = scen.fautes.length; avance(3.5); if (scen.fini || S.etapes[scen.i] !== e) continue;
+    E.action(e.cmd); assert.equal(scen.fautes.length, avant, `${S.id}, étape ${k + 1}, ${c}, puis ${e.cmd} : ${JSON.stringify(scen.fautes.at(-1))}`);
+  }
+  assert.ok(n > 60, `${n} gestes hors de l'ordre joués`);
+});
+
 test('vanne de sortie touchée deux fois : elle se referme, et se reprendre ne coûte rien de plus', () => {
   const X = panneau(), { E, avance } = X, s = E.etats.r55; E.ouvre('r55'); E.lance('r55-demarrer', false); avance(0.3);
   for (const c of ['v_huile', 'v_courroie', 'v_boyaux', 'purge', 'purge', 'cadenas', 'sect', 'demarrer']) { E.action(c); avance(0.2); } avance(4);

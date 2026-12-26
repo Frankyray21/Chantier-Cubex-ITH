@@ -213,6 +213,7 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     const etape = scen && !scen.fini && scen.M === M ? scen.def.etapes[scen.i] : null;
     // nom du geste avant de le faire : après, « Poser mon cadenas » est devenu « Retirer mon cadenas »
     const bc = boutons.get(id)?.c, geste = fr(val(bc?.geste || bc?.libelle, s) || id);
+    const raison = e => e.pourquoi ? ' ' + e.pourquoi : ''; let saute = false, erreur = false;
     const juge = scen && !scen.fini && scen.M === M, interdit = juge && scen.def.interdit?.find(x => x.cmd === id && x.si(s));   // vu avant le geste
     const r = M.agir(s, id, env) || {};
     if (interdit) toast('⚠ ' + interdit.texte, 5200);   // à la place du refus de la machine : « laissez refroidir » apprenait à attendre
@@ -228,11 +229,14 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       const horsOrdre = !r.refus && !r.rien && !demande && !interdit && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
       if (!interdit) for (const c of r.demande || []) scen.demandes.add(c);
       scen.suite = r.refus ? (interdit ? [] : [...r.demande || []]) : scen.suite.filter(c => c !== id);
-      if (horsOrdre) faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».` });
-      if (r.refus || r.faute || interdit || horsOrdre) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
+      if (horsOrdre) { saute = true; faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».${raison(etape)}` }); }
+      erreur = !!(r.refus || r.faute || interdit || horsOrdre); if (erreur) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);
     if (r.faute && scen && !parDemo && !interdit) toast('⚠ ' + r.faute.texte, 4600);
     majUI(true); avanceScen();
+    if (erreur && !scen.fini && scen.montre !== scen.i) { scen.montre = scen.i; majScen(); majUI(true); }   // l'erreur a changé d'étape (cadenas retiré) : le bouton de celle-là
+    // geste hors de l'ordre : dit sur le moment (il ne se lisait qu'au bilan), avec l'étape où la machine en est après lui
+    if (saute && !scen.fini) { const e = scen.def.etapes[scen.i]; toast(`Hors de l'ordre. À faire maintenant : « ${e.titre} ».${raison(e)}`, 3600); }
   }
 
   // ---------------------------------------------------------------- démonstration (le jeu prend les commandes)
