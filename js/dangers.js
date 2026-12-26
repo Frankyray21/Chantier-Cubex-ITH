@@ -226,6 +226,7 @@ export const SCENARIOS = {
       // élargi au torse. La longe pend de l'anneau, son bout libre : elle n'est reliée ni au bloc ni à un ancrage.
       const h = ch.harnais, dos = 18 * RAD; h.position.set(ch.aide.position.x + 0.10, 0.65, ch.aide.position.z); h.scale.set(1.22, 1, 1.22);
       h.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), dos).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -72.6 * RAD));
+      const f = ch.formesHarnais; if (f) { f.pendu.visible = false; f.porte.visible = true; }   // porté : la forme d'un harnais sur quelqu'un, pas celle qui pend au mur
       const b = ch.longeBas; if (b) { h.updateWorldMatrix(true, false); b.quaternion.copy(h.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)); }
     },
   },

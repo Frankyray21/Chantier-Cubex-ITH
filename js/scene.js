@@ -15,7 +15,7 @@ import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from '.
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { poseElectricite, brancheCubex } from './electricite.js';
 import { pendAmpoule, pendProjecteur, porteLampeTete } from './lampes.js';
-import { accrocheLonge } from './longe.js';
+import { accrocheLonge, pendHarnais } from './longe.js';
 import { colleretteTrou } from './collerette.js';
 import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
@@ -1133,7 +1133,7 @@ export class Chantier {
     let avant = 0, apres = 0;
     // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
     //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle, tronçon du câble 600 V) et les acteurs imbriqués.
-    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon, this.longeBas].filter(Boolean));
+    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon, this.longeBas, this.formesHarnais?.pendu].filter(Boolean));
     const racines = new Set();
     for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
     for (const g of this.racinesMobiles || []) racines.add(g);
@@ -1516,7 +1516,8 @@ export class Chantier {
     // harnais + longe au mur droit, bloc rétractable au-dessus de la monterie (point d'ancrage)
     const harn = s('SM_SEC_P09_Harnais_1'), longe = s('SM_SEC_P09_Longe_1'), bloc = s('SM_SEC_P09_Bloc_Retractable_1');
     this.place(harn, 150, -258, 95); this.place(longe, 185, -258, 0); this.place(bloc, 55, -262, 175);
-    this.harnais = harn; this.longeBas = accrocheLonge(harn, longe);   // la longe pend de l'anneau dorsal et suit le harnais
+    this.harnais = harn; this.formesHarnais = pendHarnais(harn);       // au mur, il pend à plat ; porté (D19), il a la forme du modèle
+    this.longeBas = accrocheLonge(harn, longe);   // la longe pend de l'anneau dorsal et suit le harnais
     this.acteur('harnais', harn, 'Harnais');
     this.acteur('bloc', bloc, 'Bloc rétractable (point d\'ancrage)');
     // cadenassage : au mur de droite, entre l'arrêt d'urgence et la boîte de défaut à la terre, au-dessus du câble 600 V, les

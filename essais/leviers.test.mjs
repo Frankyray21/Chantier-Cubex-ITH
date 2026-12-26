@@ -42,6 +42,25 @@ test('longe : son crochet est dans l\'anneau dorsal du harnais, elle pend sans t
   const avant = haut.clone(); harnais.position.x += 1; harnais.updateMatrixWorld(true); const apres = triangles(longe).flatMap(t => [t.a, t.b, t.c]).reduce((a, b) => (b.y > a.y ? b : a)); assert.ok(Math.abs(apres.x - avant.x - 1) < 0.08, 'la longe suit le harnais');
 });
 
+test('harnais au mur : il pend à plat, ses cuissardes tombent droit sous leur boucle (JC-G15) ; en D19, l\'aide le porte pour vrai, et il revient au mur', async () => {
+  const fs = await import('node:fs'), { GLTFLoader } = await import('../vendor/GLTFLoader.js'), { MeshoptDecoder } = await import('../vendor/meshopt_decoder.mjs'), { Chantier } = await import('../js/scene.js'), { accrocheLonge, pendHarnais } = await import('../js/longe.js'), { SCENARIOS } = await import('../js/dangers.js');
+  // le vrai modèle, sans ses images
+  const image = ok => queueMicrotask(() => ok(new THREE.CompressedTexture([], 4, 4))), b = fs.readFileSync(new URL('../modeles/Lot_Securite_Complet.glb', import.meta.url));
+  const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader({ parse: (_, ok) => image(ok), load: (_, ok) => image(ok) }).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
+  const ch = Object.assign(Object.create(Chantier.prototype), { scene: new THREE.Scene(), acteurs: {}, pickables: [], trous: [], occultants: [], etatInitial: new Map(), posture() { } }); ch.fusionnePrimitives(g); ch.scene.add(g.scene);
+  const h = ch.harnais = ch.place(ch.extrait(ch.noeud(g.scene, 'SM_SEC_P09_Harnais_1')), 150, -258, 95), longe = ch.place(ch.extrait(ch.noeud(g.scene, 'SM_SEC_P09_Longe_1')), 185, -258, 0);
+  const { pendu, porte } = ch.formesHarnais = pendHarnais(h); ch.longeBas = accrocheLonge(h, longe); ch.acteur('harnais', h, 'Harnais'); ch.fusionneDecor();
+  ch.aide = new THREE.Group(); ch.couvercleMonterie = new THREE.Group(); ch.trouMonterie = new THREE.Group(); ch.trouMonterie.position.set(0.55, 0, -1.9); ch.memorise();
+  const vus = () => { const L = []; h.traverse(m => { let v = m.isMesh; for (let o = m; o; o = o.parent) v &&= o.visible; if (v) L.push(m); }); return L; }, sangle = () => triangles(vus().find(m => m.material.name === 'M_Harnais_Sangle'));
+  assert.deepEqual([pendu.visible, porte.visible], [true, false]); const pts = sangle().flatMap(t => [t.a, t.b, t.c]), bas = pts.filter(p => p.y < 1.08), boite = new THREE.Box3().setFromPoints(bas), mur = Math.min(...pts.map(p => p.z));
+  assert.ok(boite.min.y < 0.88 && boite.min.y > 0.8, `cuissardes jusqu'à ${boite.min.y.toFixed(2)} m du sol : une sangle de 56 cm, pliée en deux sous sa boucle (1,12 m)`); assert.ok(boite.max.z - mur < 0.13, `cuissardes à ${((boite.max.z - mur) * 100).toFixed(0)} cm du mur`);
+  // chacune est une boucle fermée qui descend : à mi-hauteur, deux brins de sangle l'un devant l'autre, et un pli en bas
+  for (const [x0, x1] of [[1.3, 1.45], [1.5, 1.7]]) { const S = bas.filter(p => p.x > x0 && p.x < x1), n = Math.min(...S.map(p => p.y)), z = S.filter(p => Math.abs(p.y - n - 0.09) < 0.02).map(p => p.z); assert.ok(n < 0.88 && Math.max(...z) - Math.min(...z) > 0.03, 'une cuissarde ouverte, qui pend'); }
+  // D19 : porté, avec la forme du modèle, et rien du harnais du mur ne reste en l'air ; ensuite, il est revenu au mur
+  SCENARIOS.D19.applique(ch); assert.deepEqual([pendu.visible, porte.visible], [false, true]); h.traverse(m => { if (m.isMesh && /Harnais/.test(m.name)) assert.ok([pendu, porte].includes(m.parent), `${m.name} : hors des deux formes`); });
+  assert.equal(vus().filter(m => m.material.name === 'M_Harnais_Sangle').length, 1); ch.restaure(); assert.deepEqual([pendu.visible, porte.visible], [true, false]); assert.deepEqual(new THREE.Box3().setFromPoints(sangle().flatMap(t => [t.a, t.b, t.c])), new THREE.Box3().setFromPoints(pts));
+});
+
 test('lampes : l\'ampoule et le projecteur tiennent à la voûte', async () => {
   const { pendAmpoule, pendProjecteur } = await import('../js/lampes.js'), mat = new THREE.MeshStandardMaterial();
   const a = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), mat); a.position.set(9, 3.5, 0); const g = new THREE.Group(); pendAmpoule(g, a.position, mat);
