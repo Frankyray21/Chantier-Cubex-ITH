@@ -22,6 +22,7 @@ import { creeCadence, profilCadence } from './cadence.js';
 import { installeMesure } from './mesure.js';
 import { installeAllege } from './allege.js';
 import { installeDemarrage, installeQualite, creeConfirmation } from './demarrage.js';
+import { installeRetour } from './retour.js';
 import { installePerteContexte, installeVeille } from './contexte.js';
 import { Entretien } from './entretien.js';
 import { ouvreCalculs, clotCalculs, ligneCalculs } from './reserve-garde.js';
@@ -33,6 +34,8 @@ const params = new URLSearchParams(location.search);
 // (v71) le menu est affiché dès maintenant, pendant le chargement (demarrage.js) : l'activité qu'on y touche est retenue
 // et démarre dès que le chantier est prêt
 const dem = installeDemarrage();
+// bouton Retour du téléphone et du navigateur : il ferme ce qui est ouvert, du dessus vers le dessous ; au menu, il quitte la page
+const retour = installeRetour({ jeu: () => window.__cubex?.jeu });
 // chantier neuf demandé (repart()) : la page a été rechargée exprès, l'activité demandée est retenue
 try { const d = sessionStorage.getItem('cubex-depart'); if (d) { sessionStorage.removeItem('cubex-depart'); document.getElementById(d)?.click(); } } catch (_) { }
 // qualité auto : « mobile » sur écran tactile (téléphone, tablette, iPad qui se présente comme un Mac),
@@ -91,7 +94,7 @@ renderer.setPixelRatio(ratioMax);
 const perteContexte = installePerteContexte({
   canevas: renderer.domElement, doc: document, etat: () => ({ mobile, legere, apk }), affiche: (t, bouton) => dem.perdu(t, bouton),
   recharge: () => location.reload(),
-  descend: cran => { const u = new URL(location.href); u.searchParams.set('qualite', cran); location.replace(u.href); },
+  descend: cran => { const u = new URL(location.href); u.searchParams.set('qualite', cran); retour.quitte(() => location.replace(u.href)); },
 });
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -156,9 +159,9 @@ let partieEnCours = () => false;
     ($('#regl-qualite') || sel).after(oui);
     const sansForce = () => { const u = new URL(location.href); u.searchParams.delete('qualite'); return u.href; };   // le choix retenu passe avant une qualité forcée par l'adresse
     installeQualite({ sel, bouton: oui, enCours: () => partieEnCours() || $('#accueil').hidden, rechargeable: () => horsLigne.rechargeable(),
-      garde: v => { try { localStorage.setItem('cubex-qualite', v); history.replaceState(history.state, '', sansForce()); } catch (_) { } },
+      garde: v => { try { localStorage.setItem('cubex-qualite', v); retour.adresse(sansForce()); } catch (_) { } },
       dit: (t, ms) => (window.__cubex.jeu ? window.__cubex.jeu.toast(t, ms) : Jeu.prototype.toast.call(avantJeu, t, ms)),
-      recharge: () => location.replace(sansForce()) });
+      recharge: () => retour.quitte(() => location.replace(sansForce())) });
   }
   // (v68) téléphone : les réglages se déplient d'un toucher (index.html), pour que l'accueil tienne sans défiler
   { const bR = $('#btn-reglages'), L = $('#ligne-qualite');

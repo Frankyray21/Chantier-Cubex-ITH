@@ -275,6 +275,8 @@ export class Jeu {
   // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
   // quand elle arrive, on regarde la machine, pas le texte
   toast(t, ms = 2600) { t = fr(t); affiche(t, dureeMessage(t, ms)); }
+  /** Retire ce message s'il est encore à l'écran : on a fait ce qu'il demandait. */
+  retireToast(t) { const m = messages.find(m => m.t === fr(t)); if (m) retire(m); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();

@@ -3,6 +3,15 @@
 Jeu navigateur de formation SST : forage long-trou ITH avec la Cubex MRI 5200 (PRO-OP-ITH-004).
 Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-Cubex-ITH/
 
+## Rondes d'améliorations (v82)
+
+- Bouton Retour du téléphone, geste du bord de l'écran et Retour du navigateur (`js/retour.js`), en ligne et dans l'appli
+  Android : un appui ferme une seule chose, celle du dessus (aide, plan, « Hors ligne », ⋯, bilan, fiche, carte de
+  l'entretien, écran de la console, panneau), puis l'activité, puis on est au menu ; au menu, il quitte la page. Une partie
+  de « Repérer » ou des étapes déplacées seraient perdues : le premier Retour le dit, le second sort. Avant, le premier
+  Retour fermait le jeu au milieu d'une partie. Une fenêtre ajoutée au jeu doit entrer dans la liste `COUCHES` (un essai le
+  vérifie), et l'on n'ajoute jamais d'entrée à l'historique en réponse à Retour : Chrome la sauterait.
+
 ## Rondes d'améliorations (v81)
 
 - Deux activités de plus : « Ajouter une tige » (à la console, du début à la fin) et « Changer le marteau » (45 gestes à
