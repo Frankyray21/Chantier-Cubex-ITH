@@ -68,6 +68,9 @@ function pasEncore(s, quoi, pression = 0) {
   return null;
 }
 
+// Démarrage en faute : l'arrêter (bouton ou arrêt d'urgence) et refermer la vanne de sortie, c'est le corriger. Ces gestes ne sont
+// jamais « hors de l'ordre » : arrêter pour fermer la vanne, comme le message le dit, coûtait plus cher que ne rien faire.
+const enFaute = (r, g, texte, s) => { if (!r.faute) { r.faute = { g, texte }; r.demande = ['arret', 'urgence', ...(s.sortie > 0.05 ? ['sortie'] : [])]; } };
 function demarrer(s, M) {
   if (s.urgence) return { refus: 'Arrêt d\'urgence enfoncé : tirez-le d\'abord.', demande: ['urgence'] };
   if (!s.sect) { if (s.cadenas) { s.essai = true; return { msg: 'Essai de démarrage : rien ne bouge. L\'énergie électrique est coupée et cadenassée.' }; } return { refus: 'Pas de tension : le sectionneur est à OFF.' }; }
@@ -75,8 +78,8 @@ function demarrer(s, M) {
   if (s.moteur !== 'arret') return { msg: 'Déjà en marche.', rien: true };
   s.moteur = 'demarrage'; s.tDem = 0;
   const r = { msg: 'Démarrage étoile-triangle…' };
-  if (s.sortie > 0.05) r.demande = ['sortie'], r.faute = { g: 2, texte: 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.' };
-  if (!s.tour && M.id === 'r55') r.faute = r.faute || { g: 1, texte: 'Démarrage sans la vérification avant démarrage (huile, courroie et garde, boyaux et câbles anti-fouet, purge).' };
+  if (s.sortie > 0.05) enFaute(r, 2, 'Démarrage avec la vanne de sortie ouverte : la ligne se remplit sans avertissement. Fermez la vanne de sortie avant de démarrer, puis ouvrez-la lentement à pression.', s);
+  if (!s.tour && M.id === 'r55') enFaute(r, 1, 'Démarrage sans la vérification avant démarrage (huile, courroie et garde, boyaux et câbles anti-fouet, purge).', s);
   return r;
 }
 
@@ -294,9 +297,9 @@ export const BOOSTER = {
     if (id === 'demarrer') {
       const r = demarrer(s, BOOSTER);
       if (!r.refus && s.moteur === 'demarrage') {
-        if (!s.tour) r.faute = r.faute || { g: 1, texte: 'Démarrage sans vérifier l\'huile, les boyaux HP et les câbles anti-fouet.' };
+        if (!s.tour) enFaute(r, 1, 'Démarrage sans vérifier l\'huile, les boyaux HP et les câbles anti-fouet.', s);
         // l'air qui arrive, pas celui qui reste dans le boyau : vanne d'entrée ou vanne du R-55 fermée, il s'arrête aussitôt
-        if (!assez(s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0)) r.faute = r.faute || { g: 1, texte: `Démarrage sans assez d'air à l'entrée : le surcompresseur doit être alimenté par le R-55 (au moins ${SEUIL_BP} psi) avant de démarrer.` };
+        if (!assez(s.entree > 0.5 ? Math.min(s.pe, env.arriveeR55 ?? s.pe) : 0)) enFaute(r, 1, `Démarrage sans assez d'air à l'entrée : le surcompresseur doit être alimenté par le R-55 (au moins ${SEUIL_BP} psi) avant de démarrer.`, s);
       }
       return r;
     }

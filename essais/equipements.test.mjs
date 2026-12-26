@@ -319,12 +319,25 @@ test('« Boyaux » touché avant 0 psi, purge ouverte : on attend, la purge n\'e
 });
 
 test('« Démarrer » touché avant les vérifications, sectionneur à ON : on arrête au bouton Arrêt d\'abord, puis sectionneur et cadenas ; une seule faute', () => {
-  for (const M of MACHINES) for (const arret of ['arret']) {
+  for (const M of MACHINES) for (const arret of ['arret', 'urgence']) {
     const X = depuis(M, M.scenarios[0], 'arrêtée au bouton'), { E, avance, cercles } = X, S = E.scenario, titre = () => S.def.etapes[S.i].titre;
     assert.match(titre(), /^Mettre le sectionneur .*à OFF$/, 'moteur arrêté : rien à arrêter'); E.action('demarrer'); avance(1.5);
     assert.equal(titre(), 'Arrêter avec le bouton Arrêt'); assert.deepEqual(cercles(), ['arret']);
     E.action(arret); avance(0.2); assert.match(titre(), /^Mettre le sectionneur .*à OFF$/); E.action('sect'); avance(0.2); assert.equal(titre(), 'Poser votre cadenas');
     assert.equal(S.fautes.length, 1, `${M.id}, ${arret} : ${JSON.stringify(S.fautes)}`); assert.equal(suitCercle(X, M.id, -1, null), 'fini'); assert.equal(S.resultat.fautes.length, 1);
+  }
+});
+
+// JC-C22 : le message dit « Fermez la vanne de sortie avant de démarrer » ; arrêter pour le faire coûtait 3 points de plus que ne rien corriger
+test('démarrage vanne de sortie ouverte : arrêter, fermer et redémarrer donne la même note que ne rien corriger (arrêt d\'urgence aussi)', () => {
+  for (const M of MACHINES) {
+    const note = gestes => { const X = depuis(M, M.scenarios[0], 'neuve'), { E, avance } = X, S = E.scenario, s = E.etats[M.id];
+      for (let k = 0; k < 900 && S.def.etapes[S.i].cmd !== 'demarrer'; k++) { const e = S.def.etapes[S.i]; if (e.cmd) { E.action(e.cmd); avance(0.2); } else avance(1); }
+      E.action('sortie'); avance(4); E.action('demarrer'); avance(1); assert.equal(S.fautes.at(-1).g, 2); const n = S.fautes.length;
+      for (const c of gestes) { E.action(c); avance(c === 'sortie' ? 4 : 0.5); } if (gestes.length) assert.equal(s.sortie, 0);
+      for (let k = 0; k < 200 && !S.fini; k++) { const e = S.def.etapes[S.i]; if (e.cmd && s.sortieCible === undefined) E.action(e.cmd); avance(1); }
+      assert.ok(S.fini); assert.equal(S.fautes.length, n, `${M.id}, ${gestes} : ${JSON.stringify(S.fautes.slice(n))}`); return S.resultat.score; };
+    const rien = note([]); assert.equal(note(['arret', 'sortie', 'demarrer']), rien, M.id); assert.equal(note(['urgence', 'sortie', 'urgence', 'demarrer']), rien, M.id);
   }
 });
 
