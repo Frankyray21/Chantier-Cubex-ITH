@@ -25,3 +25,16 @@ test('fiche du marteau : ses trois boutons restent collés à son pied, bord à 
     assert.deepEqual([m.cote, m.bas, p.cote, p.bas], [-f.cote, -f.bas, f.cote, f.bas], `${ou} : un bout de texte se verrait à côté ou sous le pied`); assert.match(pied.background, /panneau/);
   }
 });
+
+// JC-E23 : à 640 × 360 en texte grand, une carte de 152 points de large, plus haute que l'écran, et une commande de 173 points de haut
+test('petit téléphone couché : la commande de la foreuse tient en une barre, et la carte des premiers pas prend la largeur', () => {
+  for (const [l, h] of [[640, 360], [667, 375], [568, 320]]) {
+    const barre = dit('#commande-cubex', l, h), etape = dit('#commande-cubex .etape', l, h), carte = dit('#premiers-pas', l, h), ou = `${l}×${h}`;
+    assert.equal(barre.display, 'flex', ou); assert.equal(etape['-webkit-line-clamp'], '1', ou); assert.equal(dit('#commande-cubex .etape.ouverte', l, h).display, 'block', 'un toucher la déplie');
+    for (const b of ['#commande-cubex button', '#commande-cubex #btn-repli']) assert.deepEqual([dit(b, l, h).flex, dit(b, l, h).width, dit(b, l, h).margin], ['1 1 0', 'auto', '0'], `${ou}, ${b} : côte à côte`);
+    for (const zoom of [1, 1.15]) { const retrait = parseFloat(carte.width.match(/var\(--zoom\) - (\d+)px/)[1]), large = Math.min(400, l / zoom - retrait), gauche = parseFloat(carte.left.match(/\d+/)[0]);
+      assert.ok(large >= 330, `${ou}, texte × ${zoom} : ${Math.round(large)} points`); assert.ok(gauche + large <= l / zoom - 8, `${ou} : la carte sort à droite`); }
+    assert.match(carte['max-height'], /dvh/); assert.equal(carte.overflow, 'auto');
+  }
+  assert.equal(dit('#commande-cubex', 740, 360).display, undefined, 'plus large : rien de changé');
+});
