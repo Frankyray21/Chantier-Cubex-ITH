@@ -179,7 +179,8 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
     if (S.id.endsWith('-demarrer')) s.verifs = {};   // une vérification se refait à chaque démarrage
     s.tour = false; s.signale = false; s.essai = false;
     S.prepare?.(s);
-    scen = { M, def: S, i: 0, fautes: [], demandes: new Set(), suite: [], fini: false, demo: !!enDemo };
+    // tout de suite à la première étape qui reste à faire : une étape déjà faite s'affichait le temps d'un éclair
+    scen = { M, def: S, i: etapeCourante(S, 0, s, env), fautes: [], demandes: new Set(), suite: [], fini: false, demo: !!enDemo };
     if (enDemo) demarreDemo(); else majScen();
     majUI(true);
   }
@@ -228,7 +229,9 @@ export function installeEquipements(ch, ctl, am, { camera, toast, onMenu, majOmb
       const demande = scen.demandes.delete(id);
       const horsOrdre = !r.refus && !r.rien && !demande && !interdit && etape && etape.cmd !== id && !id.startsWith('v_') && id !== 'signaler' && !r.faute && !(etape.attente && (id === 'urgence' || etape.permis?.includes(id)));
       if (!interdit) for (const c of r.demande || []) scen.demandes.add(c);
-      scen.suite = r.refus ? (interdit ? [] : [...r.demande || []]) : scen.suite.filter(c => c !== id);
+      // la suite demandée ne vaut que pour la machine d'alors : un autre geste entre-temps (« Démarrer »), et on revient au bouton de
+      // l'étape. Le sectionneur restait entouré, moteur relancé
+      scen.suite = r.refus ? (interdit ? [] : [...r.demande || []]) : id === scen.suite[0] ? scen.suite.slice(1) : r.rien || id.startsWith('v_') ? scen.suite : [];
       if (horsOrdre) { saute = true; faute({ g: 0, texte: `Hors de l'ordre : « ${geste} » ${etape.attente ? 'pendant' : 'avant'} « ${etape.titre} ».${raison(etape)}` }); }
       erreur = !!(r.refus || r.faute || interdit || horsOrdre); if (erreur) scen.montre = scen.i;   // après une erreur, le bon bouton s'entoure
     } else if (r.faute && !parDemo) toast('⚠ ' + r.faute.texte, 4600);

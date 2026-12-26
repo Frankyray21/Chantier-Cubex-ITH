@@ -80,6 +80,11 @@ function demarrer(s, M) {
   return r;
 }
 
+// Première étape des deux scénarios « Démarrer » : machine partie avant les vérifications (« Démarrer » touché trop tôt, sectionneur
+// resté à ON), on l'arrête au bouton. Le sectionneur s'entourait, et lui obéir en marche coûtait une deuxième faute. Moteur
+// arrêté, ou vérifications finies : déjà faite, donc passée.
+const FAUX_DEPART = { titre: 'Arrêter avec le bouton Arrêt', cmd: 'arret', garde: true, fait: s => s.moteur === 'arret' || !!s.tour, pourquoi: 'Le moteur tourne : on vérifie machine arrêtée et cadenassée.' };
+
 // Étapes communes aux deux scénarios « Démarrer » : une machine laissée en défaut ou arrêt d'urgence enfoncé ne démarre
 // pas. Elles sont déjà faites (donc passées) quand la machine est en ordre.
 const REMISE = [
@@ -131,10 +136,11 @@ export const R55 = {
     ] },
   ],
   agir(s, id, env) {
-    // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute
-    const coupe = env.aval && !s.panne && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && !ouvrira(s));
+    // une surchauffe passe avant : on arrête le R-55 tout de suite, sans faute. Un démarrage en faute aussi, quand le surcompresseur
+    // tournait déjà sans son air : l'arrêter remet les choses comme avant
+    const coupe = env.aval && !s.panne && !s.fauxDepart && (id === 'arret' && s.moteur !== 'arret' || id === 'sortie' && !ouvrira(s));
     const e = agirElectrique(s, id, R55); if (e) return coupe ? { ...e, faute: COUPE_AVAL } : e;
-    if (id === 'demarrer') return demarrer(s, R55);
+    if (id === 'demarrer') { const r = demarrer(s, R55); if (!r.rien) s.fauxDepart = !!r.faute && !!env.aval; return r; }
     if (id.startsWith('v_')) {
       const k = id.slice(2);
       const txt = { huile: 'Huile au milieu du voyant : niveau correct.', courroie: 'Courroie tendue, sans fissure ; garde jaune en place et boulonné.', boyaux: 'Boyaux sans coupure, raccords serrés, câbles anti-fouet (whip-check) attachés à chaque raccord.' }[k];
@@ -192,6 +198,7 @@ export const R55 = {
       depart: s => s.moteur === 'arret',
       departTxt: 'Le compresseur doit être arrêté pour commencer.',
       etapes: [
+        FAUX_DEPART,
         // compresseur arrêté mais pas cadenassé (arrêt d'urgence, défaut, partie précédente) : on le cadenasse avant de s'en approcher
         { titre: 'Mettre le sectionneur à OFF', cmd: 'sect', fait: s => !s.sect || !!s.verifs.courroie, pourquoi: 'Les vérifications se font énergie coupée : la courroie est une pièce en mouvement.' },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.courroie, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer le compresseur pendant la vérification.' },
@@ -339,6 +346,7 @@ export const BOOSTER = {
     { id: 'booster-demarrer', titre: 'Démarrer et alimenter la foreuse', but: 'Le R-55 envoie l\'air ; ouvrir l\'entrée, démarrer le surcompresseur à vide, monter à 350 psi, puis envoyer l\'air haute pression à la foreuse.',
       depart: s => s.moteur === 'arret', departTxt: 'Le surcompresseur doit être arrêté pour commencer.',
       etapes: [
+        FAUX_DEPART,
         // arrêté mais pas cadenassé ou encore sous pression : même départ que le R-55, énergie coupée et air vidé
         { titre: 'Mettre le sectionneur 1000 V à OFF', cmd: 'sect', fait: s => !s.sect || !!s.verifs.boyaux, pourquoi: 'Les vérifications se font énergie coupée.' },
         { titre: 'Poser votre cadenas', cmd: 'cadenas', fait: s => s.cadenas || !!s.verifs.boyaux, pourquoi: 'Un cadenas par travailleur : personne ne peut démarrer pendant la vérification.' },

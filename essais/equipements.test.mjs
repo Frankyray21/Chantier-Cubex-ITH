@@ -116,11 +116,11 @@ test('R-55 : la courroie ne se vérifie que compresseur cadenassé, et le scéna
   R55.agir(s, 'sect', {}); assert.match(R55.agir(s, 'v_courroie', {}).refus, /mettez le sectionneur à OFF et posez votre cadenas/);
   assert.ok(!s.verifs.courroie && !s.tour, 'une vérification refusée ne compte pas');
   // arrêté sans cadenas : le scénario commence par couper et cadenasser, puis se joue jusqu'au bout sans faute ni refus
-  const titres = S.etapes.filter(e => !e.fait(s, {})).map(e => e.titre);
+  const titres = S.etapes.filter(e => !e.fait(s, {})).map(e => e.titre);   // moteur arrêté : « Arrêter avec le bouton Arrêt » est déjà faite
   assert.deepEqual(titres.slice(0, 2), ['Mettre le sectionneur à OFF', 'Poser votre cadenas']);
   assert.deepEqual(joue(E, R55, S), []); assert.equal(s.moteur, 'marche');
-  // la courroie vérifiée, retirer son cadenas pour démarrer ne ramène pas ces deux étapes (démonstration du surcompresseur)
-  assert.ok(S.etapes.slice(0, 2).every(e => e.fait(s, {})));
+  // la courroie vérifiée, retirer son cadenas pour démarrer ne ramène pas ces étapes (démonstration du surcompresseur) ; ni « Arrêter »
+  assert.deepEqual(S.etapes.slice(0, 3).map(e => e.cmd), ['arret', 'sect', 'cadenas']); assert.ok(S.etapes.slice(0, 3).every(e => e.fait(s, {})));
 });
 
 test('R-55, panne : essai de démarrage avant la fin ; cadenas retiré ou sectionneur à ON, le scénario revient en arrière', () => {
@@ -281,15 +281,6 @@ const suitCercle = (X, m, k, faux) => {
   return S.fini ? 'fini' : `pris à « ${S.def.etapes[S.i].titre} »`;
 };
 
-test('une fausse manœuvre à n\'importe quelle étape : le bouton entouré ramène au bout, et un seul geste ne coûte qu\'une faute', () => {
-  for (const M of MACHINES) for (const S of M.scenarios) for (const faux of [null, 'cadenas', 'urgence', 'sortie', 'sect', 'entree', 'arret', 'demarrer']) for (let k = 0; k < (faux ? S.etapes.length : 1); k++) {
-    if (faux && !M.groupes.some(g => g.commandes.some(c => c.id === faux))) continue;
-    const X = panneau(), { E } = X; if (!S.id.endsWith('-demarrer')) enMarche(X, M.id); else if (M.id !== 'r55') enMarche(X, 'r55');
-    E.ouvre(M.id); E.lance(S.id, false); const ou = `${S.id}, étape ${k + 1}, ${faux}`;
-    assert.equal(suitCercle(X, M.id, k, faux), 'fini', ou); assert.ok(E.scenario.resultat.fautes.length <= (faux ? 1 : 0), `${ou} : ${JSON.stringify(E.scenario.resultat.fautes)}`);
-  }
-});
-
 // départs du balayage : machine neuve ou en marche, et machine arrêtée au bouton (sectionneur à ON, encore sous pression). Un état
 // préparé une fois, puis recopié : 1 292 parties en cinq secondes
 const DEPARTS = (() => {
@@ -299,6 +290,19 @@ const DEPARTS = (() => {
   return D;
 })();
 const depuis = (M, S, nom) => { const X = panneau(), { E } = X; for (const [k, v] of Object.entries(structuredClone(DEPARTS[M.id][nom]))) Object.assign(E.etats[k], v); E.maj(0.05, false); E.ouvre(M.id); E.lance(S.id, false); return X; };
+
+// JC-B26, JC-B27 : une seule fausse manœuvre menait à une impasse (purge refermée) ou à une deuxième faute (sectionneur entouré, moteur en marche)
+test('une fausse manœuvre, n\'importe laquelle, à n\'importe quelle étape : le bouton entouré ramène au bout, et un seul geste ne coûte qu\'une faute', () => {
+  let n = 0;
+  for (const M of MACHINES) for (const S of M.scenarios) for (const nom of Object.keys(DEPARTS[M.id]).filter(k => (k === 'en marche') !== S.id.endsWith('-demarrer'))) {
+    const cmds = M.groupes.flatMap(g => g.commandes.map(c => c.id));
+    for (const faux of [null, ...cmds]) for (let k = 0; k < (faux ? S.etapes.length : 1); k++) {
+      const X = depuis(M, S, nom), { E } = X, ou = `${S.id}, ${nom}, étape ${k + 1}, ${faux}`; if (faux && E.scenario.i > k) continue; n++;   // étape déjà faite au départ
+      assert.equal(suitCercle(X, M.id, k, faux), 'fini', ou); assert.ok(E.scenario.resultat.fautes.length <= (faux ? 1 : 0), `${ou} : ${JSON.stringify(E.scenario.resultat.fautes)}`);
+    }
+  }
+  assert.ok(n > 1200, `${n} parties`);
+});
 
 test('« Boyaux » touché avant 0 psi, purge ouverte : on attend, la purge n\'est ni demandée ni entourée ; refermée par erreur, on revient à « Ouvrir la purge » et le bouton se montre', () => {
   for (const [M, purge, attendre] of [[R55, 'Ouvrir la purge : vider l\'air du réservoir', 'Attendre 0 psi au réservoir'], [BOOSTER, 'Ouvrir la purge HP : vider l\'air', 'Attendre 0 psi en sortie']]) {
@@ -311,6 +315,16 @@ test('« Boyaux » touché avant 0 psi, purge ouverte : on attend, la purge n\'e
     assert.deepEqual(S.fautes, []); E.action('purge'); avance(0.2); assert.equal(titre(), purge); assert.deepEqual(cercles(), ['purge']); assert.equal(S.fautes.length, 1);
     E.action('purge'); avance(0.2); assert.equal(titre(), attendre); avance(90); assert.equal(S.def.etapes[S.i].cmd, 'v_boyaux', `${s.p} psi`); assert.equal(S.fautes.length, 1);
     E.action('v_boyaux'); avance(0.2); assert.ok(s.verifs.boyaux);
+  }
+});
+
+test('« Démarrer » touché avant les vérifications, sectionneur à ON : on arrête au bouton Arrêt d\'abord, puis sectionneur et cadenas ; une seule faute', () => {
+  for (const M of MACHINES) for (const arret of ['arret']) {
+    const X = depuis(M, M.scenarios[0], 'arrêtée au bouton'), { E, avance, cercles } = X, S = E.scenario, titre = () => S.def.etapes[S.i].titre;
+    assert.match(titre(), /^Mettre le sectionneur .*à OFF$/, 'moteur arrêté : rien à arrêter'); E.action('demarrer'); avance(1.5);
+    assert.equal(titre(), 'Arrêter avec le bouton Arrêt'); assert.deepEqual(cercles(), ['arret']);
+    E.action(arret); avance(0.2); assert.match(titre(), /^Mettre le sectionneur .*à OFF$/); E.action('sect'); avance(0.2); assert.equal(titre(), 'Poser votre cadenas');
+    assert.equal(S.fautes.length, 1, `${M.id}, ${arret} : ${JSON.stringify(S.fautes)}`); assert.equal(suitCercle(X, M.id, -1, null), 'fini'); assert.equal(S.resultat.fautes.length, 1);
   }
 });
 
