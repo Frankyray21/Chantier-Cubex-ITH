@@ -15,7 +15,7 @@ import { materiauSol, RELIEF, reliefBrut, hauteurSol, H_MIN, H_ETENDUE } from '.
 import { raccordeBoyauxSol } from './boyaux_sol.js';
 import { poseElectricite, brancheCubex } from './electricite.js';
 import { pendAmpoule, pendProjecteur, porteLampeTete } from './lampes.js';
-import { accrocheLonge } from './longe.js';
+import { accrocheLonge, pendHarnais } from './longe.js';
 import { colleretteTrou } from './collerette.js';
 import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
@@ -28,7 +28,8 @@ import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 import { degageCollet, TROU, LOVE } from './arrosage.js';
 import { resoutReperes } from './entretien.js';
 // Place du visiteur au départ (x, z en m, lacet) : à l'entrée, 2,8 m avant le ruban, tourné vers la foreuse (main.js, jeu.js).
-export const DEPART = [27.5, 0.4, Math.PI / 2];
+// À droite du milieu : le regard passe entre le R-55 et le surcompresseur. Au milieu (0,4), le R-55 cachait la foreuse.
+export const DEPART = [27.5, -0.5, Math.PI / 2];
 // (v66) Teintes et finis de la Cubex d'après les photos de terrain (voir cubexDetaillee). Clés = noms de la palette p3d.
 const PALETTE_CUBEX = {
   red: { c: 0x8e0d14, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.16 },        // rouge Machines Roger, vernis neuf
@@ -90,6 +91,7 @@ const M = 'modeles/';
 // travailleurs : taille ramenée à 1,72 m comme dans la visite DD ; variante T2 du projet DD (couleurs linéaires, carrure)
 const TAILLE_T1 = 0.966;
 const PIEDS = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
+const LEVE_PIED = 0.05;   // m : hauteur du pied qui passe, dans un petit pas
 // postures : [os, axe du travailleur (X latéral, Z avant), angle]. Les bras sont d'abord ramenés le long du corps
 // (le personnage est exporté bras écartés). debout ; mains (penché, bras tendus) ; porte (avant-bras devant, charge) ;
 // accroupi ; collet (accroupi, mains basses devant soi : au collet, sous les tables, D12) ; pousse (penché, bras tendus vers
@@ -118,6 +120,26 @@ function t2Champ(x, y, z, nx, ny, nz, d) {
   const wj = ss(0.035, 0.050, ax) * (1 - ss(0.075, 0.088, ax)) * ss(1.565, 1.590, y) * (1 - ss(1.625, 1.645, y)) * ss(0.02, 0.05, z);
   const wm = ss(1.505, 1.525, y) * (1 - ss(1.555, 1.585, y)) * ss(0.03, 0.06, ax) * ss(-0.03, 0.0, z);
   return d.set(x * (0.16 * wn + 0.05 * wm) + nx * 0.0025 * wj, -0.0015 * wp + ny * 0.0025 * wj, 0.003 * wp + nz * 0.0025 * wj);
+}
+/**
+ * Ceinture de travail serrée sur la combinaison : le modèle la porte en anneau, 1 à 4 cm autour du corps. À chaque angle autour
+ * de la taille, la sangle, sa boucle et ses passants rentrent du même recul, jusqu'à 5 mm du tissu : rien ne plie, rien n'y entre.
+ */
+export function serreCeinture(sangle, pieces, corps, jeu = 0.005) {
+  const N = 72, B = new THREE.Box3().setFromBufferAttribute(sangle.geometry.attributes.position), cx = (B.min.x + B.max.x) / 2, cz = (B.min.z + B.max.z) / 2;
+  const polaire = (p, i) => { const x = p.getX(i) - cx, z = p.getZ(i) - cz; return [(Math.atan2(x, z) / (2 * Math.PI) + 1) % 1 * N, Math.hypot(x, z)]; };
+  const dedans = new Array(N).fill(Infinity), tissu = new Array(N).fill(0), v = (T, k) => T[(k + N) % N];
+  { const p = sangle.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const [a, r] = polaire(p, i), k = Math.floor(a) % N; dedans[k] = Math.min(dedans[k], r); } }
+  { const p = corps.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < B.min.y - 0.005 || y > B.max.y + 0.005) continue; const [a, r] = polaire(p, i), k = Math.floor(a) % N; if (r < 0.3) tissu[k] = Math.max(tissu[k], r); } }   // au-delà : les manches
+  // recul permis à cet angle, d'après le tissu le plus sorti et la sangle la plus rentrée des environs ; puis adouci, sans jamais le dépasser
+  const V3 = [-1, 0, 1], permis = dedans.map((_, k) => Math.max(0, Math.min(...V3.map(d => v(dedans, k + d))) - Math.max(...V3.map(d => v(tissu, k + d))) - jeu));
+  const mini = permis.map((_, k) => Math.min(...V3.map(d => v(permis, k + d)))), recul = mini.map((_, k) => V3.reduce((t, d) => t + v(mini, k + d), 0) / 3);
+  for (const m of [sangle, ...pieces]) {
+    const p = (m.geometry = m.geometry.clone()).attributes.position;
+    for (let i = 0; i < p.count; i++) { const [a, r] = polaire(p, i), t = a - 0.5, k = Math.floor(t), f = 1 - (v(recul, k) * (1 - t + k) + v(recul, k + 1) * (t - k)) / r; p.setX(i, cx + (p.getX(i) - cx) * f); p.setZ(i, cz + (p.getZ(i) - cz) * f); }
+    p.needsUpdate = true;
+  }
+  return recul;
 }
 function t2Deforme(o) {
   const g = o.geometry = o.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, d = new THREE.Vector3();
@@ -1133,7 +1155,7 @@ export class Chantier {
     let avant = 0, apres = 0;
     // 2) à l'intérieur de chaque acteur : ses pièces fusionnées par matériau, dans le repère de l'acteur (il bouge et se cache d'un bloc).
     //    Sont exclues les pièces que le jeu manipule une à une (cadenas, étiquettes, levier, boucle, tronçon du câble 600 V) et les acteurs imbriqués.
-    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon, this.longeBas].filter(Boolean));
+    const aPart = new Set([...(this.cadenas || []), ...(this.etiquettes || []), this.levierHorsNeutre, this.boucleBoyau, this.cableTroncon, this.longeBas, this.formesHarnais?.pendu].filter(Boolean));
     const racines = new Set();
     for (const a of Object.values(this.acteurs)) { if (fixes.has(a.id)) continue; racines.add(a.objet); for (const p of a.pick) racines.add(p); }
     for (const g of this.racinesMobiles || []) racines.add(g);
@@ -1516,7 +1538,8 @@ export class Chantier {
     // harnais + longe au mur droit, bloc rétractable au-dessus de la monterie (point d'ancrage)
     const harn = s('SM_SEC_P09_Harnais_1'), longe = s('SM_SEC_P09_Longe_1'), bloc = s('SM_SEC_P09_Bloc_Retractable_1');
     this.place(harn, 150, -258, 95); this.place(longe, 185, -258, 0); this.place(bloc, 55, -262, 175);
-    this.harnais = harn; this.longeBas = accrocheLonge(harn, longe);   // la longe pend de l'anneau dorsal et suit le harnais
+    this.harnais = harn; this.formesHarnais = pendHarnais(harn);       // au mur, il pend à plat ; porté (D19), il a la forme du modèle
+    this.longeBas = accrocheLonge(harn, longe);   // la longe pend de l'anneau dorsal et suit le harnais
     this.acteur('harnais', harn, 'Harnais');
     this.acteur('bloc', bloc, 'Bloc rétractable (point d\'ancrage)');
     // cadenassage : au mur de droite, entre l'arrêt d'urgence et la boîte de défaut à la terre, au-dessus du câble 600 V, les
@@ -1613,6 +1636,8 @@ export class Chantier {
       m.material = faits[m.material.uuid];
       if (/Face_Skin|^M_(Cheveux|Sourcils|Barbe)/.test(nm)) t2Deforme(m);   // forme du visage de T2 (nez, joues, mâchoire)
     });
+    const piece = {}; modele.traverse(m => { if (m.isSkinnedMesh) piece[m.name] = m; });
+    if (piece.Ceinture_1 && piece.Couvre_tout) serreCeinture(piece.Ceinture_1, ['Ceinture_2', 'Ceinture_3'].map(n => piece[n]).filter(Boolean), piece.Couvre_tout);
     modele.scale.setScalar(TAILLE_T1);
     if (t2) modele.scale.set(TAILLE_T1 * V.carrure, TAILLE_T1, TAILLE_T1 * V.carrure);
     const os = {}; modele.traverse(b => { if (b.isBone) os[b.name] = b; });
@@ -1691,7 +1716,8 @@ export class Chantier {
   // Chaque posture repart du squelette au repos ; le corps est ensuite remonté ou descendu pour que les bottes touchent le
   // sol, et le travailleur est posé sur le relief du sol (hauteurSol : il ne creuse plus le sol sous lui).
   // nom : une posture, ou un mélange { posture: poids } (poids de somme 1).
-  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js) ; amp : ampleur du pas.
+  // pas (facultatif) : phase de la marche en radians (jambes et bras qui balancent, voir manoeuvre.js) ; amp : ampleur du pas ;
+  // ou la place des deux pieds pendant un trajet court (petitPas, manoeuvre.js).
   // vers, w (facultatifs) : mélange progressif vers une autre posture (w de 0 à 1) pour des gestes sans saut.
   posture(o, nom, pas = null, vers = null, w = 0, amp = 1) {
     const { modele, os, repos } = o.userData;
@@ -1711,7 +1737,17 @@ export class Chantier {
     const angles = new Map();
     for (const [n, p] of Object.entries(poids)) if (p) for (const [b, x, a] of POSTURES[n] || []) angles.set(b + '|' + x, (angles.get(b + '|' + x) || 0) + a * p);
     for (const [k, v] of angles) { const [n, x] = k.split('|'); r(n, x, v); }
-    if (pas !== null && amp > 0) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
+    if (pas?.av !== undefined) {   // trajet court (petitPas, manoeuvre.js) : le pied d'appui reste posé où il est, l'autre passe au-dessus du sol
+      const v = new THREE.Vector3(), w = new THREE.Vector3(), borne = c => Math.acos(Math.min(1, Math.max(-1, c)));
+      for (const [s, av, haut] of [['l', pas.av, pas.g], ['r', -pas.av, pas.d]]) {
+        const H = os['thigh_' + s].getWorldPosition(new THREE.Vector3()), k = os['calf_' + s].getWorldPosition(v).distanceTo(H), c = v.distanceTo(os['foot_' + s].getWorldPosition(w)), D = H.y - w.y;
+        // hanche, genou, cheville : la jambe d'appui, tendue, abaisse un peu le bassin ; genou = pli, hanche = cuisse vers l'avant
+        const bas = Math.sqrt(D * D - av * av) - LEVE_PIED * haut, plie = d => borne((d * d - k * k - c * c) / (2 * k * c)), p0 = plie(D), p = plie(Math.hypot(av, bas));
+        const hanche = Math.atan2(av, bas) + Math.atan2(c * Math.sin(p), k + c * Math.cos(p)) - Math.atan2(c * Math.sin(p0), k + c * Math.cos(p0));
+        r('thigh_' + s, 'X', -hanche); r('calf_' + s, 'X', p - p0); r('foot_' + s, 'X', hanche - (p - p0));   // la semelle reste à plat
+        r('upperarm_' + s, 'X', 0.85 * av * ((poids.debout || 0) * 0.75 + 0.25));
+      }
+    } else if (pas !== null && amp > 0) {   // marche : la cuisse avance, le genou plie pendant le balancé, le bras opposé balance
       const sn = Math.sin(pas) * amp, cs = Math.cos(pas) * amp, d = poids.debout || 0, bras = d + 0.25 * (1 - d);
       r('thigh_l', 'X', -0.34 * sn); r('thigh_r', 'X', 0.34 * sn);
       r('calf_l', 'X', 0.55 * Math.max(0, cs)); r('calf_r', 'X', 0.55 * Math.max(0, -cs));

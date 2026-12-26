@@ -289,3 +289,20 @@ test('au rack, prendre une tige ou la ranger : les bottes restent où elles se p
     const M = sortieTige(ch, p.anim, { G: h.g, mesh: h.mesh, xh0: h.x, dx: p.s.dx, ang: p.s.ang, spin0: 0, tours: 1 }), E = M.ETAPES; for (let t = 0; t < E[5].t; t += 0.1) M.poser(t);
     suit(os, ch, M, h.g, E[5].t, E[6].t + 0.6, 'ranger'); }
 });
+
+test('dernier pas avant le rack, pas de recul : un pied reste posé pendant que l\'autre passe, aucun ne traîne au sol', async () => {
+  const { trajet } = await import('../js/manoeuvre.js'), { ch } = monte(), os = await avecSquelette(ch), o = ch.aide, v = () => new THREE.Vector3();
+  const base = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(n => os[n].getWorldPosition(v()).y - o.position.y);
+  for (const [L, recule, nom] of [[0.17, false, 'porte'], [0.5, true, 'porte'], [0.97, true, 'debout'], [0.97, false, 'debout']]) {
+    const P = new THREE.Vector3(9.4, 0, 1.2), Q = P.clone().add(new THREE.Vector3(0, 0, recule ? -L : L)), T = trajet(P, Q, 0, 0, 0.5, recule), F = { l: [], r: [] }; let fin = null;
+    for (let i = 0, n = Math.ceil(T.D * 60); i <= n; i++) { const e = T.en(T.D * i / n); o.position.copy(e.pos); o.rotation.set(0, e.yaw, 0); ch.posture(o, nom, e.pas, null, 0, e.amp); fin = e; for (const c of ['l', 'r']) { const p = os['foot_' + c].getWorldPosition(v()); F[c].push({ z: p.z, h: p.y - o.position.y - base[0] }); } }
+    const titre = `${(L * 100).toFixed(0)} cm ${recule ? 'à reculons' : 'vers l\'avant'}`, sens = recule ? -1 : 1; let glisse = 0, bas = 9;
+    for (let i = 1; i < F.l.length; i++) { const a = Math.abs(F.l[i].z - F.l[i - 1].z), b = Math.abs(F.r[i].z - F.r[i - 1].z); glisse += Math.min(a, b);   // celui qui porte bouge le moins
+      for (const c of ['l', 'r']) assert.ok(Math.abs(F[c][i].z - F[c][i - 1].z) < 0.035, `${titre} : un pied saute`); }
+    assert.ok(glisse < 0.02, `${titre} : le pied qui porte glisse de ${(glisse * 100).toFixed(1)} cm`);
+    for (const c of ['l', 'r']) { const f = F[c], haut = Math.max(...f.map(p => p.h)); assert.ok(haut > 0.035 && haut < 0.08, `${titre} : pied levé de ${(haut * 100).toFixed(1)} cm`); assert.ok(Math.abs((f.at(-1).z - f[0].z) * sens - L) < 0.01, `${titre} : chaque pied arrive avec le corps`);
+      // au milieu de sa course, il n'est plus au sol
+      const m = f.filter(p => { const k = (p.z - f[0].z) * sens / L; return L < 0.6 && k > 0.2 && k < 0.8; }); for (const p of m) bas = Math.min(bas, p.h); }
+    if (L < 0.6) assert.ok(bas > 0.015, `${titre} : le pied passe à ${(bas * 100).toFixed(1)} cm du sol`); assert.ok(Math.abs(fin.pos.z - Q.z) < 1e-6);
+  }
+});

@@ -30,6 +30,9 @@ function tube(pts, r, pas, radial) {
 // portée entre deux crochets : elle pend, et s'écarte un peu du treillis entre les deux
 const portee = (a, b, f = FLECHE, n = 6) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, k = 4 * t * (1 - t); return a.clone().lerp(b, t).add(V(0, -f * k, 0.03 * k)); });
 const suite = (...L) => L.flatMap((l, i) => (i ? l.slice(1) : l));
+// une pièce peinte par une palette (seize couleurs dans une petite image) garde partout la case p : étalées le long d'un tube, ses
+// coordonnées prenaient toutes les couleurs, et le fil noir de l'arrêt d'urgence avait l'air d'un collier de perles (JC-G14)
+const uneCase = (g, p) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, p.x, p.y); return g; };
 // géométrie en coordonnées monde → repère du maillage m
 function mets(m, g) {
   m.updateWorldMatrix(true, false); g.applyMatrix4(m.matrixWorld.clone().invert()); g.computeBoundingBox(); g.computeBoundingSphere();
@@ -86,11 +89,12 @@ export function poseElectricite(ch, lot) {
   const fil = trouve('11_CABLE_DE_COMMANDE_de_l_arret_d_urgence_1'), y = 1.535, zf = -2.707;
   if (fil) {
     fil.position.set(0, 0, 0); fil.quaternion.identity(); fil.scale.set(1, 1, 1);
+    const teinte = new THREE.Vector2().fromBufferAttribute(fil.geometry.attributes.uv, 0);   // la case noire, celle du modèle
     const cote = boite.x - 0.235, attaches = [10.55, 11.05, 11.55, 12.05, 12.45], L = [V(urgence.x, 1.56, -2.672), V(urgence.x, 1.535, -2.675), V(10.16, y - 0.012, -2.69), V(10.3, y - 0.006, zf)];
     attaches.forEach((x, i) => { if (i) L.push(V((x + attaches[i - 1]) / 2, y - 0.014, zf)); L.push(V(x, y, zf)); });
     L.push(V(cote - 0.07, y - 0.005, -2.68), V(cote - 0.02, y, -2.66), V(cote + 0.015, y, -2.66));
-    mets(fil, tube(L, RFIL, 0.035, 6)); fil.userData.sansAncre = true;
-    const noir = fil.material, pose = (geo, x, py, z) => { const m = le('Attache_Fil', geo, noir); m.position.set(x - W.x, py, z - W.z); lot.add(m); return m; };
+    mets(fil, uneCase(tube(L, RFIL, 0.035, 6), teinte)); fil.userData.sansAncre = true;
+    const noir = fil.material, pose = (geo, x, py, z) => { const m = le('Attache_Fil', uneCase(geo, teinte), noir); m.position.set(x - W.x, py, z - W.z); lot.add(m); return m; };
     for (const x of attaches) pose(new THREE.BoxGeometry(0.012, 0.022, 0.024), x, y, -2.711);
     pose(new THREE.CylinderGeometry(0.012, 0.014, 0.022, 8).rotateZ(Math.PI / 2), cote - 0.01, y, -2.66);   // presse-étoupe du côté de la boîte
   }

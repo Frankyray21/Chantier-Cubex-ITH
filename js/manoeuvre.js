@@ -35,6 +35,17 @@ const avantDe = y => new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
 const ecartAngle = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 /**
+ * n pas de longueur l, pieds joints au départ et à l'arrivée ; x : distance parcourue par le corps. Un pied avance (g : gauche,
+ * d : droit, levés de 0 à 1) pendant que l'autre reste posé où il est. av : le pied gauche devant le corps, le droit d'autant
+ * derrière (m) ; il croît comme x quand la jambe droite porte, décroît comme x quand c'est la gauche.
+ */
+export function petitPas(x, l, n, recule = false) {
+  const u = Math.min(n, Math.max(0, x / l)), i = Math.floor(u + 0.5), av = (i % 2 ? -1 : 1) * (u - i) * l;   // i : combien de fois l'appui a changé de pied
+  const a = Math.max(0, i - 0.5), z = Math.min(n, i + 0.5), leve = z > a ? Math.sin(Math.PI * (u - a) / (z - a)) ** 0.7 : 0;
+  return { av: recule ? -av : av, g: i % 2 ? 0 : leve, d: i % 2 ? leve : 0 };
+}
+
+/**
  * Trajet à pied de P à Q : pivot sur place en piétinant (un pas par 45°), marche à vitesse v avec accélération et
  * freinage, pivot final vers y1. recule : marche à reculons (le regard reste y0). via : points de passage (chemin.js), quand
  * quelque chose est entre P et Q ; il tourne alors en marchant. Rend { D, en(t) }.
@@ -48,7 +59,10 @@ export function trajet(P, Q, y0, y1, v, recule = false, via = []) {
   const ta = Math.min(v / ACC, Math.sqrt(L / ACC)), vm = ACC * ta, t2 = L < 1e-3 ? 0 : 2 * ta + Math.max(0, L - vm * ta) / vm;
   const D = t1 + t2 + t3;
   const lpas = v < 0.8 ? 0.5 : 0.62;                             // longueur d'un pas (m)
-  const pas1 = Math.abs(a1) / (Math.PI / 4) * Math.PI, pas2 = L / lpas * Math.PI;
+  // trajet court, tout droit (approcher du rack, reculer d'un pas) : un nombre entier de pas, réglés sur la distance. L'élan
+  // d'une marche ne s'y prend pas : la jambe balançait sans arriver au bout de son pas et le pied traînait au sol.
+  const court = !ligne && L < 1.2 && L > 0.02, n = court ? Math.max(1, Math.round(L / lpas)) : 0;
+  const pas1 = Math.abs(a1) / (Math.PI / 4) * Math.PI, pas2 = (court ? n : L / lpas) * Math.PI;
   const s = (t) => {                                             // distance parcourue à t dans la phase de marche
     if (t <= 0) return 0; if (t >= t2) return L;
     if (t < ta) return 0.5 * ACC * t * t;
@@ -65,6 +79,7 @@ export function trajet(P, Q, y0, y1, v, recule = false, via = []) {
       out.pas = pas1 + (recule ? -1 : 1) * x / lpas * Math.PI;
       const vit = tt < ta ? ACC * tt : tt > t2 - ta ? ACC * (t2 - tt) : vm;
       out.amp = Math.min(1, vit / 0.6 + 0.15) * Math.min(1, tt / 0.25, (t2 - tt) / 0.25 + 0.2);
+      if (court) { out.pas = petitPas(x, L / n, n, recule); out.amp = 1; }
     } else {
       const u = t3 ? lisse((t - t1 - t2) / t3) : 1; pos.copy(Q); out.yaw = capQ + a2 * u;
       out.pas = pas1 + pas2 + Math.abs(a2) / (Math.PI / 4) * Math.PI * u;
