@@ -102,8 +102,8 @@ export const SCENARIOS = {
   D01: {
     modifie: ['barricade', 'bidon'], cibles: ['barricade'],
     // le ruban avance jusqu'à 1 m du R-55, comme le dit la fiche (il avançait de 2 m et s'arrêtait à 3 m). Il doit avoir ce chemin
-    // à faire, sans rien en travers de sa nouvelle place : le R-55, le ruban et le reste ont pu être déplacés.
-    possible(ch) { const b = bande(ch); return !!b && b.ruban - b.r55 > 2.2 && !occupe(ch, b.r55 + 0.9, b.r55 + 1.2); },
+    // à faire, sans rien en travers : le R-55, le ruban et le reste ont pu être déplacés, et rien ne doit se retrouver hors du ruban.
+    possible(ch) { const b = bande(ch); return !!b && b.ruban - b.r55 > 2.2 && !occupe(ch, b.r55 + 0.9, b.ruban); },
     applique(ch) {
       const b = bande(ch), x = b.ruban - 1.5;   // variante : bidon d'huile posé entre le R-55 et le ruban, à 1,5 m du ruban
       if (Math.random() < 0.6 || occupe(ch, x - 0.3, x + 0.3, -0.8, -0.4)) pose(ch.barricade, monde(ch.barricade).add(new THREE.Vector3(b.r55 + 1 - b.ruban, 0, 0)));

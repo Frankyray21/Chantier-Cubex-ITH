@@ -216,7 +216,7 @@ test('D01 : le ruban finit à 1 m du R-55, comme le dit la fiche, où que soient
       Math.random = () => 0.99; const v = monte(dx, tourne), r = SCENARIOS.D01.applique(v); assert.deepEqual(r, ['barricade', 'bidon_entree']); assert.ok(v.bidonEntree.visible); assert.ok(Math.abs(bords(v) - avant) < 1e-9, 'le ruban ne bouge pas');
       const R = new THREE.Box3().setFromObject(v.equipements[0].racine).max.x; assert.ok(v.bidonEntree.position.x > R + 0.4 && v.bidonEntree.position.x < R + avant - 1, 'bidon entre le R-55 et le ruban');
     }
-    const pris = monte(0); pris.la = [la(22.3, 23, -2, 2)]; assert.equal(SCENARIOS.D01.possible(pris), false, 'une machine est là où le ruban irait'); assert.ok(!SCENARIOS.D01.possible(monte(1.2)), 'ruban déjà trop près : la fiche ne serait plus vraie');
+    const pris = monte(0); pris.la = [la(22.3, 23, -2, 2)]; assert.equal(SCENARIOS.D01.possible(pris), false, 'une machine est là où le ruban irait'); pris.la = [la(23.5, 24.2, -2, 2)]; assert.equal(SCENARIOS.D01.possible(pris), false, 'une machine se retrouverait hors du ruban'); assert.ok(!SCENARIOS.D01.possible(monte(1.2)), 'ruban déjà trop près : la fiche ne serait plus vraie');
     const bidon = monte(0); bidon.la = [la(22.9, 23.3, -0.8, -0.3)]; Math.random = () => 0.99; assert.equal(SCENARIOS.D01.applique(bidon), undefined, 'place du bidon prise : c\'est le ruban qui avance'); assert.ok(Math.abs(bords(bidon) - 1) < 1e-6);
   } finally { Math.random = alea; }
 });
