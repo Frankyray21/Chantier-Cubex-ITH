@@ -5,6 +5,12 @@ Projet étudiant non commercial. Page : https://frankyray21.github.io/Chantier-C
 
 ## Rondes d'améliorations (v82)
 
+- Place de travail : le R-55 et le surcompresseur sont à 7 m au moins de la foreuse (Standard de positionnement des
+  équipements ; PRO-OP-ITH-007, point 6), le R-55 derrière le surcompresseur, le conteneur, les barils et le coffre contre la
+  paroi. « Aménager » mesure ces 7 m. Erreur D01 : le ruban est vraiment à 1 m du R-55, et à plus de 3 m du coffre et des barils.
+- Messages et bilans : un geste hors de l'ordre est dit sur le moment, avec l'étape à faire et sa raison (équipements,
+  entretien) ; « Procédures à revoir » donne aussi le point ; les messages partent avec l'activité qu'on quitte ; un appareil
+  plein le dit en mots simples. « Sortir la tige » est refusé quand le rack coince l'aide-foreur, avec ce qui gêne.
 - Bouton Retour du téléphone, geste du bord de l'écran et Retour du navigateur (`js/retour.js`), en ligne et dans l'appli
   Android : un appui ferme une seule chose, celle du dessus (aide, plan, « Hors ligne », ⋯, bilan, fiche, carte de
   l'entretien, écran de la console, panneau), puis l'activité, puis on est au menu ; au menu, il quitte la page. Une partie
