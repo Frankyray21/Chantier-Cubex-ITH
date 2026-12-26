@@ -73,7 +73,7 @@ test('D20 : le foreur a une clé dans les mains, posée sur un raccord ; elle pa
   // l'écrou (14 mm de rayon) entre dans l'ouverture
   const g = clePlate().geometry.attributes.position; for (let i = 0; i < g.count; i++) assert.ok(Math.hypot(g.getX(i), g.getZ(i)) > 0.0138);
   // tête en haut du mât (après « Sortir la tige ») : le gear box est hors de portée, D20 n'est pas tirée
-  const fut = new THREE.Group(), ch = { animCubex: { anim: { corps: { fut } } } }; fut.position.y = 0.82; assert.equal(teteBasse(ch), true); fut.position.y = 2.58; assert.equal(teteBasse(ch), false); assert.equal(SCENARIOS.D20.possible, teteBasse);
+  const fut = new THREE.Group(), ch = { animCubex: { anim: { corps: { fut } } } }; fut.position.y = 0.82; assert.equal(teteBasse(ch), true); fut.position.y = 2.58; assert.equal(teteBasse(ch), false); assert.equal(SCENARIOS.D20.possible(ch), false);   // tête basse : essais/dangers.test.mjs
 });
 
 test('trou descendant : le cône porte une identification, qui part avec lui (D16)', () => {

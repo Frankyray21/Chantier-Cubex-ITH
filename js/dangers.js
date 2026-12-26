@@ -9,6 +9,8 @@ import { TOURS } from './cycle.js';
 import { BASCULE } from './leviers_console.js';
 import { cleAuRaccord, teteBasse } from './cle.js';
 import { ecartMat, metres } from './amenagement.js';
+import { ecartSol } from './solides.js';
+import { hauteurSol } from './sol.js';
 
 const RAD = Math.PI / 180;
 
@@ -30,6 +32,46 @@ const pose = (o, p) => { o.parent.updateWorldMatrix(true, false); o.position.cop
 const bande = ch => { const r = ch.equipements?.find(e => e.id === 'r55')?.racine; return r?.visible ? { r55: new THREE.Box3().setFromObject(r).max.x, ruban: new THREE.Box3().setFromObject(ch.barricade).min.x } : null; };
 // une machine, le coffre, les barils ou une personne en travers de la galerie entre x0 et x1 (m), d'une paroi à l'autre ou de z0 à z1
 const occupe = (ch, x0, x1, z0 = -3, z1 = 3) => (ch.obstacles?.() || ch.solides || []).some(s => { if (!s.actif) return false; const C = s.coins(), X = C.map(c => c.x), Z = C.map(c => c.z); return Math.min(...X) < x1 && Math.max(...X) > x0 && Math.min(...Z) < z1 && Math.max(...Z) > z0; });
+
+// ---------- place libre (JC-C21) ----------
+// « Aménager » déplace tout et ajoute des machines (le RodBot, entre le rack et le mât) : ce qu'une erreur pose va à la place libre
+// la plus proche de la sienne, sinon l'erreur n'est pas tirée. L'aide-foreur, le chariot ou le casing se retrouvaient dans la machine.
+// Rectangle au sol : a le long du cap, b de côté (demi-mesures, m).
+const rect = (x, z, a, b = a, cap = 0) => { const c = Math.cos(cap), s = Math.sin(cap); return [[a, b], [a, -b], [-a, -b], [-a, b]].map(([u, v]) => ({ x: x + u * s + v * c, z: z + u * c - v * s })); };
+const deBoite = (b, v = { x: 0, z: 0 }) => [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]].map(([x, z]) => ({ x: x + v.x, z: z + v.z }));
+const homme = (x, z) => rect(x, z, 0.24);
+// P : ce qu'on pose (coins au sol) ; sauf : ce qui bouge avec l'erreur, ou la machine où elle se passe. Entre les parois aussi.
+const libre = (ch, P, sauf = [], marge = 0.05) => P.every(p => Math.abs(p.z) < 2.62) && (ch.obstacles?.() || ch.solides || []).every(s => !s.actif || sauf.includes(s.repere) || ecartSol(P, s.coins()) > marge);
+/** Place libre la plus proche de P0 (à 25 cm près, rayon au plus) pour ce que coins(x, z) dessine au sol, là où ok(x, z) est vrai ; null : aucune. */
+function placeLibre(ch, P0, coins, { sauf, rayon = 4.5, ok = () => true } = {}) {
+  const L = [], n = Math.ceil(rayon / 0.25);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const d = Math.hypot(i, j) * 0.25; if (d <= rayon) L.push([d, P0.x + i * 0.25, P0.z + j * 0.25]); }
+  const t = L.sort((a, b) => a[0] - b[0]).find(([, x, z]) => x > 0.6 && ok(x, z) && libre(ch, coins(x, z), sauf)); return t ? new THREE.Vector3(t[1], P0.y, t[2]) : null;
+}
+// D03 : l'aide au mur, les mains sur le câble, à plus de 3 m des crochets de plastique jaunes (x 8,72) : sa place, puis plus loin vers
+// l'entrée. Rend le milieu entre ses mains, null s'il n'y a pas de place.
+const auCable = ch => { for (let x = 12; x < 23; x += 0.25) if (libre(ch, homme(x, -2), [ch.aide]) && (x === 12 || ch.axeCable(x - 0.17) && ch.axeCable(x + 0.17))) return x; return null; };
+// D13 : l'aide face au mât, le marteau en travers des bras (68 cm d'un côté, 86 cm de l'autre avec le driver sub), à plus de 1,5 m du
+// mât : plus près, ce serait une deuxième erreur
+const porteur = ch => !ch.mat ? U(820, 60) : placeLibre(ch, U(820, 60), (x, z) => { const c = Math.atan2(ch.mat.x - x, ch.mat.z - z); return rect(x - 0.09 * Math.cos(c), z + 0.09 * Math.sin(c), 0.55, 0.77, c); }, { sauf: [ch.aide], ok: (x, z) => ecartMat(ch, { x, z }) > 1.6 });
+// D17 : le tube est sur le trajet de la console au chariot, là où l'on marche : 1 m libre autour, et non dans le trou entre une machine
+// et la paroi ; 70 cm s'il n'y a rien de mieux
+const tube = ch => [0.5, 0.35].reduce((P, r) => P || placeLibre(ch, U(985, 140, -12), (x, z) => rect(x, z, r), { rayon: 3.5 }), null);
+// D14 : de combien (m, dans son repère) le chariot a avancé vers le mât : 1 m, ou moins s'il bute, sa chaîne au sol à côté. null : pas de place
+function avanceChariot(ch) {
+  const env = ch.equipements?.find(e => e.id === 'chariot')?.racine; if (!env) return -1;
+  const q = env.getWorldQuaternion(new THREE.Quaternion()), B = new THREE.Box3().setFromObject(ch.chariot);
+  const auSol = d => [[11.68, 1.57], [11.97, 1.57], [11.97, 1.83], [11.68, 1.83]].map(([x, z]) => env.localToWorld(new THREE.Vector3(x + d, 0, z)));
+  for (let k = 10; k >= 0; k--) { const d = -k / 10; if (libre(ch, deBoite(B, new THREE.Vector3(d, 0, 0).applyQuaternion(q)), [env]) && libre(ch, auSol(d), [env], 0)) return d; }
+  return null;
+}
+// D04, D05 : le raccord des boyaux au sol ne se voit plus sous une machine garée dessus (il est au pied de celles qu'il relie)
+const aDecouvert = (ch, id) => {
+  const o = ch.acteurs[id]?.objet, b = new THREE.Box3(); if (o) b.setFromObject(o);
+  return b.isEmpty() || libre(ch, deBoite(b), (ch.equipements || []).filter(e => ['cubex', 'surcompresseur', 'r55'].includes(e.id)).map(e => e.solide?.repere), 0);
+};
+// Une personne au mât ou à la monterie : la foreuse, la console et les deux travailleurs y sont ; aucune autre machine ne doit s'y trouver
+const seuls = (ch, place) => { if (!ch.animCubex) return true; const p = place(ch); return libre(ch, homme(p.x, p.z), [ch.cubex, ch.console, ch.foreur, ch.aide], 0); };
 
 // Axe du trou au sol (monde). ch.mat est le corps du mât, 0,6 m derrière cet axe, du côté de la machine : la bit de D11 et le
 // marteau de D12 y étaient posés, dans le mât, à côté du trou.
@@ -77,6 +119,18 @@ function changeBit(ch, main) {
   ch.nettoyages.push(() => { ch.miseEnScene = null; ch.acteurs.marteau_tete.nom = nom; for (const [o, v] of tiges) o.visible = v; });
 }
 
+// Places au mât. D08 : de combien la console avance, à 1 m du mât, au sol, à côté de lui (elle était dans la chenille, et le foreur
+// aussi). D09 : au milieu, entre la console et les tiges. D10 : à 80 cm des tiges, dos à l'entrée. devant : à d mètres devant le trou.
+const versMat = ch => { const c = monde(ch.console), n = aCote(ch, c, 0.99, 0.15); n.y = c.y; return n.sub(c); };
+const entreDeux = ch => axeTrou(ch).lerp(monde(ch.console), 0.5).setY(0);
+const oppose = ch => { const m = axeTrou(ch), d = m.clone().sub(monde(ch.console)).setY(0).setLength(0.8); return m.add(d); };
+const devant = (ch, d) => { const A = axeTrou(ch); return A.clone().sub(monde(ch.cubex)).setY(0).normalize().multiplyScalar(d).add(A); };
+// D20 : l'aide à côté du foreur, à 1,2 m des tiges, côté console ; de l'autre côté du foreur si une machine y est
+const aCoteDuForeur = (ch, sens = 1) => {
+  const A = axeTrou(ch), v = A.clone().sub(ch.mat).setY(0).normalize(), c = new THREE.Vector3(v.z, 0, -v.x); if (c.dot(monde(ch.console).sub(A)) < 0) c.negate();
+  return A.addScaledVector(v, 0.8).addScaledVector(c, 0.9 * sens);
+};
+
 // L'erreur peut-elle être mise en scène et trouvée ? Non si une de ses pièces est rangée : un équipement retiré, ou une pièce
 // cachée avec lui (les whip checks et le boyau tressé partent avec la ligne d'air de la machine retirée). Un acteur caché
 // par lui-même (flaque, marteau au collet) est normal : c'est l'erreur qui le montre.
@@ -114,6 +168,7 @@ export const SCENARIOS = {
   },
   D02: {
     modifie: ['cable_600v', 'flaque'], cibles: ['cable_600v', 'cable_sol', 'flaque'],
+    possible: ch => libre(ch, rect(10.9, -2.03, 0.57, 1.55), [], 0),   // la flaque et le tronçon tombé, le long du mur
     applique(ch) {   // segment du câble décroché, au sol, dans une flaque
       (ch.cableTroncon || ch.acteurs.cable_600v.objet).visible = false; ch.cableSol.visible = true;
       ch.flaque.visible = true;
@@ -121,13 +176,14 @@ export const SCENARIOS = {
   },
   D03: {
     modifie: ['aide_foreur', 'cable_600v'], cibles: ['aide_foreur', 'cable_600v', 'crochets_plastique'],
+    possible: ch => auCable(ch) !== null,
     // face au mur, les deux mains sur le câble, à plus de 3 m des crochets de plastique jaunes
     applique(ch) {
-      mainsA(ch, ch.aide, ch.axeCable(11.83), ch.axeCable(12.17), new THREE.Vector3(0, 0, -1));
+      const x = auCable(ch) ?? 12; mainsA(ch, ch.aide, ch.axeCable(x - 0.17), ch.axeCable(x + 0.17), new THREE.Vector3(0, 0, -1));
     },
   },
-  D04: { modifie: ['whip_bp'], cibles: ['whip_bp', 'joint_bp'], applique(ch) { const w = ch.acteurs.whip_bp.objet; fantome(ch, w, 'whip_bp'); w.visible = false; } },
-  D05: { modifie: ['whip_hp'], cibles: ['whip_hp', 'joint_hp'], applique(ch) { const w = ch.acteurs.whip_hp.objet; fantome(ch, w, 'whip_hp'); w.visible = false; } },
+  D04: { modifie: ['whip_bp'], cibles: ['whip_bp', 'joint_bp'], possible: ch => aDecouvert(ch, 'joint_bp'), applique(ch) { const w = ch.acteurs.whip_bp.objet; fantome(ch, w, 'whip_bp'); w.visible = false; } },
+  D05: { modifie: ['whip_hp'], cibles: ['whip_hp', 'joint_hp'], possible: ch => aDecouvert(ch, 'joint_hp'), applique(ch) { const w = ch.acteurs.whip_hp.objet; fantome(ch, w, 'whip_hp'); w.visible = false; } },
   D06: {
     modifie: ['boyau_tresse'], cibles: ['boyau_tresse'],
     applique(ch) {
@@ -141,30 +197,28 @@ export const SCENARIOS = {
   },
   D08: {
     mat: true, modifie: ['console', 'foreur'], cibles: ['console', 'foreur'],
-    // la console à 1 m du mât, au sol, à côté de lui : avant, elle était dans la chenille, et le foreur aussi
-    applique(ch) {
-      const c = monde(ch.console), n = aCote(ch, c, 0.99, 0.15); n.y = c.y; const off = n.clone().sub(c);
-      pose(ch.console, n); ch.foreur.position.add(off);
-    },
+    possible: ch => seuls(ch, () => monde(ch.foreur).add(versMat(ch))) && (!ch.console || libre(ch, deBoite(new THREE.Box3().setFromObject(ch.console), versMat(ch)), [ch.cubex, ch.console, ch.foreur], 0)),
+    applique(ch) { const v = versMat(ch); pose(ch.console, monde(ch.console).add(v)); ch.foreur.position.add(v); },
   },
   D09: {
     mat: true, modifie: ['aide_foreur', 'tige_rotation'], cibles: ['aide_foreur'],
+    possible: ch => seuls(ch, entreDeux),
     applique(ch) {
-      const m = axeTrou(ch), c = monde(ch.console), p = m.clone().lerp(c, 0.5);   // au milieu, entre la console et les tiges
-      ch.aide.position.set(p.x, 0, p.z); const d = m.clone().sub(p); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
+      const p = entreDeux(ch), d = axeTrou(ch).sub(p); ch.aide.position.copy(p); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.tigeRotation.visible = true;
     },
   },
   D10: {
     mat: true, modifie: ['aide_foreur', 'tige_rotation'], cibles: ['aide_foreur'],
+    possible: ch => seuls(ch, oppose),
     applique(ch) {
-      const m = axeTrou(ch), c = monde(ch.console), d = m.clone().sub(c); d.y = 0; d.setLength(0.8);   // à 80 cm des tiges, dos à l'entrée
-      const p = m.clone().add(d); ch.aide.position.set(p.x, 0, p.z); ch.aide.rotation.set(0, Math.atan2(-d.x, -d.z), 0);
+      const p = oppose(ch), d = axeTrou(ch).sub(p); ch.aide.position.copy(p); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.tigeRotation.visible = true;
     },
   },
   D11: {
     mat: true, modifie: ['foreur', 'aide_foreur', 'bit6', 'console', 'marteau_tete'], cibles: ['foreur', 'aide_foreur', 'bit6', 'marteau_tete', 'console'],
+    possible: ch => seuls(ch, () => devant(ch, 0.4)),
     applique(ch) {
       ch.placeForeur(); ch.posture(ch.foreur, 'mains');   // derrière la console, les mains sur les commandes
       changeBit(ch, aideAuTrou(ch, 'porte'));
@@ -172,6 +226,7 @@ export const SCENARIOS = {
   },
   D12: {
     mat: true, modifie: ['aide_foreur', 'marteau_tete'], cibles: ['aide_foreur', 'marteau_tete'],
+    possible: ch => seuls(ch, () => devant(ch, 0.67)),
     applique(ch) {
       aideAuTrou(ch, 'collet', 0.1);   // les mains au collet, sous les tables, la tête devant le gearbox et non dedans
       const A = axeTrou(ch), m = ch.marteauTete;   // la foreuse a pu être déplacée
@@ -180,8 +235,9 @@ export const SCENARIOS = {
   },
   D13: {
     modifie: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'], cibles: ['aide_foreur', 'marteau6', 'driver_sub', 'chariot'],
+    possible: ch => !!porteur(ch),
     applique(ch) {
-      const a = U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
+      const a = porteur(ch) || U(820, 60); ch.aide.position.copy(a); const d = ch.mat.clone().sub(a); ch.aide.rotation.set(0, Math.atan2(d.x, d.z), 0);
       ch.posture(ch.aide, 'porte'); ch.aide.updateMatrixWorld(true);
       // le marteau repose dans les mains de l'aide-foreur (prise entre les deux paumes)
       const mart = ch.marteau, sub = ch.driverSub, pr = ch.prise(ch.aide);
@@ -199,10 +255,11 @@ export const SCENARIOS = {
   },
   D14: {
     modifie: ['chaine', 'chariot', 'marteau6', 'driver_sub'], cibles: ['chaine', 'chariot', 'marteau6', 'driver_sub'],
+    possible: ch => avanceChariot(ch) !== null,
     applique(ch) {
-      const v = U(-100, 0, 0);
+      const v = new THREE.Vector3(avanceChariot(ch) ?? -1, 0, 0);
       for (const o of [ch.chariot, ch.marteau, ch.driverSub]) o.position.add(v);
-      const c = ch.chaine; c.position.copy(U(1080, 150, -45)); c.rotation.set(0.3, 0.4, 0);
+      const c = ch.chaine; c.position.copy(U(1180, 150, -45)).add(v); c.rotation.set(0.3, 0.4, 0);
     },
   },
   D15: {
@@ -213,7 +270,11 @@ export const SCENARIOS = {
   D17: {
     modifie: ['casing'], cibles: ['casing'],
     // le tube sort du sol et dépasse de 30 cm (il flottait à 17 cm du plancher) : modèle de 28 cm, étiré à 42 cm
-    applique(ch) { const c = ch.acteurs.casing.objet; c.position.copy(U(985, 140, -12)); c.scale.y *= 0.42 / 0.276; },
+    possible: ch => !!tube(ch),
+    applique(ch) {
+      const c = ch.acteurs.casing.objet, P0 = U(985, 140, -12), P = tube(ch) || P0; P.y += hauteurSol(P.x, P.z) - hauteurSol(P0.x, P0.z);   // il dépasse autant partout
+      c.position.copy(P); c.scale.y *= 0.42 / 0.276;
+    },
   },
   D18: { modifie: ['extincteur'], cibles: ['extincteur'], applique(ch) { const e = ch.extincteur; fantome(ch, e, 'extincteur', 0.3); e.visible = false; } },
   D19: {
@@ -230,16 +291,16 @@ export const SCENARIOS = {
     },
   },
   D20: {
-    mat: true, possible: teteBasse, modifie: ['cadenassage', 'foreur', 'aide_foreur'], cibles: ['cadenassage', 'foreur', 'aide_foreur'],
+    mat: true, modifie: ['cadenassage', 'foreur', 'aide_foreur'], cibles: ['cadenassage', 'foreur', 'aide_foreur'],
+    possible: ch => teteBasse(ch) && seuls(ch, () => devant(ch, 0.88)) && (seuls(ch, aCoteDuForeur) || seuls(ch, () => aCoteDuForeur(ch, -1))),
     applique(ch) {
       for (const o of ch.cadenas) o.visible = false; for (const o of ch.etiquettes) o.visible = false;
-      // le foreur devant le mât, une clé dans les mains, sur un raccord du gear box ; l'aide à côté de lui, à 1,2 m des tiges
-      const A = axeTrou(ch), v = A.clone().sub(ch.mat).setY(0).normalize(), c = new THREE.Vector3(v.z, 0, -v.x);
-      if (c.dot(monde(ch.console).sub(A)) < 0) c.negate();   // côté console
+      // le foreur devant le mât, une clé dans les mains, sur un raccord du gear box ; l'aide à côté de lui
+      const A = axeTrou(ch), v = A.clone().sub(ch.mat).setY(0).normalize(), places = [1, -1].map(k => aCoteDuForeur(ch, k));
       const { cle, prise } = cleAuRaccord(ch); cle.userData.acteur = 'foreur'; ch.scene.add(cle); ch.pickables.push(cle);
       ch.nettoyages.push(() => { ch.scene.remove(cle); ch.pickables.splice(ch.pickables.indexOf(cle), 1); cle.geometry.dispose(); cle.material.dispose(); });
       mainsA(ch, ch.foreur, prise(0.31), prise(0.17), v.clone().negate());
-      const a = ch.aide.position; a.copy(A).addScaledVector(v, 0.8).addScaledVector(c, 0.9); ch.aide.rotation.set(0, Math.atan2(A.x - a.x, A.z - a.z), 0);
+      const a = ch.aide.position; a.copy(places.find(p => seuls(ch, () => p)) || places[0]); ch.aide.rotation.set(0, Math.atan2(A.x - a.x, A.z - a.z), 0);
     },
   },
 };
