@@ -7,6 +7,7 @@
 // Les règles sont dans entretien-logique.js ; ici, la page et la 3D.
 import * as THREE from '../vendor/three.module.min.js';
 import { enfonce } from './controles.js';
+import { attente } from './pas-a-pas.js';
 import { tirePartie, constat, repond, tourneVis, cadenasse, remet, enService, finitEssais, finitInspection, restantes, dePhase, bilan, enSpec, ecartSpec, specDe, fmt, tachesDe, aGarder, reprend, vides } from './entretien-logique.js';
 
 // fiches en cours, une par zone : « Menu » au milieu de la fiche complète effaçait toutes les réponses (76 lignes)
@@ -155,6 +156,10 @@ export class Entretien {
     Object.assign(this, { ch, ctl, camera, toast, fiche, onMenu });
     this.p = null; this.ouvert = false; this.marques = []; this.zoneChoisie = 'hydraulique';
     this.racine = $('#ent-marqueurs');
+    // double toucher : sur une zone en cours, le second tombait sur « Recommencer à neuf » (fiche effacée) ; sur « Ligne suivante
+    // ici », sur « Vérifié » de la ligne d'après. Un écran neuf attend 0,4 s (js/pas-a-pas.js, attente)
+    const { neuf, tropTot } = attente(); this.neuf = neuf;
+    for (const s of ['#ent-choix', '#ent-carte', '#ent-fiche', '#ent-bilan']) $(s).addEventListener('click', e => { if (tropTot(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
     this.gardees = lisGardees(); this.montreZones();
     $('#ent-choix-fermer').onclick = () => { this.ferme(); this.onMenu?.(); };
     $('#ent-btn-fiche').onclick = () => this.montreFiche();
@@ -183,6 +188,7 @@ export class Entretien {
   // ---------------- choix de la zone ----------------
   nomZone(zone) { return zone === 'tout' ? 'Fiche complète' : this.fiche.zones.find(z => z.id === zone).nom; }
   montreZones() {
+    this.neuf();
     $('#ent-zones').innerHTML = [...this.fiche.zones, { id: 'tout', detail: 'Les cinq zones à la suite' }].map(z => {
       const p = this.gardee(z.id), n = tachesDe(this.fiche, z.id).length;
       return `<button class="sec" data-zone="${z.id}"><b>${esc(this.nomZone(z.id))}</b><small>${p ? `En cours : ${n - vides(p)} ligne${n - vides(p) > 1 ? 's' : ''} sur ${n}` : `${n} lignes · ${esc(z.detail)}`}</small></button>`;
@@ -192,7 +198,7 @@ export class Entretien {
   // une fiche est en cours dans cette zone : la reprendre, ou en commencer une autre (on le demande avant d'effacer)
   choisitZone(zone) {
     const p = this.gardee(zone); if (!p) { this.demarre(zone); return; }
-    const n = p.taches.length - vides(p), s = n > 1 ? 's' : '';
+    this.neuf(); const n = p.taches.length - vides(p), s = n > 1 ? 's' : '';
     $('#ent-zones').innerHTML = `<button id="ent-reprendre"><b>Reprendre la fiche</b><small>${esc(this.nomZone(zone))} : ${n} ligne${s} faite${s} sur ${p.taches.length}</small></button>
       <button class="sec" id="ent-neuf"><b>Recommencer à neuf</b><small>${n > 1 ? `Les ${n} réponses sont effacées` : 'La réponse est effacée'}</small></button><button class="sec" id="ent-autre"><b>Autre zone</b><small>La fiche reste gardée</small></button>`;
     $('#ent-reprendre').onclick = () => this.demarre(zone, p);
@@ -238,7 +244,7 @@ export class Entretien {
       <section><h3>Pourquoi</h3><p>${esc(fr(A.pourquoi))}</p></section>
       <div class="pied"><button id="ent-commencer">${this.p.phase === 'marche' ? 'Commencer les essais' : 'Commencer'}</button></div>`);
     $('#ent-commencer').onclick = () => { this.fermeCarte(); dit(); };
-    $('#ent-commencer').focus();
+    $('#ent-commencer').focus({ preventScroll: true });   // au téléphone, la carte défilait jusqu'au bouton : on ne voyait ni le titre ni les gestes
   }
 
   // ---------------- repères à l'écran ----------------
@@ -419,8 +425,11 @@ export class Entretien {
 
   // ---------------- cartes ----------------
   ouvreCarte(html, classe = '') {
-    $('#ent-carte-contenu').innerHTML = html; $('#ent-carte').className = classe; $('#ent-carte').hidden = false; this.ctl.actif = false;
+    this.neuf(); $('#ent-carte-contenu').innerHTML = html; $('#ent-carte').className = classe; $('#ent-carte').hidden = false; this.ctl.actif = false;
     this.racine.hidden = true;
+    // une carte s'ouvre par le haut, titre visible. « Ligne suivante ici » remplace la carte sans la fermer : js/interface.js ne
+    // voit rien, elle gardait le défilement de la ligne d'avant, et le focus s'en allait avec son bouton
+    const P = $('#ent-carte .panneau'); P.scrollTop = 0; if (document.activeElement === document.body) P.focus({ preventScroll: true });
   }
   fermeCarte() {
     $('#ent-carte').hidden = true; this.ctl.actif = true;
@@ -456,7 +465,7 @@ export class Entretien {
       if (!r.ok && r.avant) {   // le refus s'écrit dans la carte : en message bref, il passait derrière elle au téléphone
         $('#ent-refus-txt').textContent = fr(remise ? r.avant.refus : r.raison === 'essai-trop-tot' ? 'L\'essai de démarrage vient en dernier : il prouve que toutes les énergies sont coupées.'
           : `D'abord « ${r.avant.nom} ». Tant que le disjoncteur n'est pas à OFF et cadenassé, le moteur peut repartir.`);
-        const refus = $('#ent-refus'); refus.hidden = false; refus.scrollIntoView?.({ block: 'nearest' }); return;
+        this.neuf(); const refus = $('#ent-refus'); refus.hidden = false; refus.scrollIntoView?.({ block: 'nearest' }); return;
       }
       this.fermeCarte(); this.majPhase(!!r.fini && !remise);
       if (r.fini) this.toast(remise ? 'Foreuse remise en service. Touchez « Voir la fiche remplie ».' : 'Foreuse cadenassée. Inspection : touchez un repère jaune.', 4200);
@@ -484,7 +493,7 @@ export class Entretien {
     this.ouvreCarte(tete + corps + '<div id="ent-retour"></div>');
     this.brancheLexique();
     const verdict = (v, texte) => {
-      this.repondu = true; this.sauve();
+      this.repondu = true; this.sauve(); this.neuf();
       const suivante = restantes(p, p.phase).find(x => x.point === t.point);
       $('#ent-retour').innerHTML = `<section class="ent-verdict ${v.juste ? 'juste' : 'faux'}"><h3>${v.juste ? 'Juste' : 'À revoir'}</h3><p>${texte}</p></section>
         <div class="pied"><button id="ent-suivant">${suivante ? 'Ligne suivante ici' : 'Continuer'}</button></div>`;
@@ -511,7 +520,7 @@ export class Entretien {
         const v = repond(t, e, b.dataset.c);
         // la réponse dit à quoi sert ce qu'on a touché et où le lire, et elle reste à l'écran
         const c = b.dataset.c, dit = t.non?.[c] || (this.fiche.pieces[c] ? `c'est ${this.fiche.pieces[c]}` : 'ce n\'est pas le bon choix');
-        if (!v.juste) { this.sauve(); b.classList.add('faux'); b.disabled = true; $('#ent-retour').innerHTML = `<section class="ent-verdict faux"><h3>Pas ici</h3><p>${esc(fr(`${c} : ${dit}. Essayez encore.`))}</p></section>`; $('#ent-retour').scrollIntoView?.({ block: 'nearest' }); return; }
+        if (!v.juste) { this.sauve(); this.neuf(); b.classList.add('faux'); b.disabled = true; $('#ent-retour').innerHTML = `<section class="ent-verdict faux"><h3>Pas ici</h3><p>${esc(fr(`${c} : ${dit}. Essayez encore.`))}</p></section>`; $('#ent-retour').scrollIntoView?.({ block: 'nearest' }); return; }
         b.classList.add('juste');
         verdict({ juste: e.reponse.juste }, `${esc(fr(`${t.choix[0]} : c'est la bonne réponse${e.reponse.juste ? '' : ', mais pas du premier coup'}.`))}</p><p style="margin-top:8px"><b>À quoi ça sert :</b> ${esc(fr(t.sert))}</p><p style="margin-top:8px"><b>Où le lire :</b> ${esc(fr(t.lire))}`);
       };
@@ -555,13 +564,13 @@ export class Entretien {
 
   montreFiche() {
     const p = this.p; if (!p) return;
-    $('#ent-fiche-contenu').innerHTML = `<h2>Fiche en cours</h2><p class="aide">Les lignes cochées jusqu'ici. La correction vient à la fin.</p>${this.tableau(bilan(p).lignes, false)}`;
+    this.neuf(); $('#ent-fiche-contenu').innerHTML = `<h2>Fiche en cours</h2><p class="aide">Les lignes cochées jusqu'ici. La correction vient à la fin.</p>${this.tableau(bilan(p).lignes, false)}`;
     $('#ent-fiche').hidden = false; this.ctl.actif = false;
   }
 
   montreBilan() {
     const p = this.p; if (!p) return;
-    this.oublie(p.zone);   // corrigée : elle ne se reprend plus
+    this.neuf(); this.oublie(p.zone);   // corrigée : elle ne se reprend plus
     const b = bilan(p), date = new Date().toLocaleDateString('fr-CA'), s = n => n > 1 ? 's' : '';
     const cadenas = !p.energies.electricite ? 'Foreuse jamais cadenassée : l\'inspection se fait énergies coupées et cadenassées.'
       : `${enService(this.fiche, p) ? 'Foreuse remise en service.' : p.remise.cadenas ? 'Cadenas retiré, mais les énergies ne sont pas remises.' : 'Votre cadenas est encore sur la foreuse : personne ne peut la remettre en service.'} ${p.refus ? `${p.refus} geste${s(p.refus)} dans le mauvais ordre.` : 'Aucun geste dans le mauvais ordre.'}`;

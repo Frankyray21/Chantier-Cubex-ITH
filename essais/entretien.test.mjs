@@ -220,7 +220,7 @@ test('fiche gardée : reprise à l\'identique, à la première ligne vide ; refu
 
 test('entretien : « Menu » au milieu garde les réponses ; revenir demande si on reprend ; « Terminer » avec des lignes vides demande avant', () => {
   // page réduite : chaque élément demandé existe et garde ce qu'on y met
-  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { } });
+  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { }, addEventListener() { } });
   const avant = [globalThis.document, globalThis.localStorage];
   globalThis.document = { querySelector: s => E[s] ||= el(), querySelectorAll: () => [], createElement: el };
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
@@ -260,7 +260,7 @@ test('entretien : « Menu » au milieu garde les réponses ; revenir demande si 
 
 test('entretien : la carte de départ dit quoi faire du train ; « Arrêter et cadenasser » arrête le groupe démarré à la console', async () => {
   const { Pilotage } = await import('../js/pilotage.js');
-  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { } });
+  const E = {}, garde = {}, el = () => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, classList: { toggle() { }, add() { } }, focus() { }, onclick: null, appendChild() { }, addEventListener() { } });
   const avant = [globalThis.document, globalThis.localStorage], $ = s => E[s] ||= el();
   globalThis.document = { querySelector: $, querySelectorAll: () => [], createElement: el };
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
@@ -275,4 +275,54 @@ test('entretien : la carte de départ dit quoi faire du train ; « Arrêter et c
     e.carteEnergie('electricite'); $('#ent-cadenasse').onclick(); repond(e.p.taches[0], e.p.etats[e.p.taches[0].id], 'verifie'); e.sauve(); e.ferme(); marche(); $('#ent-carte-contenu').innerHTML = '';
     e = neuf(); e.choisitZone('mat'); $('#ent-reprendre').onclick(); assert.equal(pilote.s.pompe, false); assert.equal($('#ent-carte-contenu').innerHTML, '');
   } finally { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); }
+});
+
+/** Page réduite pour les cartes : chaque élément demandé existe ; un bouton qui prend le focus fait défiler sa carte, comme au téléphone. */
+function pageReduite() {
+  const E = {}, garde = {}, dits = [], avant = [globalThis.document, globalThis.localStorage];
+  const el = s => ({ hidden: true, innerHTML: '', textContent: '', dataset: {}, scrollTop: 0, classList: { toggle() { }, add() { } }, onclick: null, appendChild() { }, scrollIntoView() { }, ecoute: [], addEventListener(n, f) { this.ecoute.push(f); },
+    focus(o) { D.activeElement = this; if (s !== '#ent-carte .panneau' && !o?.preventScroll) $('#ent-carte .panneau').scrollTop = 312; } });
+  const D = globalThis.document = { querySelector: s => E[s] ||= el(s), querySelectorAll: () => [], createElement: el, body: {} }, $ = s => D.querySelector(s); D.activeElement = D.body;
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: k => garde[k] ?? null, setItem: (k, v) => { garde[k] = v; } }, configurable: true, writable: true });
+  const e = new Entretien({ scene: new THREE.Scene(), reperesEntretien: {} }, { actif: true }, { camera: {}, fiche, toast: t => dits.push(t), onMenu() { } }); e.ouvre();
+  return { e, $, D, dits, fin() { globalThis.document = avant[0]; Object.defineProperty(globalThis, 'localStorage', { value: avant[1], configurable: true, writable: true }); } };
+}
+
+test('entretien : chaque carte s\'ouvre par le haut, « Avant les essais » et « Ligne suivante ici » aussi', () => {
+  const { e, $, D, fin } = pageReduite(), P = $('#ent-carte .panneau');
+  try {
+    P.scrollTop = 200; e.choisitZone('hydraulique'); assert.match($('#ent-carte-contenu').innerHTML, /<h2>Avant les essais/); assert.equal(P.scrollTop, 0, 'le bouton prend le focus sans faire défiler'); assert.equal(D.activeElement, $('#ent-commencer'));
+    $('#ent-commencer').onclick();
+    // les lignes d'une même pièce, à la suite : la réponse descend au bouton, la ligne d'après repart du haut
+    const L = restantes(e.p, 'marche').filter(t => t.type === 'regler'), t = L.find(a => L.filter(b => b.point === a.point).length > 1), n = L.filter(b => b.point === t.point).length;
+    e.carteTache(t); assert.equal(P.scrollTop, 0);
+    for (let i = 1; i < n; i++) {
+      $('#ent-valide').onclick(); assert.equal(P.scrollTop, 312, 'la réponse et son bouton sont amenés à l\'écran'); assert.match($('#ent-retour').innerHTML, /Ligne suivante ici/);
+      D.activeElement = D.body;   // le bouton s'en va avec la carte remplacée
+      $('#ent-suivant').onclick(); assert.equal(P.scrollTop, 0, `ligne ${i + 1}`); assert.equal(D.activeElement, P, 'le clavier reste dans la carte');
+    }
+    e.fermeCarte(); P.scrollTop = 50; $('#ent-btn-terminer').onclick(); assert.equal(P.scrollTop, 0);
+    // ouverte par un bouton : le focus y reste, js/interface.js le lui rend à la fermeture
+    e.fermeCarte(); D.activeElement = $('#ent-btn-terminer'); $('#ent-btn-terminer').onclick(); assert.equal(D.activeElement, $('#ent-btn-terminer'));
+  } finally { fin(); }
+});
+
+test('entretien : le second toucher d\'un double toucher n\'efface pas une fiche, ne coche rien et ne ferme pas la réponse', () => {
+  const vrai = globalThis.Event; let T = 1e5; globalThis.Event = class { timeStamp = T; };   // l'horloge des touchers, arrêtée
+  const { e, $, fin } = pageReduite();
+  // toucher un bouton de la fenêtre f, ms après le dernier dessin : l'écouteur de la fenêtre passe d'abord, comme dans la page
+  const touche = (f, b, ms) => { let arrete = false; const ev = { timeStamp: T + ms, preventDefault() { }, stopPropagation() { arrete = true; } }; T += ms; for (const g of $(f).ecoute) g(ev); if (!arrete) $(b).onclick(ev); return !arrete; };
+  try {
+    e.choisitZone('hydraulique'); assert.equal(touche('#ent-carte', '#ent-commencer', 200), false); assert.equal($('#ent-carte').hidden, false, '« Avant les essais » reste à lire'); assert.equal(touche('#ent-carte', '#ent-commencer', 300), true);
+    const L = restantes(e.p, 'marche').filter(t => t.type === 'regler'), t = L.find(a => L.filter(b => b.point === a.point).length > 1), faites = () => e.p.taches.length - vides(e.p);
+    e.carteTache(t); assert.equal(touche('#ent-carte', '#ent-valide', 450), true); assert.equal(faites(), 1);
+    assert.equal(touche('#ent-carte', '#ent-suivant', 150), false, 'la réponse ne se referme pas avant d\'être lue'); assert.equal(touche('#ent-carte', '#ent-suivant', 300), true);
+    assert.equal(touche('#ent-carte', '#ent-valide', 150), false); assert.equal(faites(), 1, 'la ligne d\'après n\'est pas cochée');
+    // zone en cours : la question arrive sous le doigt ; « Recommencer à neuf » attend un vrai toucher
+    e.ferme(); T += 5000; e.ouvre(); T += 450; e.choisitZone('hydraulique'); assert.equal(touche('#ent-choix', '#ent-neuf', 120), false); assert.equal(e.p, null); assert.equal(e.gardee('hydraulique').taches.length - vides(e.gardee('hydraulique')), 1);
+    assert.equal(touche('#ent-choix', '#ent-reprendre', 400), true); assert.equal(faites(), 1);
+    // cadenas refusé : un double toucher compte un seul refus ; et la fiche corrigée ne repart pas à neuf
+    finitEssais(e.p); T += 5000; e.carteEnergie('air'); assert.equal(touche('#ent-carte', '#ent-cadenasse', 450), true); assert.equal(touche('#ent-carte', '#ent-cadenasse', 200), false); assert.equal(e.p.refus, 1);
+    T += 5000; e.montreBilan(); const p = e.p; assert.equal(touche('#ent-bilan', '#ent-bilan-rejouer', 200), false); assert.equal(e.p, p); assert.equal($('#ent-bilan').hidden, false);
+  } finally { fin(); globalThis.Event = vrai; }
 });

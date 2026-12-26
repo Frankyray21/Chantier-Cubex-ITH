@@ -1166,14 +1166,17 @@ la machine dévisse la tête du train ; la tête remonte de la longueur d'une ti
 (PRO-OP-ITH-004, point 22) ; au signe, l'aide-foreur prend une tige au rack, la porte au mât et l'engage à la main dans le
 saver sub, puis recule à plus de 1,5 m (point 15) ; la machine serre le saver sub, puis le joint du bas ; slips ouverts, on
 refore. La tige est une vraie tige du rack (les quatre du bout restent à part de la fusion du décor, js/rack.js) : le rack en a
-une de moins. Mêmes refus que la remontée ; en plus, la rotation inverse sur la tige qu'on visse est une faute. « Que faire ? »
+une de moins, et l'écran dit, après la quatrième, que celles qui restent font partie du décor. Au rack, l'aide redresse la tige
+bras tendus, fléchit les genoux, la reprend plus bas et la soulève, sans bouger les pieds (`gesteRack`, js/manoeuvre.js).
+Mêmes refus que la remontée ; en plus, la rotation inverse sur la tige qu'on visse est une faute, et l'aide n'y va pas si la
+place devant le rack est prise (foreur, machine, paroi) : la consigne dit de déplacer le rack. « Que faire ? »
 suit l'état de la machine, quel que soit le chemin (slips rouverts trop tôt, joint pas serré, tête trop haute…). Le bilan compte
 quatre étapes. « Mât couché » ne finit plus en impasse : son bilan offre « Suite : visser le marteau » (geste par geste) et
 « Suite : ajouter une tige ».
 À confirmer : l'endroit où l'aide engage la tige. PRO-OP-ITH-016 (page 2) dit que les petits marteaux s'installent « sur le gear box
 manuellement de la même manière que les tiges de forage » : le jeu l'engage donc au saver sub. La page Simulation de pieces-3d
 la pose d'abord sur la tige du bas. Le nombre de tours faits à la main n'est écrit nulle part pour une tige (2 dans le calcul,
-jamais affiché).
+jamais affiché). L'ordre du geste au rack (redresser, fléchir, soulever) n'est écrit dans aucune procédure du dossier.
 
 ### Changer le marteau, geste par geste
 
@@ -1182,11 +1185,15 @@ deux suivantes y sont toujours : ce sont les gestes qu'on ferait en sautant une 
 avec la raison, le point et la page de ce qui doit être fait avant. Le bilan donne les gestes trouvés du premier coup, ceux à
 revoir et les pages à relire. Séries : changement complet (34 gestes : on enlève la bit et le marteau, on pose les nouveaux),
 ses quatre parties, la bit installée à la main et le nettoyage du collet.
+Une série commencée est gardée dans l'appareil (`localStorage`, `chantierCubex.marteau.v1`), avec ses fautes : « Menu » ou
+« Autre série » au milieu ne perd rien. Avant de reprendre, le jeu demande toujours (la tablette sert à plusieurs personnes) ;
+aucun nom n'est gardé. Un écran neuf attend 0,4 s avant de répondre, ici et dans l'entretien : un double toucher ne répond pas
+à la question d'après.
 Tout est dans donnees/gestes_pas_a_pas.json : PRO-OP-ITH-016 (novembre 2021), points 1 à 34, pages 2 à 7 ; PRO-OP-ITH-001
 (février 2025), points 6 à 11, pages 3 et 4 ; PRO-OP-ITH-014, points 3 g à k, d'après la fiche D12 (page inconnue). Les gestes
 sont ceux de la procédure ; les raisons sont déduites de l'ordre des points, la procédure ne les écrit pas toutes. Aucune
 pression, aucun couple ni aucun poids n'y est écrit. Manquent : PRO-OP-ITH-001, pages 5 à 9, et le texte complet de
-PRO-OP-ITH-014. Essais : `node --test essais/pas-a-pas.test.mjs` (10 essais, écran joué avec une erreur à chaque geste).
+PRO-OP-ITH-014. Essais : `node --test essais/pas-a-pas.test.mjs` (14 essais, écran joué avec une erreur à chaque geste).
 
 ## Sol du chantier de forage (v36)
 

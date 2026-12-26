@@ -504,7 +504,7 @@ function prepareRenduDirect() {
   $('#btn-reperer').onclick = () => { $('#hud-visite').hidden = true; jeu.demarreReperer(); ctl.actif = true; };
   $('#btn-ordonner').onclick = () => jeu.demarreOrdonner();
   // changer le marteau, geste par geste (PRO-OP-ITH-016), la bit à la main et le collet : même mode « Ordonner », un geste à la fois
-  const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click() }); window.__cubex.pas = pas;
+  const pas = installePasAPas({ onMenu: () => document.querySelector('.btn-accueil').click(), toast: (t, ms) => jeu.toast(t, ms) }); window.__cubex.pas = pas;
   const marteau = serie => { jeu.mode = 'ordonner'; ctl.actif = false; $('#accueil').hidden = true; $('#hud-visite').hidden = true; bandeau.hidden = true; pas.ouvre(serie); };
   $('#btn-marteau').onclick = () => marteau();
   $('#btn-terminer').onclick = () => jeu.bilan();

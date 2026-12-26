@@ -16,7 +16,7 @@ globalThis.innerWidth ??= 480; globalThis.innerHeight ??= 300;
 const THREE = await import('../vendor/three.module.min.js');
 const { Solide, SolidePieton } = await import('../js/solides.js');
 const { Controles } = await import('../js/controles.js');
-const { chemin, ligneArrondie } = await import('../js/chemin.js');
+const { chemin, recul, ligneArrondie } = await import('../js/chemin.js');
 const { trajet } = await import('../js/manoeuvre.js');
 
 const V = (x, z) => new THREE.Vector3(x, 0, z);
@@ -69,6 +69,14 @@ test('chemin : tout droit quand la voie est libre, sinon autour, jamais dedans',
   // il ne se gêne pas lui-même
   const lui = groupe(0.2, 0); lui.position.set(8, 0, -2); lui.updateMatrixWorld(true);
   assert.deepEqual(chemin([new SolidePieton().personne(lui)], V(8, -2), V(8, 2), [lui]), []);
+});
+
+test('recul devant le rack : jusqu\'où il veut si c\'est libre, moins si quelqu\'un est juste derrière', () => {
+  const rack = machine(4, 2.4, 2, 1), foreur = new SolidePieton().personne(groupe(4, 0.55)), P = V(4, 1.6), u = V(0, -1), lui = groupe(4, 1.6), moi = new SolidePieton().personne(lui);
+  assert.equal(recul([rack, moi], P, u, 0.94, [lui]), 0.94);   // le rack devant lui et sa propre emprise ne le retiennent pas
+  const d = recul([rack, moi, foreur], P, u, 0.94, [lui]); assert.ok(d >= 0.4 && d < 0.6, `recul ${d}`);
+  assert.equal(foreur.touche(4, 1.6 - d, 0.28), false, 'il ne se tient plus dans le foreur');
+  assert.equal(recul([foreur], V(4, 1.1), u, 0.94), 0.4, 'jamais moins de 40 cm'); foreur.actif = false; assert.equal(recul([foreur], P, u, 0.8), 0.8);
 });
 
 test('marche de l\'aide-foreur autour de la foreuse : pas de saut, arrivé à la bonne place, tourné comme demandé', () => {
