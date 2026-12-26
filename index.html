@@ -480,6 +480,9 @@
   #ent-carte section { margin: 10px 16px 0; } .ent-constat p { margin: 0; font-size: 16px; } .ent-constat button { margin-top: 2px; }
   .ent-mots { margin: 4px 16px 0; display: flex; flex-wrap: wrap; gap: 6px; } .ent-mot { padding: 4px 10px !important; font-size: 13px; } .ent-mot.actif { border-color: var(--jaune); color: var(--jaune); }
   .ent-def { flex-basis: 100%; margin: 4px 0 0; font-size: 14px; background: #24282c; border-radius: 8px; padding: 8px 10px; }
+  /* carte d'avant les essais : son bouton reste au pied (coupé à 1560 × 590, sous le bord en texte grand) */
+  #ent-carte .pied:has(#ent-commencer) { position: sticky; bottom: -14px; margin: 2px 0 -14px; padding: 10px 16px 14px; background: var(--panneau); border-top: 1px solid var(--bord); }
+  @media (min-width: 701px) and (max-height: 640px) { #ent-carte section { margin-top: 6px; } #ent-carte h2 { margin-block: 2px; } }
   #ent-carte .pied { margin: 12px 16px 0; } .ent-afaire { background: var(--orange); } .ent-verifie { background: var(--vert); color: #06140a; }
   .ent-verdict.juste { background: #1b2a1f; border: 1px solid #2f5a3a; } .ent-verdict.faux { background: #2e1c19; border: 1px solid #7d3a2c; }
   .ent-verdict p { margin: 0; } .ent-verdict.juste h3 { color: var(--vert); } .ent-verdict.faux h3 { color: #ff8a73; }

@@ -51,3 +51,8 @@ test('bilan d\'entretien au téléphone : la note sous la tâche, une seule fois
 
 // JC-E21 : un lien sur deux lignes est un bloc : la puce se mettait en face de sa dernière ligne
 test('bilan de Repérer : la puce est en face de la première ligne du lien', () => assert.equal(dit('#bilan li .lien', 360, 740).display, 'inline-flex'));
+
+test('entretien : « Commencer les essais » reste au pied de sa carte (coupé de 5 points à 1560 × 590)', () => {
+  const b = dit('#ent-carte .pied:has(#ent-commencer)', 1560, 590), P = cotes(dit('#ent-carte .panneau', 1560, 590).padding);
+  assert.equal(b.position, 'sticky'); assert.equal(parseFloat(b.bottom), -P.bas); assert.equal(cotes(b.margin).bas, -P.bas);
+});
