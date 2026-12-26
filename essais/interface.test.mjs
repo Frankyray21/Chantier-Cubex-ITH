@@ -202,6 +202,12 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   // on change d'activité : les messages de celle qu'on quitte partent, lus ou non (« Cinq erreurs se cachent… » cachait la consigne de la console)
   jeu.toast('Cinq erreurs se cachent dans ce chantier.'); jeu.toast(faute); passe(9000); jeu.toast('Rien d\'anormal ici.'); jeu.oublieMessages();
   assert.equal(el.hidden, true); assert.deepEqual(lus(), []); assert.equal(ecoutes.size, 0); passe(60000); assert.equal(el.hidden, true);
+  // toucher le message l'enlève après une seconde (il peut couvrir un bouton) ; pas une faute qu'on n'a pas eu le temps de lire
+  jeu.toast(faute); jeu.toast('Slips fermés.', 9000); passe(500); el.onclick(); assert.deepEqual(lus(), [faute, 'Slips fermés.']);
+  passe(700); el.onclick(); assert.deepEqual(lus(), [faute]); passe(9000); touche(); assert.equal(el.hidden, true);
+  // téléphone couché : deux messages au plus, et la faute reste
+  globalThis.innerHeight = 360; jeu.toast(faute); jeu.toast('Tige rangée au rack.'); jeu.toast('Coche à la table.'); assert.deepEqual(lus(), [faute, 'Coche à la table.']); delete globalThis.innerHeight;
+  passe(90000); touche(); assert.equal(el.hidden, true);
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
   const { readFile } = await import('node:fs/promises'), main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8'), vide = 'jeu.oublieMessages(); ';
   for (const d of ["b.onclick = () => { " + vide, 'onMenu: () => { ' + vide + 'jeu.accueil()', vide + 'enTransport = transport', vide + "jeu.mode = 'entretien'", vide + "jeu.mode = 'ordonner'", vide + 'if (!pil.ouvre(transport))', vide + 'if (!pil.ouvre(false, true))']) assert.equal(main.split(d).length, 2, d);

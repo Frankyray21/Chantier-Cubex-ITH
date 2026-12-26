@@ -1,6 +1,6 @@
 // rack.js : rack à tiges contre la paroi, d'après la photo de la place de travail (2026-11-29), refait en v27 (2026-12-01)
 // pour être physiquement cohérent : le rack tient debout tout seul et ne touche ni le roc ni le treillis.
-// Cadre soudé en acier rouillé, en trois parties :
+// Cadre soudé en acier neuf, un peu sale (acier.js), en trois parties :
 //  - base au sol : bac (tôle de fond + rebord avant) où reposent les pieds des tiges, deux longerons, traverse arrière ;
 //  - dossier : deux rails inclinés comme les tiges, soutenus en haut par deux poteaux verticaux (triangle rail–poteau–longeron) ;
 //    deux traverses horizontales soudées devant les rails : les tiges s'y appuient (haut et mi-hauteur) ;
@@ -9,30 +9,7 @@
 // Repère local : x le long de la paroi, u = distance à la paroi (vers la galerie), y vers le haut.
 // L'origine du groupe est placée devant le treillis (voir scene.js) : tout le rack reste à u > 0.
 import * as THREE from '../vendor/three.module.min.js';
-
-// texture d'acier rouillé (bruit de valeur, taches orangées, coulures plus sombres)
-function texRouille() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  const g = c.getContext('2d'), img = g.createImageData(n, n);
-  const h = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const v = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-    const a = h(xi % 64, yi % 64), b = h((xi + 1) % 64, yi % 64), cc = h(xi % 64, (yi + 1) % 64), d = h((xi + 1) % 64, (yi + 1) % 64);
-    const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf); return a + (b - a) * sx + (cc - a) * sy + (a - b - cc + d) * sx * sy; };
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let f = 0, amp = 0.5, fr = 4 / n * 8;
-    for (let o = 0; o < 4; o++) { f += amp * v(x * fr, y * fr); amp *= 0.5; fr *= 2; }
-    const tache = Math.max(0, v(x * 0.06 + 9, y * 0.06) - 0.55) * 2.2;          // plaques de rouille vive
-    const coulure = Math.max(0, v(x * 0.25, y * 0.02 + 3) - 0.6) * 1.5;         // coulures verticales sombres
-    const i = (y * n + x) * 4;
-    img.data[i] = 70 + 50 * f + 70 * tache - 30 * coulure;
-    img.data[i + 1] = 46 + 30 * f + 28 * tache - 22 * coulure;
-    img.data[i + 2] = 34 + 18 * f + 6 * tache - 14 * coulure;
-    img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
+import { acierNeuf } from './acier.js';
 
 // tiges : scène GLB d'une tige (pied à y = 0, axe Y), clonée nb fois
 // libres : emplacements vides au bout du rack (les tiges sorties du trou viennent s'y ranger, voir manoeuvre.js).
@@ -40,8 +17,7 @@ function texRouille() {
 // prenables : nombre de tiges, au bout du côté libre, que l'aide-foreur peut prendre une à une.
 export function construitRack(tige, { nb = 12, libres = 0, prenables = 4, inclinaison = 17 } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'Rack_Tiges';
-  const tex = texRouille(); tex.repeat.set(1, 3);
-  const acier = new THREE.MeshStandardMaterial({ map: tex, color: 0x8f8072, roughness: 0.86, metalness: 0.35 });
+  const acier = acierNeuf();
   const a = inclinaison * Math.PI / 180, sa = Math.sin(a), ca = Math.cos(a);
   const P = (x, u, y) => new THREE.Vector3(x, y, -u);       // repère local → groupe (la paroi est vers +z)
 

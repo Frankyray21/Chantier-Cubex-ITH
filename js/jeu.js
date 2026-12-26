@@ -21,11 +21,14 @@ function affiche(t, duree, perime) {
   const el = $('#toast'), faute = t.startsWith('⚠'), pareils = () => messages.filter(m => m.faute === faute);
   if (el.hidden) while (messages.length) retire(messages[0]);
   for (const m of messages.filter(m => m.t === t || perime?.test(m.t))) retire(m);
-  // deux de chaque genre et trois en tout, au plus : au-delà, le plus ancien laisse la place (un téléphone n'en porte pas davantage)
+  // deux de chaque genre et trois en tout, au plus, deux au téléphone couché : au-delà, le plus ancien laisse la place, jamais une
+  // faute pour un message ordinaire
   while (pareils().length > 1) retire(pareils()[0]);
-  if (messages.length > 2) retire(messages.find(m => !m.faute));
+  const ancien = messages.find(m => !m.faute); if (ancien && messages.length >= (globalThis.innerHeight < 480 ? 2 : 3)) retire(ancien);
   const reste = Math.max(0, ...messages.map(m => Math.min(m.duree, m.fin - Date.now()))), seul = el.hidden;
-  const m = { t, faute, duree, fin: Date.now() + reste + duree, lu: false, ligne: document.createElement('div') };
+  const m = { t, faute, duree, depuis: Date.now(), fin: Date.now() + reste + duree, lu: false, ligne: document.createElement('div') };
+  // toucher le message l'enlève (il peut couvrir un bouton), une seconde après son arrivée ; une faute garde le temps d'être lue
+  el.onclick = () => { for (const m of messages.filter(m => !m.faute && Date.now() - m.depuis > 1000)) retire(m); };
   m.ligne.textContent = t; m.ligne.className = seul ? '' : 'anim'; el.append(m.ligne); messages.push(m);
   el.classList.toggle('anim', seul); if (seul) void el.offsetWidth; el.hidden = false;
   m.horloge = setTimeout(() => { if (!faute) { retire(m); return; } m.lu = true; for (const e of TOUCHERS) addEventListener(e, touche, true); }, reste + duree);
@@ -280,6 +283,8 @@ export class Jeu {
   toast(t, ms = 2600, perime = null) { t = fr(t); affiche(t, dureeMessage(t, ms), perime); }
   /** On change d'endroit (menu, activité, nouvelle partie) : les messages de celui qu'on quitte partent avec lui. « Cinq erreurs se cachent… » se lisait encore à la console, à la place de sa consigne. */
   oublieMessages() { while (messages.length) retire(messages[0]); }
+  /** Retire ce message s'il est encore à l'écran : on a fait ce qu'il demandait. */
+  retireToast(t) { const m = messages.find(m => m.t === fr(t)); if (m) retire(m); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();

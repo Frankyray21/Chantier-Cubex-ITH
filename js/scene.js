@@ -7,7 +7,7 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.mjs';
 import { KTX2Loader } from '../vendor/KTX2Loader.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { mat as p3dMat, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
+import { mat as p3dMat, withFinish, reperesSurface, DECALAGE_REPERE } from './p3d/viewer/materials.js';
 import { accelerePointage } from './pointage.js';
 import { repareNormales } from './normales.js';
 import { enFloat32 } from './rapide.js';
@@ -21,6 +21,7 @@ import { leviersConsole } from './leviers_console.js';
 import { usureGardee, galerieGardee, poseGardee } from './calculs-gardes.js';
 import { Halos } from './halos.js';
 import { construitRack } from './rack.js';
+import { remetANeuf, trainNeuf } from './acier.js';
 import { prepareEquipements } from './amenagement.js';
 import { Solide } from './solides.js';
 import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
@@ -234,6 +235,7 @@ export class Chantier {
     const g = await this.loader.parseAsync(buf, M);   // M : les images communes sont rangées à côté des modèles
     if (this.imageAbsente) { const u = this.imageAbsente; this.imageAbsente = null; throw new TypeError('fetch : ' + u); }
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    remetANeuf(g.scene);
     this.fusionnePrimitives(g);
     return g;
   }
@@ -315,6 +317,7 @@ export class Chantier {
     // La foreuse attend dans son état de départ ; c'est le joueur qui lance le dévissage (bouton ou touche sur la foreuse).
     const mat14 = m.root.userData.parts.find(p => p.userData.partRef === 'F14');
     const anim = mat14 ? animerMat(mat14) : null;
+    if (anim) trainNeuf(anim.extra, withFinish);   // (v82) le train de tiges aussi est neuf et un peu sale
     // Repli du mât pour le transport (option du joueur) : bascule sur le tourillon, avance d'extension (cubex-transport.js).
     const repli = mat14 ? R.animerTransport(m.root) : null;
     // (v68) Nœuds que les animations déplacent (cubex-mat.js, cubex-transport.js, cycle.js), rangés par corps rigide :
@@ -675,7 +678,7 @@ export class Chantier {
     const lb = new THREE.PointLight(0xfff0dc, 40, 9, 2); lb.position.copy(U(2688, 0, 330)); S.add(lb);
     const matBoite = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.6, metalness: 0.4 }), matVerre = new THREE.MeshBasicMaterial({ color: 0xffffff }), matAmpoule = new THREE.MeshBasicMaterial({ color: 0xffe2b8 });
     matVerre.color.multiplyScalar(6); matAmpoule.color.multiplyScalar(2.5);   // (v69) sources allumées : plus claires que le blanc d'une surface éclairée
-    // (v69) halo des lampes : l'air de la galerie diffuse leur lumière (halos.js) ; ajouté à la scène à la fin de charge()
+    // éblouissement des lampes (halos.js) ; ajouté à la scène à la fin de charge()
     const fog = S.fog, halos = this.halos = new Halos({ brume: fog?.isFog ? [fog.near, fog.far] : [26, 48] });
     // (v82) le 3e, qui éclairait le fond de l'entrée derrière le visiteur, est devant le bout du R-55 : celui du milieu est maintenant
     // au-dessus de lui, et la première machine qu'on voit en arrivant recevait quatre fois moins de lumière
@@ -693,18 +696,19 @@ export class Chantier {
       const boite = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), matBoite);
       boite.position.copy(s.position).addScaledVector(axe, -0.172); boite.lookAt(s.target.position); S.add(boite);
       if (i < 3) pendProjecteur(S, boite, matBoite);   // le 4e est caché dans la gaine de ventilation
-      const verre = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), matVerre);
-      verre.position.copy(s.position); verre.lookAt(s.target.position); S.add(verre);
-      // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : pas de halo
-      // (source : le verre ci-dessus, pour l'éblouissement en dessin direct)
-      if (i < 3) halos.ajoute({ position: s.position, axe: s.target.position.clone().sub(s.position), bord: 58 * RAD, coeur: 30 * RAD, couleur: 0xeef2ff, force: s.intensity * 1.4, rayon: 1.2, avance: 0.2,
+      // (v82) verre bombé, 2 cm en avant du boîtier : une simple plaque vue de côté se réduisait à trois points blancs
+      const verre = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.02), matVerre);
+      verre.position.copy(s.position).addScaledVector(axe, 0.008); verre.lookAt(s.target.position); S.add(verre);
+      // le 4e projecteur n'a pas de boîtier visible (il est dans la gaine de ventilation) : il n'éblouit pas
+      // (source : le verre ci-dessus)
+      if (i < 3) halos.ajoute({ position: s.position, axe: s.target.position.clone().sub(s.position), couleur: 0xeef2ff, rayon: 1.2, avance: 0.2,
         source: { eclat: matVerre.color.r, aire: 0.22 * 0.14 } });
     });
     [[150, 0], [900, 0], [3559, 0], [2708, 0]].forEach(([X, Y]) => {
       const p = new THREE.PointLight(0xffd6aa, 10, 11, 2); p.position.copy(U(X, Y, 350)); S.add(p);
       const ampoule = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), matAmpoule);
       ampoule.position.copy(p.position); S.add(ampoule); pendAmpoule(S, p.position, matBoite);
-      halos.ajoute({ position: p.position, couleur: 0xffd6aa, force: X === 2708 ? 30 : 16, rayon: 0.7, avance: 0.12,   // (à 2708 : avec la lampe de la barricade)
+      halos.ajoute({ position: p.position, couleur: 0xffd6aa, rayon: 0.7, avance: 0.12,
         source: { eclat: matAmpoule.color.r, aire: Math.PI * 0.05 * 0.05 } });
     });
     // lampe du casque du visiteur (attachée à la caméra par main.js)
@@ -753,11 +757,11 @@ export class Chantier {
     taches.push(this.pose('SM_Chaudiere_Graisse.glb', 712, -222, 0));
     taches.push(this.pose('SM_Bidon_Huile_20L.glb', 1890, -232, 0));
     // ---------- train de forage ----------
-    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29 ; cadre refait en v27) : 12 tiges 3 1/2 po jaunes usées,
+    // rack à tiges contre la paroi gauche (photo de la place de travail, 2026-11-29 ; cadre refait en v27) : 12 tiges 3 1/2 po jaunes, un peu sales,
     // inclinées à 17°, appuyées sur le dossier du rack ; origine 8 cm devant le treillis (z 2,74) : rien ne touche la paroi,
     // et 4 places libres pour les tiges que l'aide-foreur sort du trou
     taches.push(this.charge('SM_Tige_5pi_Jaune.glb').then(g => {
-      g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.55, 0.44)); });   // jaune délavé, terni par la boue grise
+      g.scene.traverse(o => { if (o.isMesh && o.material.color) o.material.color.multiply(new THREE.Color(0.6, 0.6, 0.52)); });   // jaune terni par la boue grise (v82 : sans tirer sur l'orange)
       const r = construitRack(g.scene, { nb: 12, libres: 4, inclinaison: 17 }); r.position.copy(U(952, 266, 0)); this.scene.add(r); this.rackTiges = r;
     }));
     // (v34) les 6 tiges 5 1/2 po appuyées à la paroi sont retirées : jamais de tige accotée au mur (archive/LISEZMOI.md)
@@ -819,7 +823,7 @@ export class Chantier {
     // plus essayés triangle par triangle, mais par blocs de triangles voisins (pointage.js). Mêmes objets pointés, pour
     // 20 à 45 fois moins de calcul sur les vues de contrôle.
     this.statPointage = accelerePointage([this.scene]);
-    // (v69) halo des lampes : ajouté en dernier (ni fusionné, ni découpé, ni pointé) ; les lampes de casque suivent leur porteur
+    // éblouissement des lampes : ajouté en dernier (ni fusionné, ni découpé, ni pointé) ; les lampes de casque suivent leur porteur
     if (this.halos) { this.scene.add(this.halos.objet); this.anim.push(() => this.halos.maj()); }
   }
 
@@ -1612,7 +1616,7 @@ export class Chantier {
     modele.scale.setScalar(TAILLE_T1);
     if (t2) modele.scale.set(TAILLE_T1 * V.carrure, TAILLE_T1, TAILLE_T1 * V.carrure);
     const os = {}; modele.traverse(b => { if (b.isBone) os[b.name] = b; });
-    // lampe de casque allumée (faisceau attaché à la tête, il suit le regard) : sur ordinateur seulement ; son halo, partout
+    // lampe de casque allumée (elle éclaire où la tête regarde) : sur ordinateur seulement ; son éblouissement, partout
     this.lampeTravailleur(modele, os.head);
     modele.updateMatrixWorld(true);
     const repos = new Map(); for (const b of Object.values(os)) repos.set(b, b.quaternion.clone());
@@ -1645,10 +1649,10 @@ export class Chantier {
       l.position.copy(ici); vise.position.copy(la);
       tete.add(l, vise); l.target = vise;
     }
-    // (v69) halo de la lampe de casque : elle éblouit quand le travailleur regarde vers soi, presque rien de dos
+    // la lampe de casque éblouit quand le travailleur regarde vers soi, pas de dos
     // (source : la lentille allumée, un disque de la taille de ses deux plus grands côtés)
     const cotes = lentille.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(lentille.getWorldScale(new THREE.Vector3())).toArray().sort((a, b) => b - a);
-    this.halos?.ajoute({ position: ici, axe: la.clone().sub(ici), bord: 0.5, coeur: 0.28, couleur: 0xfff0d2, force: 6, rayon: 0.32, avance: 0.05, suit: tete,
+    this.halos?.ajoute({ position: ici, axe: la.clone().sub(ici), couleur: 0xfff0d2, rayon: 0.32, avance: 0.05, suit: tete,
       source: { eclat: lentille.material.emissiveIntensity || 1, aire: Math.PI / 4 * cotes[0] * cotes[1] } });
   }
 

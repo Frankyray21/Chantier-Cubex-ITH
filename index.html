@@ -100,7 +100,7 @@
     #hud, #hud-visite { justify-content: flex-end; gap: 8px; }
   }
   /* la pastille du mode se raccourcit (…) au lieu de faire passer les boutons sur une deuxième rangée */
-  @media (min-width: 601px) { #hud-visite { flex-wrap: nowrap; } #hud-visite .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+  @media (min-width: 601px) { #hud-visite { flex-wrap: nowrap; } #hud-visite .pastille { display: block; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } body.grand-texte #hud-visite .pastille { white-space: normal; padding-block: 3px; line-height: 1.2; } }
   /* bandeau d'invite près de l'objet */
   #bandeau { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; }
   #bandeau .corps { position: absolute; left: 14px; top: -54px; white-space: nowrap; background: #111315; border: 2px solid var(--jaune); border-left-width: 6px; border-radius: 8px; padding: 6px 12px 7px; }
@@ -547,6 +547,10 @@
     body.amenager #toast { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
     body:has(#info-chariot:not([hidden]), #premiers-pas:not([hidden])) #toast { top: auto; bottom: calc(170px + env(safe-area-inset-bottom)); }
   }
+  /* (v82) sur tablette et ordinateur aussi, il reste à gauche du panneau : il couvrait un cadran du compresseur ou le catalogue */
+  @media (min-width: 701px) and (orientation: portrait) { body:has(#commande-cubex:not([hidden])) #toast { bottom: calc(205px + env(safe-area-inset-bottom)); } }   /* tablette debout : au-dessus de « Dévisser la tige » */
+  @media (min-width: 701px) and (min-height: 481px) { body.amenager #toast { --a-droite: min(330px, 92vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
+  @media (min-width: 1101px) and (min-height: 481px), (min-width: 701px) and (min-height: 481px) and (orientation: landscape) { body.sim-equip #toast { --a-droite: min(390px, 42vw / var(--zoom)); right: calc(var(--a-droite) + 26px); max-width: min(560px, 100vw / var(--zoom) - var(--a-droite) - 46px); } }
   /* … le titre et l'étape en cours restent en vue */
   @media (max-width: 700px) and (min-height: 481px), (max-height: 480px) and (orientation: landscape) {
     #sim-equip { scroll-padding: 210px 0 12px; }
@@ -582,6 +586,7 @@
   @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .choix > button, .choix > .piloter { min-height: 44px; }
     .choix > .piloter { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 5px 10px; } .piloter .depart { margin-top: 0; } .piloter .depart button { padding: 7px 9px; font-size: 13px; } }
   @media (max-width: 600px) and (max-height: 500px) and (orientation: landscape) { .choix > button { padding-inline: 8px; font-size: 13px; } }
+  @media (max-width: 700px) and (max-height: 500px) and (orientation: landscape) { body.grand-texte .choix > button { padding-inline: 8px; font-size: 13px; } body.grand-texte #accueil .panneau { padding-inline: 8px; } body.grand-texte .hl-ligne { gap: 4px; } }   /* « Réglages » passait sous le bord */
 </style>
 </head>
 <body>
