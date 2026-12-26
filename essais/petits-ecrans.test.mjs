@@ -56,3 +56,7 @@ test('entretien : « Commencer les essais » reste au pied de sa carte (coupé d
   const b = dit('#ent-carte .pied:has(#ent-commencer)', 1560, 590), P = cotes(dit('#ent-carte .panneau', 1560, 590).padding);
   assert.equal(b.position, 'sticky'); assert.equal(parseFloat(b.bottom), -P.bas); assert.equal(cotes(b.margin).bas, -P.bas);
 });
+
+test('premier chargement sur données cellulaires : la question tient sur une rangée, « Réglages » reste au-dessus du bord', () => {
+  assert.equal(dit('#accueil-charge:has(#accueil-charge-oui:not([hidden]))', 360, 640).display, 'flex'); assert.equal(dit('#accueil-charge-oui:not([hidden]) + .barre', 360, 640).display, 'none');
+});

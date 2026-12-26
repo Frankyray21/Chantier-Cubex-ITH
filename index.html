@@ -55,7 +55,9 @@
   #chargement.fond > div { display: none; }
   #accueil-charge { margin: 0 0 12px; font-size: 13.5px; color: var(--jaune); }
   #accueil-charge.mal { color: #ffb3a6; }
-  #accueil-charge-oui { display: block; min-height: 44px; margin: 6px 0 2px; }
+  /* la question des données cellulaires : le bouton à côté du texte (dessous, il poussait « Réglages » sous le bord) ; la barre, vide, attend */
+  #accueil-charge:has(#accueil-charge-oui:not([hidden])) { display: flex; gap: 10px; align-items: center; } #accueil-charge-oui:not([hidden]) + .barre { display: none; }
+  #accueil-charge-oui { flex: 0 1 auto; min-width: 104px; min-height: 44px; padding: 6px 10px; line-height: 1.2; }
   #accueil-charge .barre { height: 4px; background: #23272b; border-radius: 2px; overflow: hidden; margin-top: 4px; }
   /* l'état prend la place de la phrase de présentation, qui revient une fois le chantier prêt : le menu garde sa hauteur
      (les deux ensemble le faisaient défiler sur téléphone tenu à la verticale et toucher le bas de l'écran sur tablette) */
