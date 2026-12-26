@@ -82,9 +82,9 @@ test('chantier gardé avant le changement de places : les compresseurs et le rub
     for (const id of ['r55', 'surcompresseur', 'barricade']) assert.equal(e(id).racine.position.x, 0, id + ' à sa place d\'origine'); assert.equal(e('surcompresseur').racine.visible, false, 'rangé, il le reste');
     assert.equal(e('chevalet').racine.position.x, 2, 'le chevalet reste où il a été mis'); const a = e('aide').racine.position; assert.ok(a.x < 11.9 && a.z === 2, `l'aide n'est pas dans le conteneur (x ${a.x})`);
     const b = new THREE.Box3().setFromObject(ch.equipements.at(-1).racine.children[0]), R = new THREE.Box3().setFromObject(e('r55').racine); assert.ok(!b.intersectsBox(R), 'le RodBot n\'est pas dans le R-55'); assert.ok(b.max.x < 24.7 || b.min.x > 28, `ni dans le ruban, ni sur le visiteur (x ${b.min.x.toFixed(2)})`);
-    const dits = () => C.dits.filter(t => /place d'origine .* a changé/.test(t)).length; am.ouvre(); am.ferme(); am.ouvre(); assert.equal(dits(), 1, 'dit au prochain « Aménager », une seule fois');
+    const dits = () => C.dits.filter(t => /^Le chantier d'origine a changé/.test(t)).length; am.ouvre(); am.ferme(); am.ouvre(); assert.equal(dits(), 1, 'dit au prochain « Aménager », une seule fois');
     // gardé de nouveau : le démarrage suivant ne touche plus à rien
     e('r55').racine.position.x = -5; am.fin(); const g2 = garde.get(CLE), D = chantier(); assert.equal(JSON.parse(g2).places, 82); D.ch.charge = async () => modele(); D.ch.etatInitial = new Map(); await D.am.restaure();
-    assert.equal(D.e('r55').racine.position.x, -5, 'déplacé depuis : il y reste'); assert.deepEqual(JSON.parse(garde.get(CLE)), JSON.parse(g2)); D.am.ouvre(); assert.ok(!D.dits.some(t => /place d'origine/.test(t)));
+    assert.equal(D.e('r55').racine.position.x, -5, 'déplacé depuis : il y reste'); assert.deepEqual(JSON.parse(garde.get(CLE)), JSON.parse(g2)); D.am.ouvre(); assert.ok(!D.dits.some(t => /chantier d'origine a changé/.test(t)));
   } finally { delete globalThis.localStorage; }
 });

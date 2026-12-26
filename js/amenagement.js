@@ -295,7 +295,7 @@ export class Amenagement {
     this.actif = true; this.panneau.hidden = false; document.body.classList.add('amenager');
     for (const e of this.liste.filter(x => x.aPoser)) this.pose(e);   // arrivé pendant une partie : posé maintenant
     this.majCatalogue(); this.majZones();
-    if (this.revenues) { this.revenues = false; this.toast('La place d\'origine des compresseurs et du ruban a changé : au moins 7 m entre la foreuse et un compresseur. Ils y sont revenus ; le reste de votre chantier est gardé.', 7000); }
+    if (this.revenues) { this.revenues = false; this.toast('Le chantier d\'origine a changé : les compresseurs sont à 7 m au moins de la foreuse. Les compresseurs et le ruban ont repris leur place. Le reste de votre chantier est gardé.', 7000); }
   }
   ferme() { this.actif = false; this.panneau.hidden = true; this.flottant.hidden = true; document.body.classList.remove('amenager'); this.choisit(null); this.prise = null; this.majZones(); }
 
