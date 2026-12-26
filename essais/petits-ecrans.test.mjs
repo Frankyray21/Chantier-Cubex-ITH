@@ -48,3 +48,6 @@ test('bilan d\'entretien au téléphone : la note sous la tâche, une seule fois
   const h = Entretien.prototype.tableau.call({ fiche: { zones: [{ id: 'z', nom: 'Moteur' }] } }, [{ t, e: { reponse: { choix: 'afaire', note: 'Niveau bas' } } }, { t, e: {} }], false);
   assert.match(h, /<td>Vérifier le niveau d&#39;huile<small class="ent-note">Niveau bas<\/small><\/td>.*<td>Niveau bas<\/td><\/tr>|<td>Vérifier le niveau d'huile<small class="ent-note">Niveau bas<\/small><\/td>.*<td>Niveau bas<\/td><\/tr>/); assert.equal(h.match(/ent-note/g).length, 1, 'pas de ligne vide sous une tâche sans note');
 });
+
+// JC-E21 : un lien sur deux lignes est un bloc : la puce se mettait en face de sa dernière ligne
+test('bilan de Repérer : la puce est en face de la première ligne du lien', () => assert.equal(dit('#bilan li .lien', 360, 740).display, 'inline-flex'));
