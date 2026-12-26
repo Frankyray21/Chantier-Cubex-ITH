@@ -1238,7 +1238,8 @@ et modeles/SM_Compresseur_R110.glb, chargés seulement quand on les ajoute.
 Places d'origine (v82) : le R-55 et le surcompresseur sont à 7 m au moins de la foreuse (10,4 et 7,4 m de carrosserie à carrosserie ; 7,1 m
 entre le surcompresseur et la boucle de boyau du mât), comme le demandent le Standard de positionnement des équipements (surcompresseur) et PRO-OP-ITH-007, point 6
 (compresseur) ; ils étaient à 5,2 et 5,9 m de cette boucle. Le R-55 est derrière le surcompresseur ; le conteneur, les barils et le coffre à outils sont contre la
-paroi, à côté du surcompresseur ; le ruban, l'extincteur, la trousse et l'arrivée du visiteur ont avancé de 3,1 m vers l'entrée. Le ruban est à 3,1 m du R-55 ;
+paroi, à côté du surcompresseur ; le ruban, l'extincteur, la trousse et l'arrivée du visiteur ont avancé de 3,1 m vers l'entrée. Le projecteur du fond
+de l'entrée est maintenant devant le bout du R-55, la première machine qu'on voit en arrivant. Le ruban est à 3,1 m du R-55 ;
 l'erreur D01 le met à 1 m du R-55, comme le dit sa fiche, à 6 m du coffre. « Aménager » mesure et dit la distance d'un compresseur à la foreuse (7 m), comme
 celle d'une personne au mât (1,5 m). Un chantier gardé avant la v82 : les compresseurs, le ruban, l'extincteur, la trousse et le bidon prennent
 leur nouvelle place d'origine, et « Aménager » le dit une fois s'ils avaient été déplacés ; le reste garde la sienne, glissé le long de la

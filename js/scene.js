@@ -677,12 +677,14 @@ export class Chantier {
     matVerre.color.multiplyScalar(6); matAmpoule.color.multiplyScalar(2.5);   // (v69) sources allumées : plus claires que le blanc d'une surface éclairée
     // (v69) halo des lampes : l'air de la galerie diffuse leur lumière (halos.js) ; ajouté à la scène à la fin de charge()
     const fog = S.fog, halos = this.halos = new Halos({ brume: fog?.isFog ? [fog.near, fog.far] : [26, 48] });
-    const projecteurs = [[271, 120], [1840, 120], [3409, 120], [1050, -150]];
+    // (v82) le 3e, qui éclairait le fond de l'entrée derrière le visiteur, est devant le bout du R-55 : celui du milieu est maintenant
+    // au-dessus de lui, et la première machine qu'on voit en arrivant recevait quatre fois moins de lumière
+    const projecteurs = [[271, 120], [1840, 120], [2336, 120], [1050, -150]];
     projecteurs.forEach(([X, Y], i) => {
       const s = new THREE.SpotLight(0xeef2ff, i === 3 ? 45 : 90, 26, 58 * RAD, 0.55, 2);
       s.position.copy(U(X, Y, 400)); s.target.position.copy(U(X - 150, Y * 0.5, 0));
       if (i === 3) s.target.position.copy(U(640, -20, 60));
-      // téléphone : 2 projecteurs sur 4 portent ombre (zone foreuse, zone R-55 / entrée) ; bureau : 3. Cartes 1024, calculées une fois par partie (main.js)
+      // téléphone : 2 projecteurs sur 4 portent ombre (zone foreuse, zone des compresseurs) ; bureau : 3. Cartes 1024, calculées une fois par partie (main.js)
       s.castShadow = this.mobile ? (i === 1 || i === 3) : (i < 2 || i === 3); s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03;
       S.add(s, s.target);
       // boîtier du projecteur. (v69) Le verre était tourné vers la voûte : d'en bas, on ne voyait qu'une boîte noire.
