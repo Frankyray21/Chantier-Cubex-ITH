@@ -61,5 +61,6 @@ test('entretien : « Commencer les essais » reste au pied de sa carte (coupé d
 });
 
 test('premier chargement sur données cellulaires : la question tient sur une rangée, « Réglages » reste au-dessus du bord', () => {
+  assert.equal(dit('#accueil:has(#accueil-charge-oui:not([hidden]))', 640, 360)['--pied'], '8px'); assert.equal(dit('#accueil-charge-oui', 640, 360)['min-width'], '140px');
   assert.equal(dit('#accueil-charge:has(#accueil-charge-oui:not([hidden]))', 360, 640).display, 'flex'); assert.equal(dit('#accueil-charge-oui:not([hidden]) + .barre', 360, 640).display, 'none');
 });

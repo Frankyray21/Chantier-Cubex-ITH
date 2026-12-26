@@ -386,6 +386,8 @@
     /* pendant le chargement, l'état se range à droite du titre au lieu de prendre deux ou trois lignes sous lui */
     #accueil h1 { float: left; margin: 0 14px 4px 0; } .choix { clear: both; }
     #accueil-charge { overflow: hidden; min-height: 27px; margin-bottom: 4px; font-size: 12px; line-height: 1.25; } #accueil-charge .barre { margin-top: 3px; height: 4px; }
+    /* tant que la question des données cellulaires attend : son bouton sur deux lignes, et la place du lien Unreal et de la version au menu */
+    #accueil-charge-oui { min-width: 140px; } #accueil:has(#accueil-charge-oui:not([hidden])) { --pied: 8px; } body:has(#accueil:not([hidden]) #accueil-charge-oui:not([hidden])) :is(#lien-unreal, #version) { display: none; }
     /* carte des premiers pas : sous la barre du haut, entre la manette (à gauche) et la commande de la foreuse (à droite).
        Centrée et plus large, elle couvrait le bouton d'action de la foreuse. */
     #premiers-pas { top: calc(54px + env(safe-area-inset-top)); left: calc(150px + env(safe-area-inset-left)); right: auto; margin: 0; padding: 8px 12px;
