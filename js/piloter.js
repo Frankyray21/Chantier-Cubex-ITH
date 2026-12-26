@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ConsoleIP67 } from './console.js';
 import { sansClavier, visee } from './console-echelle.js';
-import { L_TIGE, PAS, TOURS, X_JOINT } from './cycle.js';
+import { L_TIGE, PAS, TOURS, X_JOINT, visseA } from './cycle.js';
 import { boite, CATALOGUE } from './amenagement.js';
 import { Voie, empriseSol, coinsSol } from './solides.js';
 import { commenceAjout, conseilAjout, MESSAGES_AJOUT } from './ajout-tige.js';
@@ -74,7 +74,7 @@ export function installePilotage(ch, ctl, jeu, am, { camera, majOmbres, toast: m
   };
   p.onAlarme = (texte, grave) => { if (grave || vue !== 'libre') toast((grave ? '⚠ ' : '') + texte, grave ? 4200 : 3000); };
   const messages = {
-    jointCasse: `Joint tige sur tige cassé : la tête le dévisse (${TOURS} tours).`,
+    jointCasse: 'Joint tige sur tige cassé : la tête le dévisse.',
     jointLibre: 'Joint libre : la tige du haut pend au saver sub.',
     saverCasse: 'Joint du saver sub cassé. Relâchez la rotation : l\'aide finira à la main.',
     saverEngage: 'La boîte du saver sub coiffe la broche de la tige : elle commence à se visser.',
@@ -228,7 +228,7 @@ body:has(#pil-bilan:not([hidden])) #toast { z-index: 16; pointer-events: none; }
     if (gT && gT.length >= 2 && ten < 0 && !p.saver.casse && Math.abs(X_TABLE - p.haut(top)) <= 0.035)
       return ['Coche de la tige du haut à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'On casse d\'abord le joint du saver sub, la tige retenue par sa coche.'];
     if (gT && ten === top && gT.includes(top)) {
-      if (!p.saver.casse && !p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (!p.saver.casse && !p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `Saver sub ${visseA(p.saver.e)}.`];
       if (!p.saver.casse && p.saver.e < TOURS - 0.01) return ['Le joint du saver sub n\'est pas encore cassé. Gardez la rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce qu\'il casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       if (!p.saver.casse) return ['Slips fermés sur la coche. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement ce joint ; l\'aide le dévissera à la main.'];
       return ['Joint du saver sub cassé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi) jusqu\'à la coche suivante.'];
@@ -238,12 +238,12 @@ body:has(#pil-bilan:not([hidden])) #toast { z-index: 16; pointer-events: none; }
       if (Math.abs(d) <= 0.035) return ['Coche à la table : fermez les slips (clavier 12, colonne 6 en haut, touche 6).' + mode, 'Les slips prennent la tige du dessous par ses méplats.'];
       return [`${d > 0 ? 'Montez' : 'Descendez'} le train de ${f2(d)} m : joystick gauche ${d > 0 ? 'vers le haut (W)' : 'vers le bas (S)'}, jusqu'à ce que le joint arrive à la table.` + mode, 'Rotation arrêtée, slips ouverts. Personne à moins de 1,5 m du mât.'];
     }
-    if (gT && ten >= 0 && ten < top && gT.includes(ten) && gT.length >= 2) return ['Rotation inverse : joystick droit vers le bas (↓). La tête dévisse le joint tige sur tige, l\'avance suit le filet.', `Joint : ${(p.joints[ten].e).toFixed(1).replace('.', ',')} tours vissés sur ${TOURS}.`];
+    if (gT && ten >= 0 && ten < top && gT.includes(ten) && gT.length >= 2) return ['Rotation inverse : joystick droit vers le bas (↓). La tête dévisse le joint tige sur tige, l\'avance suit le filet.', `Joint ${visseA(p.joints[ten].e)}.`];
     if (gT && ten >= 0 && gT.length === 1 && gT[0] === ten + 1) {
       const t = p.tiges[gT[0]], appui = p.haut(ten) + TOURS * PAS, haut = t.x - appui;
       if (!p.saver.casse) {
         if (!resteDans) return [`Joint libre. Descendez doucement la tige (joystick gauche vers le bas) : elle se repose sur la tige du dessous et sa coche entre dans la table.`, `Encore ${f2(haut)} m.`];
-        if (!p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+        if (!p.saver.serre) return ['Continuez la rotation avant : le saver sub se visse.', `Saver sub ${visseA(p.saver.e)}.`];
         // le geste d'avant est le même : sans cette consigne, la personne gardait la rotation et la tige tournait sans fin
         if (p.libre) return ['Joint tige sur tige dévissé. Mettez la rotation au neutre : lâchez le joystick de rotation.', 'Ensuite, une autre rotation inverse cassera le joint du saver sub.'];
         return ['Tige posée dans la table. Rotation inverse (joystick droit vers le bas, ↓) jusqu\'à ce que le joint du saver sub casse, puis relâchez.', 'La machine casse seulement le joint ; l\'aide finit de dévisser à la main.'];
@@ -256,16 +256,16 @@ body:has(#pil-bilan:not([hidden])) #toast { z-index: 16; pointer-events: none; }
     if (!gT && ten === top) {
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS);
       if (ecart > 0.003) return [`Descendez la tête sur la tige prise dans les slips : joystick gauche vers le bas (S), ou avance rapide (colonne 4 en haut, touche 4). Encore ${f2(ecart)} m.` + mode, ''];
-      return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse (' + TOURS + ' tours).', ''];
+      return ['Boîte du saver sub posée sur la broche de la tige. Rotation avant lente (joystick droit vers le haut, ↑) : elle se visse.', ''];
     }
     // rotation inverse gardée jusqu'au bout : le saver sub est dévissé au complet, la tige du haut est dans la table, seule
     if (!gT && ten >= 0 && ten === top - 1) {
       const ecart = p.bout() - (p.haut(top) + TOURS * PAS), SEULE = 'La rotation inverse a duré trop longtemps : la tige du haut ne tient plus à la tête.';
       if (ecart > 0.003) return [`Saver sub dévissé au complet. Redescendez la tête sur la tige : joystick gauche vers le bas (S). Encore ${f2(ecart)} m.` + mode, SEULE];
-      return ['Tête posée sur la tige. Rotation avant (joystick droit vers le haut, ↑) : le saver sub se revisse (' + TOURS + ' tours).' + mode, SEULE];
+      return ['Tête posée sur la tige. Rotation avant (joystick droit vers le haut, ↑) : le saver sub se revisse.' + mode, SEULE];
     }
     if (gT && ten === top && gT.length === 1) {
-      if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `${p.saver.e.toFixed(1).replace('.', ',')} tours sur ${TOURS}.`];
+      if (p.saver.e < TOURS - 0.05) return ['Continuez la rotation avant : le saver sub se visse.', `Saver sub ${visseA(p.saver.e)}.`];
       return ['Saver sub vissé. Ouvrez les slips (colonne 6 en bas, Maj+6) : le train pend à la tête.', 'Ensuite, montez le train d\'une longueur de tige (5 pi).'];
     }
     if (gT && ten < 0) return ['Train suspendu à la tête. Montez-le jusqu\'à la coche suivante, ou forez : air ON, eau ON, rotation avant, avance vers le bas.', AIR];

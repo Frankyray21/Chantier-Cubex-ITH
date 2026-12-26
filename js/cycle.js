@@ -18,6 +18,8 @@ import { MAST } from './p3d/models/cubex-mri-5200/mast.js';
 import { L_TIGE, SAVER_BAS, PAS, TOURS, OPEN, X_JOINT } from './p3d/anim/cubex-mat.js';
 
 export { L_TIGE, PAS, TOURS, X_JOINT };
+/** Où en est un filet engagé de e tours, à l'écran : « vissé à 40 % ». Pas de nombre de tours : aucun manuel fourni ne le donne (JC-A29). */
+export const visseA = e => `vissé à ${Math.floor(100 * Math.min(1, Math.max(0, e / TOURS)) + 1e-6)} %`;
 export const CASSE = 0.4;         // coup de rotation qui casse le joint du saver sub (tours)
 export const DEGAGE = 0.2;        // levée de la tige du haut une fois le joint libre (la broche sort de la boîte)
 // tête garée en position de transport (même pose qu'avant la v43, mât couché sur le toit)
@@ -67,7 +69,7 @@ export function premierDevissage(ch, anim, r1, r2) {
     { d: 3, titre: 'Ouvrir les tables', texte: 'Les tables s\'ouvrent : le train pend de nouveau à la tête.' },
     { d: 6, titre: 'Remonter le train', texte: 'L\'avance remonte le train d\'une longueur de tige (5 pi) : le joint tige sur tige arrive juste au-dessus des tables.' },
     { d: 3.5, titre: 'Fermer les tables', texte: 'Les tables se referment : les mâchoires prennent la coche de la tige du bas.' },
-    { d: 7, titre: 'Rotation inverse', texte: 'La tête tourne à gauche, lentement : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 7 tours, filet conique).' },
+    { d: 7, titre: 'Rotation inverse', texte: 'La tête tourne à gauche, lentement : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet, conique.' },
     { d: 3, titre: 'Dégager le joint', texte: 'Le filet est libre : la tête soulève la tige du haut, la broche de la tige du bas sort de la boîte.' },
     { d: 1.5, titre: 'Joint dévissé', texte: 'La tige du haut pend au saver sub, joint cassé ; la tige du bas reste prise dans les tables. Suite : sortir la tige.' },
   ]);
@@ -139,7 +141,7 @@ export function remonteTrain(ch, anim, cyc, dessous) {
 export function devisseJoint(ch, anim, cyc, haut, bas) {
   const O = outils(anim), J = X_JOINT;
   const ET = etapes([
-    { d: 7, titre: 'Rotation inverse', texte: 'La tête tourne à gauche, lentement : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet (environ 7 tours).' },
+    { d: 7, titre: 'Rotation inverse', texte: 'La tête tourne à gauche, lentement : la tige du haut se dévisse de la tige du bas, retenue par les tables. L\'avance suit le pas du filet, conique.' },
     { d: 3, titre: 'Dégager le joint', texte: 'Le filet est libre : la tête soulève la tige du haut, la broche de la tige du bas sort de la boîte. La tige du bas reste prise dans les tables.' },
     { d: 1.5, titre: 'Joint dévissé', texte: 'La tige du haut pend au saver sub, vissé sans serrer ; la tige du bas reste prise dans les tables. Suite : sortir la tige.' },
   ]);

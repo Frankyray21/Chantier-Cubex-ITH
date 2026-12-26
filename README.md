@@ -1143,7 +1143,8 @@ met en main, « Ouvrir l'eau » (ou Espace) ouvre la vanne de la lance, « Poser
 ## Remontée des tiges, révision complète (v44)
 
 - Mécanique unique pour les manœuvres jouées (bouton) et le pilotage : les mâchoires des tables prennent la coche juste
-  sous le joint, qui reste à 10 cm au-dessus des tables (`X_JOINT`, js/cycle.js) ; filet conique, 7 tours par joint.
+  sous le joint, qui reste à 10 cm au-dessus des tables (`X_JOINT`, js/cycle.js) ; filet conique, 7 tours par joint
+  (calcul tiré du filet : aucun manuel fourni ne le dit, donc jamais écrit à l'écran, qui montre un pourcentage).
 - Ordre : fermer les tables sur la tige du haut, casser le saver sub, remonter le train d'une tige, dévisser le joint
   tige sur tige ; l'aide-foreur dévisse ensuite la tige à la main et la range au rack (js/manoeuvre.js). Les tiges
   suivantes : « Tige suivante » (saver sub vissé sans serrer), « Dévisser la tige », « Sortir la tige », jusqu'au rack plein.

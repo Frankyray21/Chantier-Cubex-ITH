@@ -8,7 +8,7 @@
 // 12 porte la fonction du mode choisi, dans la couleur de sa bande ; l'écran et les potentiomètres s'ouvrent avec « Écran » ;
 // les commandes non simulées (clavier 8, colonnes 1 à 3, interrupteur d'extincteur) n'y sont pas montrées.
 import { FONCTIONS } from './pilotage.js';
-import { TOURS } from './cycle.js';
+import { visseA } from './cycle.js';
 import { LARGE_MAX, TOUCHES12, formeConsole, inclinaison, inscription, nommeTouches, sansClavier, visees } from './console-echelle.js';
 
 const CSS = `
@@ -576,8 +576,8 @@ export class ConsoleIP67 {
     } else if (this.page === 'train') {
       const n = p.tiges.length;
       h += ligne('Tiges dans le trou', n ? String(n) : '0');
-      h += ligne('Saver sub', p.saver.e > 0 ? `vissé ${f(p.saver.e, 1)} / ${TOURS} tours${p.saver.casse ? ' · CASSÉ' : ''}` : 'libre', p.saver.casse ? 'al' : '');
-      for (let i = n - 2; i >= Math.max(0, n - 4); i--) h += ligne(`Joint ${i + 1}/${i + 2}`, p.joints[i].e > 0 ? `vissé ${f(p.joints[i].e, 1)} / ${TOURS}${p.joints[i].casse ? ' · cassé' : ''}` : 'dévissé', p.joints[i].e > 0 ? '' : 'ok');
+      h += ligne('Saver sub', p.saver.e > 0 ? `${visseA(p.saver.e)}${p.saver.casse ? ' · CASSÉ' : ''}` : 'libre', p.saver.casse ? 'al' : '');
+      for (let i = n - 2; i >= Math.max(0, n - 4); i--) h += ligne(`Joint ${i + 1}/${i + 2}`, p.joints[i].e > 0 ? `${visseA(p.joints[i].e)}${p.joints[i].casse ? ' · cassé' : ''}` : 'dévissé', p.joints[i].e > 0 ? '' : 'ok');
       h += ligne('Prise des slips', p.tenue >= 0 ? `tige ${p.tenue + 1} (coche)` : '—');
       h += ligne('Rack', `${this.p.ch.rackTiges?.userData.prochain ?? 0} / ${this.p.ch.rackTiges?.userData.capacite ?? 0} places prises`);
     } else if (this.page === 'alarmes') {

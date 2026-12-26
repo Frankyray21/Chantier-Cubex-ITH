@@ -8,7 +8,7 @@ import { register } from 'node:module';
 register('./carte-import.mjs', import.meta.url);
 const THREE = await import('../vendor/three.module.min.js');
 const { Pilotage, FONCTIONS } = await import('../js/pilotage.js');
-const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT } = await import('../js/cycle.js');
+const { premierDevissage, L_TIGE, TOURS, PAS, X_JOINT, visseA } = await import('../js/cycle.js');
 const { MAST } = await import('../js/p3d/models/cubex-mri-5200/mast.js');
 const { EXT_FORAGE, EXT_TRANSPORT } = await import('../js/p3d/models/cubex-mri-5200/general.js');
 const { BASCULE_TRANSPORT } = await import('../js/p3d/anim/cubex-transport.js');
@@ -50,8 +50,8 @@ const dit = (dits, motif) => { const l = dits.splice(0); assert.ok(l.some(d => m
 // « Que faire ? » tel qu'écrit dans js/piloter.js, sans la page (la console demande un écran)
 const { readFile } = await import('node:fs/promises');
 const src = await readFile(new URL('../js/piloter.js', import.meta.url), 'utf8'), corps = src.slice(src.indexOf('function conseil()'), src.indexOf('// ---------- chaque image'));
-const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', corps + '\nreturn conseil();');
-const conseils = (p, ch) => touchesJustes(lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS)), conseil = (p, ch) => conseils(p, ch)[0];
+const lue = Function('p', 'ch', 'f2', 'X_TABLE', 'TOURS', 'PAS', 'visseA', corps + '\nreturn conseil();');
+const conseils = (p, ch) => touchesJustes(lue(p, ch, x => Math.abs(x).toFixed(2).replace('.', ','), X_JOINT, TOURS, PAS, visseA)), conseil = (p, ch) => conseils(p, ch)[0];
 const presque = (a, b, e, quoi) => assert.ok(Math.abs(a - b) <= e, `${quoi} : ${a} au lieu de ${b}`);
 
 test('train de tiges dans le trou : pivot, glissière, extension et bascule ne bougent plus', () => {
