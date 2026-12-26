@@ -585,6 +585,7 @@
     .se-scen:has(.se-encours), .se-encours { display: contents; }
     .se-cap { position: sticky; top: 48px; z-index: 1; flex: none; padding: 5px 10px 6px; background: #24282c; border: 1px solid var(--jaune); border-radius: 10px; box-shadow: 0 6px 8px #1c1f22; }
     .se-nomscen, .se-suite { flex: none; padding: 0 2px; } .se-suite .se-pied { margin-top: 6px; }
+    .se-cap:has(.se-reprendre) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* démonstration : la bulle dit le titre au complet */
   }
   /* la manette passe au-dessus du panneau des équipements (il la cachait), comme pour l'aménagement */
   @media (max-width: 700px) and (min-height: 481px), (orientation: portrait) and (max-width: 1100px) { body.sim-equip #manette { bottom: calc(56dvh + 40px + env(safe-area-inset-bottom)); } }
