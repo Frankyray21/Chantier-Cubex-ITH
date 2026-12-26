@@ -1,7 +1,8 @@
 // Essais : les places d'origine du chantier (js/scene.js), mesurées sur les vrais modèles.
 //  1) R-55 et surcompresseur à 7 m au moins de la foreuse ; ruban à 3 m au moins du R-55, du coffre et des barils, même quand
 //     l'erreur D01 l'avance à 1 m du R-55 ; on passe à pied entre le coffre et le R-55 ; les boyaux partent des machines ;
-//  2) « Aménager » mesure et dit ces 7 m ; un chantier gardé avant le changement de places reste utilisable.
+//  2) de la place de départ, derrière le ruban, on voit la foreuse entre les deux compresseurs ;
+//  3) « Aménager » mesure et dit ces 7 m ; un chantier gardé avant le changement de places reste utilisable.
 //   node --test essais/places.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,6 +42,22 @@ test('places d\'origine : les compresseurs à 7 m de la foreuse, le ruban à 3 m
   const [depart] = nombre(/export const DEPART = \[([\d.]+),/); assert.ok(depart > ruban + 2 && depart < 36);
   const L = Object.fromEntries(JSON.parse(lit('donnees/boyaux_sol.json')).lignes.map(l => [l.id, l.pts])), touche = (l, b) => [l[0], l.at(-1)].some(p => b.clone().expandByScalar(0.35).containsPoint(new THREE.Vector3(...p)));
   assert.ok(touche(L.bp, r55) && touche(L.bp, sur), 'basse pression : du R-55 au surcompresseur'); assert.ok(touche(L.hp, sur), 'haute pression : part du surcompresseur');
+});
+
+test('vue de départ : de l\'entrée, derrière le ruban, on voit la foreuse entre les deux compresseurs', async () => {
+  globalThis.self ??= globalThis;   // le lecteur de modèles le demande pour les images (elles ne servent pas ici)
+  const { GLTFLoader } = await import('../vendor/GLTFLoader.js'), { MeshoptDecoder } = await import('../vendor/meshopt_decoder.mjs'), { hauteurSol } = await import('../js/sol.js'), T = [];
+  for (const nom of ['r55.glb', 'surcompresseur_r55_booster.glb']) {   // les vrais triangles, à leur place, sans les images
+    const [X, Y] = nombre(new RegExp(`this\\.pose\\('${nom.replace('.', '\\.')}', (\\d+), (-?\\d+), 0\\)`)), b = lit('modeles/' + nom), image = ok => queueMicrotask(() => ok(new THREE.CompressedTexture([], 4, 4)));
+    const g = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader({ parse: (_, ok) => image(ok), load: (_, ok) => image(ok) }).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '')).scene;
+    g.position.set(X / 100, 0, Y / 100); g.updateMatrixWorld(true);
+    g.traverse(m => { if (!m.isMesh) return; const p = m.geometry.attributes.position, ix = m.geometry.index, v = i => new THREE.Vector3().fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld); for (let i = 0; i + 2 < (ix ? ix.count : p.count); i += 3) T.push([v(i), v(i + 1), v(i + 2)]); });
+  }
+  const m = /export const DEPART = \[([\d.]+), (-?[\d.]+), Math\.PI \/ 2\]/.exec(scene); assert.ok(m, 'départ tourné vers le front de taille'); const [x, z] = [+m[1], +m[2]];
+  // le mât et l'avant de la foreuse, vus de l'œil (1,65 m) : part des regards qu'aucun compresseur n'arrête
+  const but = []; for (let y = 0.7; y < 3.35; y += 0.15) for (const dz of [-0.25, 0, 0.25]) but.push(new THREE.Vector3(6.25, y, -0.38 + dz)); for (let y = 0.5; y < 1.6; y += 0.2) for (let c = -1.1; c < 0.4; c += 0.25) but.push(new THREE.Vector3(7, y, c));
+  const vus = (x, z) => { const oeil = new THREE.Vector3(x, 1.65 + hauteurSol(x, z), z), rayon = new THREE.Ray(), h = new THREE.Vector3(); return but.filter(p => { rayon.set(oeil, p.clone().sub(oeil).normalize()); return !T.some(([a, b, c]) => rayon.intersectTriangle(a, b, c, false, h)); }).length / but.length; };
+  const part = vus(x, z); assert.ok(part > 0.6, `${(part * 100).toFixed(0)} % des regards vers la foreuse passent (27 % au milieu de la galerie, derrière le R-55)`);
 });
 
 // ---------- « Aménager » ----------

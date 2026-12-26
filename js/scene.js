@@ -28,7 +28,8 @@ import { conteneur, paletteBarils, supportGrillage } from './rangee_ith.js';
 import { degageCollet, TROU, LOVE } from './arrosage.js';
 import { resoutReperes } from './entretien.js';
 // Place du visiteur au départ (x, z en m, lacet) : à l'entrée, 2,8 m avant le ruban, tourné vers la foreuse (main.js, jeu.js).
-export const DEPART = [27.5, 0.4, Math.PI / 2];
+// À droite du milieu : le regard passe entre le R-55 et le surcompresseur. Au milieu (0,4), le R-55 cachait la foreuse.
+export const DEPART = [27.5, -0.5, Math.PI / 2];
 // (v66) Teintes et finis de la Cubex d'après les photos de terrain (voir cubexDetaillee). Clés = noms de la palette p3d.
 const PALETTE_CUBEX = {
   red: { c: 0x8e0d14, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.16 },        // rouge Machines Roger, vernis neuf
