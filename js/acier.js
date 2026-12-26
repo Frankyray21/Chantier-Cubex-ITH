@@ -27,14 +27,23 @@ function bruit(x, y, p, g) {
   const xi = Math.floor(x), yi = Math.floor(y), a = x - xi, b = y - yi, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), c = (i, j) => h((xi + i) % p, (yi + j) % p, g);
   return (c(0, 0) * (1 - u) + c(1, 0) * u) * (1 - v) + (c(0, 1) * (1 - u) + c(1, 1) * u) * v;
 }
+// poussière (0 à 0,35) et grain (0,97 à 1,03) de chaque point : calculés une fois, les mêmes pour toutes les teintes
+let trame = null;
+function plages(n) {
+  if (trame?.n === n) return trame;
+  trame = { n, sale: new Float32Array(n * n), grain: new Float32Array(n * n) };
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+    const u = x / n, v = y / n, f = 0.55 * bruit(u * 4, v * 4, 4, 1) + 0.3 * bruit(u * 9, v * 9, 9, 2) + 0.15 * bruit(u * 24, v * 24, 24, 3);
+    trame.sale[i] = Math.min(0.35, Math.max(0, f - 0.42) * 1.6); trame.grain[i] = 0.97 + 0.06 * h(x, y, 5);
+  }
+  return trame;
+}
 /** Tôle neuve et un peu sale : n × n points (RGBA) de la teinte t, ternie par plages de poussière de roc (35 % au plus). */
 export function pixelsNeufs({ t, sale: p = POUSSIERE }, n = 256) {
-  const d = new Uint8ClampedArray(n * n * 4);
-  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
-    const u = x / n, v = y / n, f = 0.55 * bruit(u * 4, v * 4, 4, 1) + 0.3 * bruit(u * 9, v * 9, 9, 2) + 0.15 * bruit(u * 24, v * 24, 24, 3);
-    const sale = Math.min(0.35, Math.max(0, f - 0.42) * 1.6), grain = 0.97 + 0.06 * h(x, y, 5);
-    for (let k = 0; k < 3; k++) d[i + k] = (t[k] * (1 - sale) + p[k] * sale) * grain;
-    d[i + 3] = 255;
+  const d = new Uint8ClampedArray(n * n * 4), { sale, grain } = plages(n);
+  for (let i = 0; i < sale.length; i++) {
+    for (let k = 0; k < 3; k++) d[i * 4 + k] = (t[k] * (1 - sale[i]) + p[k] * sale[i]) * grain[i];
+    d[i * 4 + 3] = 255;
   }
   return d;
 }
