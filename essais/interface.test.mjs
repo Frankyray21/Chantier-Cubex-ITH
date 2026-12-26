@@ -172,20 +172,50 @@ test('message bref : le temps de le lire, et une faute attend qu\'on touche', as
   assert.equal(dureeMessage('Groupe hydraulique en marche.', 1800), 3000);                       // 3 s au moins
   assert.equal(dureeMessage('Sortez de la zone du mât : personne à moins de 1,5 m.', 2600), 4800);  // 12 mots (« : » n'en est pas un)
   assert.equal(dureeMessage('Bref.', 7000), 7000);                                              // jamais moins que demandé
-  const el = { hidden: true, textContent: '', classList: { add() { }, remove() { } } }, ecoutes = new Map();
+  const el = { hidden: true, lignes: [], append(l) { this.lignes.push(l); }, classList: { toggle() { } } }, ecoutes = new Map(), lus = () => el.lignes.map(l => l.textContent.replace(/[\u00a0\u202f]/g, ' '));
   const avant = [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener];
-  globalThis.document = { querySelector: () => el };
+  globalThis.document = { querySelector: () => el, createElement: () => ({ remove() { el.lignes.splice(el.lignes.indexOf(this), 1); } }) };
   globalThis.addEventListener = (e, f) => ecoutes.set(e, f); globalThis.removeEventListener = e => ecoutes.delete(e);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] }); const passe = ms => t.mock.timers.tick(ms), touche = () => ecoutes.get('pointerdown')?.();
   const jeu = Object.create(Jeu.prototype);
-  jeu.toast('Groupe hydraulique arrêté.', 1800); t.mock.timers.tick(2900); assert.equal(el.hidden, false); t.mock.timers.tick(200); assert.equal(el.hidden, true);
+  jeu.toast('Groupe hydraulique arrêté.', 1800); passe(2900); assert.equal(el.hidden, false); passe(200); assert.equal(el.hidden, true);
   const faute = '⚠ Forage sans eau : poussière de silice. Ouvrez l\'eau.';   // 8 mots : 3,2 s
-  jeu.toast(faute, 1000); t.mock.timers.tick(3000); assert.equal(ecoutes.size, 0);   // pas encore lue : un toucher ne l'efface pas
-  t.mock.timers.tick(600000); assert.equal(el.hidden, false, 'une faute disparaît toute seule');
-  ecoutes.get('pointerdown')(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
-  jeu.toast(faute); t.mock.timers.tick(5000); jeu.toast('Tige rangée au rack.');          // un autre message la remplace
-  assert.equal(ecoutes.size, 0); t.mock.timers.tick(3100); assert.equal(el.hidden, true);
+  jeu.toast(faute, 1000); passe(3000); assert.equal(ecoutes.size, 0);   // pas encore lue : un toucher ne l'efface pas
+  passe(600000); assert.equal(el.hidden, false, 'une faute disparaît toute seule');
+  touche(); assert.equal(el.hidden, true); assert.equal(ecoutes.size, 0);
+  // deux messages de suite : l'un sous l'autre, le premier garde sa durée, et celle du second commence après
+  jeu.toast('Consigne.', 4200); jeu.toast('Conseil.', 4200); assert.deepEqual(lus(), ['Consigne.', 'Conseil.']);
+  passe(4100); assert.deepEqual(lus(), ['Consigne.', 'Conseil.']); passe(200); assert.deepEqual(lus(), ['Conseil.']);
+  passe(4000); assert.deepEqual(lus(), ['Conseil.']); passe(200); assert.equal(el.hidden, true);
+  // une faute qui attend un toucher : un message ordinaire se met dessous, il ne la chasse pas
+  jeu.toast(faute); passe(5000); jeu.toast('Tige rangée au rack.'); assert.deepEqual(lus(), [faute, 'Tige rangée au rack.']);
+  jeu.toast('Coche à la table.'); assert.deepEqual(lus(), [faute, 'Tige rangée au rack.', 'Coche à la table.']);
+  jeu.toast('Slips fermés.'); assert.deepEqual(lus(), [faute, 'Coche à la table.', 'Slips fermés.'], 'trois messages au plus, la faute reste');
+  passe(60000); assert.deepEqual(lus(), [faute]); jeu.toast('Slips ouverts.'); touche(); assert.deepEqual(lus(), ['Slips ouverts.']); assert.equal(ecoutes.size, 0);
+  // redit : le même message repart du début, sans se doubler
+  passe(2900); jeu.toast('Slips ouverts.'); assert.deepEqual(lus(), ['Slips ouverts.']); passe(2900); assert.equal(el.hidden, false); passe(200); assert.equal(el.hidden, true);
   [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener] = avant;
+});
+
+test('bilans de « Repérer » et du pilotage : le pied reste au bas de la fenêtre, le texte défile derrière lui', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [html, pil] = await Promise.all(['index.html', 'js/piloter.js'].map(f => readFile(new URL('../' + f, import.meta.url), 'utf8')));
+  for (const [css, pied] of [[html, '#bilan .pied'], [pil, '#pil-bilan .bas']]) {
+    const regle = css.slice(css.indexOf(pied + ' {')).match(/\{ (.*?) \}/)[1];
+    assert.match(regle, /position: sticky; bottom: 0;/, pied);
+    assert.match(regle, /background: var\(--panneau\);/, `${pied} : le texte se lirait au travers`);
+  }
+  // sans marge sous le pied : le texte y passerait
+  assert.match(html, /#bilan \.panneau \{ padding-bottom: 0;/); assert.match(pil, /#pil-bilan \.panneau \{[^}]*overflow: auto; padding: 0 18px; \}/);
+  assert.match(pil, /bas\.append\(suite, pied\); carte\.append\(contenu, bas\);/, 'tous les boutons du bilan sont dans ce pied');
+});
+
+test('rien ne se pose sur ce qu\'on touche ni ne coupe ce qu\'on lit : lien Unreal, boutons du chariot, ligne d\'état de la console', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [html, con] = await Promise.all(['index.html', 'js/console.js'].map(f => readFile(new URL('../' + f, import.meta.url), 'utf8')));
+  assert.match(html, /body\.pilote #lien-unreal \{ display: none; \}/, 'un clic à côté d\'une commande ferait quitter la partie');
+  assert.match(html, /body:has\(#info-chariot:not\(\[hidden\]\)\) :is\(#btn-boyau, #btn-chariot\) \{ display: none; \}/, 'un bouton jaune couvrirait la fiche du chariot');
+  assert.match(con, /@container \(max-width: 572px\) \{ #console-ip67\[data-forme=paysage\] \.ip-mini \{ height: 36px; \} \}/, 'téléphone couché : la ligne d\'état passe sur deux rangs');
 });
 
 test('écran de la console : une alarme y tient en une ligne (son titre), la console ne bouge pas sous les doigts', async () => {

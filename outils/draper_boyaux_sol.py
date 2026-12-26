@@ -87,3 +87,15 @@ def deplisse(x, s0, s1, demi=0.6):
   for i in np.nonzero((s > s0) & (s < s1))[0]:
     w = np.clip(1 - np.abs(s - s[i]) / min(demi, s[i] - s0 + 0.04, s1 - s[i] + 0.04), 0, None); y[i][[0, 2]] = w @ x[:, [0, 2]] / w.sum()
   return y
+
+def absc(x): return np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.array(x, float), axis=0), axis=1))]
+
+def courbe(P0, t0, P1, t1, a, b, h=0.04):
+  """Courbe souple de P0 (sens t0) à P1 (sens t1), un point tous les 4 cm : Bézier cubique, poignées a et b (m), choisies à l'oeil
+  pour que le boyau quitte son raccord et touche le sol sans coude. Le rayon permis par le fabricant n'est pas dans nos sources."""
+  P0, t0, P1, t1 = (np.array(v, float) for v in (P0, t0, P1, t1)); u = np.linspace(0, 1, 400)[:, None]
+  P2, P3 = P0 + a * t0 / np.linalg.norm(t0), P1 - b * t1 / np.linalg.norm(t1)
+  x = (1 - u) ** 3 * P0 + 3 * u * (1 - u) ** 2 * P2 + 3 * u * u * (1 - u) * P3 + u ** 3 * P1
+  return reech(x, int(round(absc(x)[-1] / h)) + 1)[0]
+
+def raboute(*morceaux): return np.vstack([morceaux[0]] + [m[1:] for m in morceaux[1:]])   # chaque morceau commence où finit celui d'avant

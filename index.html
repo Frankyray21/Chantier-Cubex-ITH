@@ -109,11 +109,12 @@
   #bandeau::before { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px #000; animation: pouls 1.2s infinite; }
   #bandeau.entre .corps { animation: entre .28s ease-out; }
   @keyframes entre { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { #bandeau::before, #bandeau.entre .corps, #toast.anim { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { #bandeau::before, #bandeau.entre .corps, #toast.anim, #toast .anim { animation: none !important; } }
   @keyframes pouls { 50% { transform: scale(1.45); } }
   /* message bref */
   #toast { position: fixed; left: 0; right: 0; margin-inline: auto; width: max-content; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 14; background: #111315; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 16px; max-width: min(92vw / var(--zoom), 560px); text-align: center; }
-  #toast.anim { animation: monte .3s ease-out; }
+  #toast.anim, #toast .anim { animation: monte .3s ease-out; }
+  #toast div + div { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--bord); }   /* deux messages de suite, l'un sous l'autre */
   #accueil:not([hidden]) ~ #toast { z-index: 25; pointer-events: none; }   /* au menu, il passait derrière lui : sur téléphone, on ne voyait aucune réponse */
   @keyframes monte { from { opacity: 0; transform: translateY(10px); } }
   /* téléphone : le panneau des manœuvres occupe le bas à droite ; le message passe en haut, sous le bandeau du mode */
@@ -135,6 +136,9 @@
   .rep { margin: 10px 0 0; padding: 10px 12px; background: #1b2a1f; border-radius: 8px; border: 1px solid #2f5a3a; }
   .pied { display: flex; gap: 10px; justify-content: flex-end; margin: 14px 18px 0; flex-wrap: wrap; }
   #bilan-contenu { padding: 0 18px; }
+  /* le pied du bilan reste au bas de la fenêtre et le texte défile derrière lui : sur téléphone, « Menu » et « Nouvelle partie » étaient sous le bord */
+  #bilan .panneau { padding-bottom: 0; scroll-padding-bottom: 84px; }
+  #bilan .pied { position: sticky; bottom: 0; margin: 14px 0 0; padding: 10px 18px 14px; background: var(--panneau); border-top: 1px solid var(--bord); }
   #bilan-contenu h2 { margin: 18px 0 10px; }
   #bilan-contenu h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--jaune); margin: 16px 0 6px; }
   .score { background: #24282c; border-radius: 10px; padding: 12px 14px; }
@@ -229,6 +233,7 @@
   #info-chariot .ch-poids b { display: block; font-size: 17px; color: var(--jaune); }
   #info-chariot .ch-aide { color: var(--jaune); }
   #info-chariot .am-boutons { margin-top: 10px; } #ch-fermer { margin-left: auto; }
+  body:has(#info-chariot:not([hidden])) :is(#btn-boyau, #btn-chariot) { display: none; }   /* ces deux boutons suivent leur objet à l'écran et se posaient sur la fiche ouverte */
   @media (max-width: 600px) { #info-chariot p.ch-src { display: none; } #info-chariot { padding: 10px 12px; } #info-chariot p { font-size: 13px; } }
   /* téléphone tenu à la verticale (ou fenêtre étroite et haute) : panneau en bas. (v71) Il passait aussi en bas sur un
      téléphone à l'horizontale de moins de 700 points de large, où il ne restait aucune place pour le catalogue. */
@@ -345,6 +350,7 @@
   .pp-pied { display: flex; gap: 8px; justify-content: flex-end; } .pp-pied button { padding: 8px 14px; }
   /* lien Unreal : sur tablette et téléphone, seulement sur l'accueil (en jeu, il était sous la manette) */
   body.tactile.en-jeu #lien-unreal { display: none; }
+  body.pilote #lien-unreal { display: none; }   /* à l'ordinateur, il se posait sur la console : un clic à côté d'une commande faisait quitter la partie */
   /* texte grand : panneaux, bandeaux et boutons agrandis de 15 % (la scène ne change pas) */
   /* --zoom : les hauteurs et largeurs comptées en part d'écran (dvh, vw) sont divisées par lui, sinon l'agrandissement les
      porte à 115 % de l'écran et le bas des fiches (« Continuer ») sort de l'écran sans pouvoir défiler */
@@ -570,6 +576,9 @@
     .piloter .depart { grid-area: 1 / 2 / span 2; align-self: center; margin-top: 0; flex-wrap: nowrap; } .piloter .depart .long { display: none; } .piloter .depart button { white-space: nowrap; } }
   @media (min-width: 860px) and (min-height: 681px) and (max-height: 860px) { .choix { gap: 8px; } .choix > button, .choix > .piloter { padding: 9px 14px; } }
   @media (min-width: 860px) and (min-height: 501px) and (max-height: 680px) { body.grand-texte #accueil .panneau > p:first-of-type { display: none; } body.grand-texte :is(.choix > button, .choix > .piloter) { padding: 7px 14px; } }
+  /* texte grand au téléphone tenu droit (et téléphone de 320 points) : sans la phrase de présentation, et des tuiles de 44 points, qui en font 50 à l'écran ; « Réglages » passait sous le bord */
+  @media (max-width: 600px) and (max-height: 800px) and (orientation: portrait) { body.grand-texte #accueil .panneau { padding-inline: 8px; } body.grand-texte .hl-ligne { gap: 4px; } body.grand-texte #accueil .panneau > p:first-of-type { display: none; } body.grand-texte :is(.choix > button, .choix > .piloter) { min-height: 44px; padding-block: 7px; line-height: 1.3; } }
+  @media (max-width: 345px) and (max-height: 700px) and (orientation: portrait) { #accueil .panneau > p:first-of-type { display: none; } }
   @media (max-height: 500px) and (orientation: landscape) { .choix { grid-template-columns: repeat(4, 1fr); } .choix > button, .choix > .piloter { min-height: 44px; }
     .choix > .piloter { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 5px 10px; } .piloter .depart { margin-top: 0; } .piloter .depart button { padding: 7px 9px; font-size: 13px; } }
   @media (max-width: 600px) and (max-height: 500px) and (orientation: landscape) { .choix > button { padding-inline: 8px; font-size: 13px; } }
@@ -664,7 +673,7 @@ try { if (!/CubexAPK/.test(navigator.userAgent) && !localStorage.getItem('cubex-
   <div class="pied" style="margin:14px 0 0"><button id="hl-fermer" class="sec">Fermer</button><button id="hl-valider" class="sec">Valider</button><button id="hl-telecharger">Télécharger le jeu</button></div>
 </div></div>
 <div id="bandeau" hidden><div class="corps"><b></b><span></span></div></div>
-<div id="toast" hidden role="status" aria-live="polite"></div>
+<div id="toast" hidden role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="aide-touches" hidden><div class="panneau" role="dialog" aria-labelledby="aide-titre">
   <h2 id="aide-titre">Commandes</h2>
   <dl id="aide-ordi">

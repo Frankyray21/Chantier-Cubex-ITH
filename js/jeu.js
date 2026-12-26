@@ -8,6 +8,27 @@ const fr = t => String(t).replace(/ ([:»])/g, '\u00a0$1').replace(/ ([;!?])/g, 
 const GRAV = { 1: 'Écart d\'organisation', 2: 'Blessure sérieuse possible', 3: 'Blessure grave ou mortelle possible' };
 /** Durée d'un message bref (ms) : celle qu'on demande, jamais moins que le temps de le lire (0,4 s par mot, 3 s au moins). */
 export const dureeMessage = (t, ms = 0) => Math.max(ms, 3000, 400 * String(t).split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length);
+// Messages brefs à l'écran, du plus ancien au plus récent. Deux de suite se lisent l'un sous l'autre : aucun ne part avant sa
+// durée, qui compte après ce qu'il reste à lire de celui d'avant. Une faute (⚠) attend ensuite un toucher, et un message
+// ordinaire ne la chasse pas. (Hors de la classe : le lien Unreal parle avant que le jeu existe, js/main.js.)
+const messages = [], TOUCHERS = ['pointerdown', 'keydown'], touche = () => { for (const m of messages.filter(m => m.lu)) retire(m); };
+function retire(m) {
+  clearTimeout(m.horloge); messages.splice(messages.indexOf(m), 1); m.ligne.remove(); $('#toast').hidden = !messages.length;
+  if (!messages.some(m => m.lu)) for (const e of TOUCHERS) removeEventListener(e, touche, true);
+}
+function affiche(t, duree) {
+  const el = $('#toast'), faute = t.startsWith('⚠'), pareils = () => messages.filter(m => m.faute === faute);
+  if (el.hidden) while (messages.length) retire(messages[0]);
+  const redit = messages.find(m => m.t === t); if (redit) retire(redit);
+  // deux de chaque genre et trois en tout, au plus : au-delà, le plus ancien laisse la place (un téléphone n'en porte pas davantage)
+  while (pareils().length > 1) retire(pareils()[0]);
+  if (messages.length > 2) retire(messages.find(m => !m.faute));
+  const reste = Math.max(0, ...messages.map(m => Math.min(m.duree, m.fin - Date.now()))), seul = el.hidden;
+  const m = { t, faute, duree, fin: Date.now() + reste + duree, lu: false, ligne: document.createElement('div') };
+  m.ligne.textContent = t; m.ligne.className = seul ? '' : 'anim'; el.append(m.ligne); messages.push(m);
+  el.classList.toggle('anim', seul); if (seul) void el.offsetWidth; el.hidden = false;
+  m.horloge = setTimeout(() => { if (!faute) { retire(m); return; } m.lu = true; for (const e of TOUCHERS) addEventListener(e, touche, true); }, reste + duree);
+}
 const melange = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------------- mémoire de « Repérer » ----------------
@@ -253,17 +274,7 @@ export class Jeu {
   // ---------------- utilitaires ----------------
   // le message reste le temps de le lire ; une faute ou une alarme (⚠) attend ensuite qu'on touche l'écran ou une touche :
   // quand elle arrive, on regarde la machine, pas le texte
-  toast(t, ms = 2600) {
-    t = fr(t);
-    const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.remove('anim'); void el.offsetWidth; el.classList.add('anim');
-    clearTimeout(this._t); this._attend?.();
-    this._t = setTimeout(() => {
-      if (!t.startsWith('⚠')) { el.hidden = true; return; }
-      const E = ['pointerdown', 'keydown'], fin = () => { this._attend(); el.hidden = true; };
-      this._attend = () => { for (const e of E) removeEventListener(e, fin, true); this._attend = null; };
-      for (const e of E) addEventListener(e, fin, true);
-    }, dureeMessage(t, ms));
-  }
+  toast(t, ms = 2600) { t = fr(t); affiche(t, dureeMessage(t, ms)); }
 
   accueil() {
     this.mode = 'visite'; this.partie = null; this.ch.animCubex?.termine(); this.ch.restaure(); this.remetPostures();

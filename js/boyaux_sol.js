@@ -1,6 +1,7 @@
 // Boyaux au sol (air BP, air HP + tressé inox, eau 1 po) : chaque bout sur son raccord.
 // Les trajets viennent de donnees/boyaux_sol.json, drapés hors ligne par outils/draper_boyaux_sol.py + outils/routes_boyaux_sol.py
-// (solveur PBD statique : longueur constante, raideur, gravité, frottement au sol, obstacles, boyaux qui se croisent).
+// (solveur PBD statique : longueur constante, raideur, gravité, frottement au sol, obstacles, boyaux qui se croisent ;
+// bouts des boyaux d'air et boyau d'eau : courbes souples, du raccord au sol).
 // On garde les maillages d'origine (matériaux, acteurs, erreurs D04–D06) et on remplace seulement leur géométrie ;
 // joints et whip checks suivent le boyau ; les bouts reçoivent une tige (griffe du surcompresseur)
 // ou un raccord complet tige + écrou à oreilles + embout (R-55, vannes de la Cubex, piquage d'eau).

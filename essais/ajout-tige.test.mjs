@@ -246,7 +246,7 @@ test('menu, « Que faire ? » et bilan : le départ existe, et « Mât couché �
   assert.match(main, /installeDepartAjout\(\{ tuile: \$\('#btn-piloter'\)/);
   assert.match(pil, /if \(p\.ajout\) return conseilAjout\(p\);/);
   assert.match(pil, /Suite : le marteau et la bit, puis les tiges/); assert.match(pil, /btnSuite\.hidden = !\(b\.mat && b\.atteint\)/);
-  assert.match(pil, /else contenu\.querySelector\('p'\)\.after\(suite, pied\)/, 'juste sous le résultat, visible sans défiler');
+  assert.match(pil, /bas\.append\(suite, pied\); carte\.append\(contenu, bas\)/, 'la suite est au pied de la fenêtre, avec les autres boutons, visible sans défiler');
 });
 
 test('départ au menu : l\'exercice s\'ouvre ; un autre exercice ou un cycle commencé demande un second toucher, qui repart à neuf', () => {
